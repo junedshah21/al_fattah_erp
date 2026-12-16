@@ -27,7 +27,7 @@ REPORTS = [
     (8140, "Email Templates", "saas_email_templates", "template_id template_code language_code version_no category status", "Template catalog metadata."),
     (8150, "Support Requests", "saas_support_requests", "ticket_id tenant_id ticket_no category priority created_at resolved_at status", "Support queue metadata; request contents require separate scoped support access."),
     (8160, "System Settings", "saas_system_settings", "setting_code category data_type is_secret updated_at", "Setting definitions only; no setting values or secrets."),
-    (8170, "Global Reference Data", "cfg_countries", "country_code iso3_code country_name default_currency status", "Country reference catalog; other global master editors are outside this increment."),
+    (8170, "Global Reference Data", "cfg_countries", "country_code iso3_code country_name default_currency status row_version", "Country reference catalog; other global master editors are outside this increment."),
     (8180, "Platform Security", "saas_security_events", "event_id tenant_id event_type severity occurred_at status", "Security event metadata; no IP or event detail."),
     (8190, "Platform Audit Trail", "saas_audit_log", "audit_id tenant_id company_id entity_name operation performed_at", "Audit metadata; no before/after values."),
     (8200, "System Health", "saas_scheduled_tasks", "task_code task_name is_destructive last_run_at next_run_at last_status failure_count status", "Actual scheduler metadata; no task execution actions."),
@@ -160,7 +160,8 @@ COLUMN_TYPES = {
         "iso3_code": "char",
         "country_name": "varchar2",
         "default_currency": "char",
-        "status": "varchar2"
+        "status": "varchar2",
+        "row_version": "number"
     },
     "saas_security_events": {
         "event_id": "number",
@@ -286,6 +287,7 @@ def report(pid, title, table, names, desc):
         scoped_support_report(p)
     if pid == 8170:
         global_reference_reports(p)
+        reference_label_edit(p)
     if pid == 8200:
         health_reports(p)
     A.write_page(p)
@@ -308,7 +310,7 @@ def scoped_support_report(p):
 def global_reference_reports(p):
     # Shared master records only. Tenant extensions never appear in this catalog.
     specs = [
-        ("currencies", "Currencies", "cfg_currencies", "currency_code currency_name symbol minor_units status", ""),
+        ("currencies", "Currencies", "cfg_currencies", "currency_code currency_name symbol minor_units status row_version", ""),
         ("languages", "Languages", "cfg_languages", "language_code locale_code language_name native_name text_direction ui_available status", ""),
         ("time-zones", "Time zones", "cfg_time_zones", "tz_name country_code utc_offset is_primary status", ""),
         ("subdivisions", "Global subdivisions", "cfg_subdivisions", "subdivision_id country_code subdivision_code subdivision_name status", " and tenant_id is null"),
@@ -318,10 +320,25 @@ def global_reference_reports(p):
         cols = names.split()
         q = ("select " + ", ".join(cols) + " from " + table
              + " where (select saas_ctx.platform_role from dual) = 'SUPER_ADMIN'" + extra)
-        definitions = [(n, {"dt": "number"} if n.endswith("_id") or n == "minor_units" else {}) for n in cols]
+        definitions = [(n, {"dt": "number"} if n.endswith("_id") or n in ("minor_units","row_version") else {}) for n in cols]
         p.add(A.region_static(ident + "-heading", title, 30+i*20,
                               '<h2 class="af-section-title">' + A.esc_html(title) + '</h2>'))
         p.add(X.ir_region(ident, title, 40+i*20, q, definitions, cols[0], export=False, page_id=8170))
+
+
+def reference_label_edit(p):
+    p.add(A.region_static("reference-edit", "Maintain catalog display names", 160,
+                          '<p>Correct country or currency display names without changing ISO codes, '
+                          'currency precision or regional behavior. Use the record version shown in the report.</p>',
+                          template="@/standard", css="af-form-card"),
+          P.select("P8170_KIND", 10, "reference-edit", "Catalog", static="STATIC2:Country;COUNTRY,Currency;CURRENCY"),
+          P.text("P8170_CODE", 20, "reference-edit", "ISO code", maxlen=3),
+          P.text("P8170_VERSION", 30, "reference-edit", "Current record version", maxlen=10),
+          P.text("P8170_LABEL", 40, "reference-edit", "Display name", maxlen=200),
+          A.button("save-reference", "SAVE_REFERENCE", "Save display name", 50, "reference-edit", hot=True),
+          A.process_code("save-reference", "Save catalog label", 30,
+                         "saas_admin_ops.update_reference_label(:P8170_KIND,:P8170_CODE,:P8170_VERSION,:P8170_LABEL);",
+                         when_button="save-reference", success="Catalog display name saved."))
 
 
 def health_reports(p):
@@ -345,6 +362,16 @@ def health_reports(p):
                       [(n, {"dt":"number"} if n in ("error_id","app_id","page_id") else {})
                        for n in ("error_id","reference_code","occurred_at","severity","app_id","page_id","error_code","status")],
                       "error_id", export=False, page_id=8200))
+    p.add(A.region_static("error-review", "Triage an application error", 80,
+                          '<p>Mark an open error as investigating. Internal error details stay restricted.</p>',
+                          template="@/standard", css="af-form-card"),
+          P.select("P8200_ERROR", 10, "error-review", "Open error",
+                   lov_sql="select reference_code || ' / ' || error_id d,error_id r from saas_error_log "
+                           "where status='OPEN' and (select saas_ctx.platform_role from dual)='SUPER_ADMIN' order by error_id desc"),
+          A.button("investigate-error", "INVESTIGATE_ERROR", "Mark investigating", 20, "error-review", hot=True),
+          A.process_code("investigate-error", "Triage application error", 30,
+                         "saas_admin_ops.investigate_error(:P8200_ERROR);",
+                         when_button="investigate-error", success="Error marked as investigating."))
 
 
 def plan_copy(p):
