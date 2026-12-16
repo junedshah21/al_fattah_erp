@@ -228,6 +228,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/af-browser" --no-audit --no-fund playwright@1.56.1
           "$RUNNER_TEMP/af-browser/node_modules/.bin/playwright" install --with-deps chromium
           echo "NODE_PATH=$RUNNER_TEMP/af-browser/node_modules" >> "$GITHUB_ENV"
+      # Run browser acceptance against the exact source with synchronized APEX login.
       - name: Execute all Configuration desktop and mobile screen smoke checks
         id: config_browser
         if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
