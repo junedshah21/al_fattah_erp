@@ -231,7 +231,7 @@ jobs:
         id: config_browser
         if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
         run: |
-          AF_SCREEN_TEST_RESULT="$RUNNER_TEMP/af-config-browser.json" node tests/e2e/t_config_all_screens.js
+          AF_SCREEN_TEST_RESULT="$RUNNER_TEMP/af-config-browser.json" AF_VISUAL_DIR="$RUNNER_TEMP/af-visual" node tests/e2e/t_config_all_screens.js
       - name: Execute all Platform Admin route authorization checks
         id: platform_browser
         if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
@@ -242,6 +242,17 @@ jobs:
         if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
         run: |
           node tests/e2e/t_config.js
+      - name: Preserve synthetic browser acceptance evidence
+        if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: phase01-synthetic-browser-evidence
+          path: |
+            ${{ runner.temp }}/af-config-browser.json
+            ${{ runner.temp }}/af-platform-browser.json
+            ${{ runner.temp }}/af-visual/*.png
+          retention-days: 7
+          if-no-files-found: warn
       - name: Record independent acceptance outcomes
         if: always()
         env:
