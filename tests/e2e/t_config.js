@@ -36,8 +36,7 @@ async function openRow(page, text) {
   const browser = await chromium.launch();
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   const errs = []; page.on('pageerror', e => errs.push(String(e)));
-  await login(page, 'demo.owner@example.com', pw);
-  const sess = await session(page);
+  const {sessionId:sess} = await login(page, 'demo.owner@example.com', pw);
   const stamp = Date.now().toString().slice(-6);
 
   // 1 settings (screen 18)
