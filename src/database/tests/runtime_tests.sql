@@ -719,10 +719,27 @@ end;
 
 prompt == 14. Lifecycle policies and guarded deletion ==============================
 declare
-  l_a number; l_n number; l_n2 number; l_status varchar2(30); l_q number; l_rep clob; l_cnt number;
+  l_a number; l_n number; l_n2 number; l_status varchar2(30); l_q number; l_rep clob; l_cnt number; l_owner number; l_company number; l_draft number;
 begin
-  select tenant_id into l_a from saas_tenants where contact_email = 'aferp.test.owner.a@example.com';
+  select tenant_id,owner_user_id into l_a,l_owner from saas_tenants where contact_email = 'aferp.test.owner.a@example.com';
+  select company_id into l_company from saas_companies where tenant_id=l_a;
+  saas_ctx.set_test_context(l_owner,l_a,l_company);
+  begin
+    l_n:=saas_lifecycle.run_policies(p_dry_run=>true);
+    aferp_test.no_error('LC-10 authenticated tenant cannot run global lifecycle');
+  exception when others then
+    aferp_test.ok('LC-10 authenticated tenant cannot run global lifecycle',sqlcode=-20001);
+  end;
+  saas_ctx.clear_test_context;
   saas_ctx.begin_system;
+  insert into saas_email_templates(template_code,language_code,version_no,template_name,category,subject,
+    heading,body_html,body_text,cta_label,is_sensitive,status)
+  select template_code,language_code,version_no+1,template_name,category,'QA UNPUBLISHED DRAFT',
+    heading,body_html,body_text,cta_label,is_sensitive,'DRAFT'
+    from saas_email_templates where template_code='TRIAL_REMINDER' and language_code='en' and status='ACTIVE'
+    order by version_no desc fetch first 1 row only;
+  select template_id into l_draft from saas_email_templates where subject='QA UNPUBLISHED DRAFT' and status='DRAFT';
+
   update saas_subscriptions set start_date = trunc(sysdate) - 91, end_date = trunc(sysdate) - 1
    where tenant_id = l_a and is_current = 'Y';
   saas_ctx.end_system;
@@ -735,6 +752,11 @@ begin
   aferp_test.ok('LC-02 day-90 expiry makes the workspace read-only', l_status = 'READ_ONLY');
   select count(*) into l_cnt from saas_email_queue where tenant_id = l_a and template_code in ('TRIAL_REMINDER', 'SUBSCRIPTION_EXPIRED');
   aferp_test.ok('LC-03 reminder and expiry emails queued once per step', l_cnt = 5, l_cnt || ' messages');
+  select count(*) into l_cnt from saas_notifications where tenant_id=l_a and title='QA UNPUBLISHED DRAFT';
+  aferp_test.ok('LC-11 unpublished draft cannot become a customer notification',l_cnt=0);
+  saas_ctx.begin_system;
+  delete from saas_email_templates where template_id=l_draft and status='DRAFT';
+  saas_ctx.end_system;
   l_n2 := saas_lifecycle.run_policies;
   select count(*) into l_cnt from saas_policy_executions where tenant_id = l_a;
   aferp_test.ok('LC-04 policies are idempotent per cycle', l_cnt = 5, l_cnt || ' executions');
