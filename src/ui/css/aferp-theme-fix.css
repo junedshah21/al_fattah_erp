@@ -1,4 +1,4 @@
-/* Al Fattah ERP Development — Universal Theme contrast/shell patch v1.1
+/* Al Fattah ERP Development — Universal Theme contrast/shell patch v1.2
    Load AFTER aferp.css/aferp.min.css. Uses existing light/dark brand tokens.
    Presentation only: no database, authentication or business logic changes. */
 html:root {
@@ -107,4 +107,56 @@ html body:is(.t-Dialog-page,.t-Dialog-page--standard,.t-Dialog-page--wizard).af-
 @media(max-width:767px) {
   html body .a-IRR-tableContainer { overflow-x: auto; max-width: 100%; }
   html body .t-Form-inputContainer :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea) { font-size: 16px; max-width: 100%; }
+}
+
+
+/* App Settings: hosted page 9000 card spacing and responsive action layout. */
+html body .af-mobile-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr));
+  gap: 16px;
+  align-items: start;
+}
+html body .af-mobile-settings > .af-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 20px;
+  color: var(--af-text);
+  background: var(--af-surface);
+  border: 1px solid var(--af-border);
+}
+html body .af-mobile-settings > .af-card > :is(h2,p) {
+  margin: 0 !important;
+  position: static;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+html body .af-mobile-settings > .af-card > h2 { font-size: 1.05rem; color: var(--af-text); }
+html body .af-mobile-settings > .af-card > p { color: var(--af-text-2); }
+html body .af-mobile-settings .af-touch {
+  position: static !important;
+  inset: auto !important;
+  transform: none !important;
+  float: none !important;
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin: 0 !important;
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+html body .af-mobile-settings .af-theme-options { display: flex; flex-wrap: wrap; gap: 8px; }
+html body .af-mobile-settings .t-Button:not(.t-Button--hot) {
+  color: var(--af-text);
+  background: var(--af-surface-2);
+  border-color: var(--af-border-strong);
+}
+html body .af-mobile-settings .t-Button:focus-visible { outline: 2px solid var(--af-focus); outline-offset: 2px; }
+html body .af-mobile-settings #af-install-state { font-size: .8125rem; color: var(--af-text-3); }
+@media(max-width:767px) {
+  html body .af-mobile-settings { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  html body .af-mobile-settings > .af-card { padding: 16px; }
 }
