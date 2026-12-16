@@ -934,7 +934,9 @@ begin
   insert into saas_support_replies(tenant_id,ticket_id,author_user_id,is_staff,is_internal,body)
   values(l_tenant,l_ticket,l_owner,'N','N','Shared synthetic reply');
   insert into saas_support_replies(tenant_id,ticket_id,author_user_id,is_staff,is_internal,body)
-  values(l_tenant,l_ticket,l_admin,'Y','Y','Internal synthetic note');
+  -- The author FK requires a member of this tenant. Use the synthetic owner for
+  -- the internal-note fixture; never add a platform administrator to the workspace.
+  values(l_tenant,l_ticket,l_owner,'Y','Y','Internal synthetic note');
   insert into saas_support_replies(tenant_id,ticket_id,author_user_id,is_staff,is_internal,body)
   values(l_other_tenant,l_other_ticket,l_other_owner,'N','N','Unshared synthetic reply');
   saas_ctx.end_system;
