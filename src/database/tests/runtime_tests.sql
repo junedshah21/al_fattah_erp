@@ -931,8 +931,16 @@ begin
   insert into saas_support_requests (tenant_id,ticket_no,company_id,requester_user_id,category,subject,description,status)
   values(l_other_tenant,'QA-CONSENT-B',l_other_company,l_other_owner,'GENERAL','Synthetic ticket B','Synthetic content','OPEN')
   returning ticket_id into l_other_ticket;
+  insert into saas_support_replies(tenant_id,ticket_id,author_user_id,is_staff,is_internal,body)
+  values(l_tenant,l_ticket,l_owner,'N','N','Shared synthetic reply');
+  insert into saas_support_replies(tenant_id,ticket_id,author_user_id,is_staff,is_internal,body)
+  values(l_tenant,l_ticket,l_admin,'Y','Y','Internal synthetic note');
+  insert into saas_support_replies(tenant_id,ticket_id,author_user_id,is_staff,is_internal,body)
+  values(l_other_tenant,l_other_ticket,l_other_owner,'N','N','Unshared synthetic reply');
   saas_ctx.end_system;
   saas_ctx.set_test_context(l_admin);
+  select count(*) into l_n from saas_consented_ticket_replies_v where ticket_id in (l_ticket,l_other_ticket);
+  aferp_test.ok('CONS-09 conversation hidden before grant',l_n=0);
   aferp_test.ok('CONS-01 admin without grant denied',saas_platform.ticket_access_y(l_ticket)='N');
   saas_ctx.set_test_context(l_owner,l_tenant,l_company);
   l_grant:=saas_platform.grant_ticket_access(l_tenant,l_ticket,l_admin,'Synthetic QA consent',1);
@@ -949,6 +957,10 @@ begin
   saas_ctx.set_test_context(l_admin);
   aferp_test.ok('CONS-04 only shared ticket visible',saas_platform.ticket_access_y(l_ticket)='Y'
     and saas_platform.ticket_access_y(l_other_ticket)='N');
+  select count(*) into l_n from saas_consented_ticket_replies_v where ticket_id in (l_ticket,l_other_ticket);
+  aferp_test.ok('CONS-10 only customer-visible reply from shared ticket exposed',l_n=1);
+  select count(*) into l_n from saas_consented_ticket_replies_v where ticket_id=l_ticket and body='Shared synthetic reply';
+  aferp_test.ok('CONS-11 shared customer reply visible',l_n=1);
   saas_ctx.set_test_context(l_other_owner,l_other_tenant,l_other_company);
   begin
     saas_platform.revoke_support_access(l_grant);
@@ -960,6 +972,8 @@ begin
   saas_platform.revoke_support_access(l_grant);
   saas_ctx.set_test_context(l_admin);
   aferp_test.ok('CONS-06 revoked access denied',saas_platform.ticket_access_y(l_ticket)='N');
+  select count(*) into l_n from saas_consented_ticket_replies_v where ticket_id=l_ticket;
+  aferp_test.ok('CONS-12 conversation hidden immediately after revocation',l_n=0);
   saas_ctx.set_test_context(l_owner,l_tenant,l_company);
   l_grant:=saas_platform.grant_ticket_access(l_tenant,l_ticket,l_admin,'Synthetic expiry test',1);
   saas_ctx.begin_system;
