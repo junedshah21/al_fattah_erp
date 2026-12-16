@@ -47,7 +47,7 @@ function splitPackage(name, sql) {
   return [spec,body];
 }
 function installerGuard(schema){
-  if(!/^[A-Z][A-Z0-9_]{0,29}$/.test(schema)||!/^AFERP(?:_|$)/.test(schema))throw Error("Use an explicitly provisioned AFERP or AFERP_* schema.");
+  if(!/^[A-Z][A-Z0-9_]{0,29}$/.test(schema)||!/^(?:WKSP_)?AFERP(?:_|$)/.test(schema))throw Error("Use an explicitly provisioned AFERP, WKSP_AFERP or suffixed dedicated schema.");
   return `whenever sqlerror exit sql.sqlcode rollback
 set define off
 set serveroutput on size unlimited
