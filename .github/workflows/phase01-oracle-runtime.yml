@@ -22,6 +22,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/af-venv"
           "$RUNNER_TEMP/af-venv/bin/pip" install --disable-pip-version-check Pillow==11.3.0
           "$RUNNER_TEMP/af-venv/bin/python" tools/afgen/build.py
+          echo "Testing exact source checkpoint: $GITHUB_SHA"
           node scripts/build_phase01_sql.mjs --schema AFERP_QA --mode qa --output "$RUNNER_TEMP/af-db"
           node scripts/build_phase01_sql.mjs --schema AFERP_HARDENED --mode hardened --output "$RUNNER_TEMP/af-hardened"
           python3 scripts/prepare_phase01_qa.py --output "$RUNNER_TEMP/af-apx-package"
