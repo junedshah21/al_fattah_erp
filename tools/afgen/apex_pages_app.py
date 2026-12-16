@@ -214,6 +214,11 @@ def profile():
                           'sessions; this one stays signed in.</p>', template="@/standard"),
           A.button("signout", "SIGN_OUT_OTHERS", "Sign out other sessions", 10, "sessions", slot="next",
                    confirm="Sign out all your other sessions?"),
+          A.region_static("install-app", "Install Al Fattah ERP", 35,
+                          '<div class="af-form-card"><p>Use Al Fattah ERP from your device home screen. A connected, authenticated session is required for all business operations.</p>'
+                          '<p><a class="t-Button t-Button--hot a-pwaInstall" href="#action$a-pwa-install"><span class="fa fa-download" aria-hidden="true"></span> Install app</a></p>'
+                          '<p class="af-muted">If installation is not offered, use your browser’s Add to Home Screen option. Offline transactions and push notifications are not enabled.</p></div>',
+                          template="@/standard"),
           X.ir_region("history", "My recent sign-ins", 40, q, cols, "login_id", page_id=pid, export=False,
                       no_data="No sign-ins recorded."),
           A.process_code("load", "Load profile", 10, load, point="beforeHeader"),
