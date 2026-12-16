@@ -994,6 +994,52 @@ end;
 /
 
 
+prompt == 21. Preservation and customer session controls ==========================
+declare
+  l_admin number; l_customer number; l_tenant number; l_n number; l_hold varchar2(1);
+begin
+  select user_id into l_admin from saas_users where email='aferp.test.admin@example.com';
+  select user_id into l_customer from saas_users where email='aferp.test.user2@example.com';
+  select tenant_id,legal_hold into l_tenant,l_hold from saas_tenants
+    where contact_email='aferp.test.owner.a@example.com';
+  saas_ctx.set_test_context(l_admin);
+  savepoint protection_test;
+  saas_ctx.begin_system;
+  update saas_tenants set legal_hold='N',legal_hold_reason=null where tenant_id=l_tenant;
+  insert into saas_user_sessions(apex_session_id,user_id,status) values(987654321011,l_customer,'ACTIVE');
+  saas_ctx.end_system;
+  saas_admin_ops.place_legal_hold(l_tenant,'Synthetic preservation check');
+  select count(*) into l_n from saas_tenants where tenant_id=l_tenant and legal_hold='Y';
+  aferp_test.ok('PROT-01 tenant preservation flag applied',l_n=1);
+  begin
+    saas_admin_ops.place_legal_hold(l_tenant,'Duplicate');
+    aferp_test.no_error('PROT-02 existing hold protected from overwrite');
+  exception when others then
+    aferp_test.ok('PROT-02 existing hold protected from overwrite',sqlcode=-20001);
+  end;
+  saas_admin_ops.revoke_customer_sessions(l_customer,'Synthetic session security check');
+  select count(*) into l_n from saas_user_sessions where apex_session_id=987654321011 and status='REVOKED';
+  aferp_test.ok('PROT-03 customer session revoked',l_n=1);
+  select count(*) into l_n from saas_users where user_id=l_customer and status='ACTIVE';
+  aferp_test.ok('PROT-04 account remains active',l_n=1);
+  begin
+    saas_admin_ops.revoke_customer_sessions(l_admin,'Self revocation');
+    aferp_test.no_error('PROT-05 own admin session protected');
+  exception when others then
+    aferp_test.ok('PROT-05 own admin session protected',sqlcode=-20001);
+  end;
+  rollback to protection_test;
+  saas_ctx.clear_test_context;
+  select count(*) into l_n from saas_tenants where tenant_id=l_tenant and legal_hold=l_hold;
+  aferp_test.ok('PROT-06 QA preservation changes rolled back',l_n=1);
+exception when others then
+  rollback;
+  saas_ctx.clear_test_context;
+  aferp_test.fail_unexpected('PROT-07 protective admin continuation',sqlerrm);
+end;
+/
+
+
 exec aferp_test.cleanup
 exec aferp_test.summary
 begin
