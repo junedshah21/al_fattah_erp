@@ -43,7 +43,10 @@ js="""(function(){'use strict';var k='af-eval-theme',r=document.documentElement,
 for n in ["aferp.js","aferp.min.js"]:
     (A.APP/"shared-components"/"static-files"/"js"/n).write_text(js)
 # Global page is intentionally empty, no SaaS database session processes.
-A.write_page(A.app_page(0,"Global Page","GLOBAL","Global Page","AUTHENTICATED"))
+global_page=c("page",0,name="Global Page")
+global_page.add(A.region_static("eval-ribbon","Evaluation environment",1,
+  '<div class="af-env-ribbon" role="note">LABAIK evaluation · Synthetic session samples only · No live ERP operations</div>'))
+A.write_page(global_page)
 # Branded sign-in using native APEX authentication; no self-registration or OTP.
 form=c("region","login-form",name="Sign in",type="staticContent")
 form.add(g("layout",sequence=30,slot="subRegions",parentRegion="@form-panel"),
