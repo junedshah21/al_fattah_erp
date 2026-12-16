@@ -7,6 +7,8 @@ create or replace package saas_admin_ops authid definer as
                              p_name in varchar2, p_tagline in varchar2);
   procedure acknowledge_security(p_event_id in number);
   procedure review_abuse(p_abuse_id in number);
+  procedure update_reference_label(p_kind in varchar2, p_code in varchar2, p_expected_version in number, p_label in varchar2);
+  procedure investigate_error(p_error_id in number);
 end saas_admin_ops;
 /
 create or replace package body saas_admin_ops as
@@ -107,6 +109,41 @@ create or replace package body saas_admin_ops as
     saas_audit.add(l_chg,'STATUS','NEW','REVIEWED','U');
     saas_audit.write_change('SAAS_ABUSE_EVENTS',to_char(p_abuse_id),'U',null,null,null,l_chg);
   end review_abuse;
+
+  procedure update_reference_label(p_kind in varchar2, p_code in varchar2, p_expected_version in number, p_label in varchar2) is
+  begin
+    require_admin;
+    if trim(p_label) is null or length(trim(p_label)) > 200 or p_expected_version is null then
+      raise_application_error(-20001, 'Enter a display name and the current record version.');
+    end if;
+    if p_kind = 'COUNTRY' then
+      update cfg_countries set country_name=trim(p_label)
+       where country_code=p_code and row_version=p_expected_version;
+    elsif p_kind = 'CURRENCY' then
+      update cfg_currencies set currency_name=trim(p_label)
+       where currency_code=p_code and row_version=p_expected_version;
+    else
+      raise_application_error(-20001, 'Unsupported catalog type.');
+    end if;
+    if sql%rowcount<>1 then
+      raise_application_error(-20001, 'Catalog record changed or does not exist. Refresh the report.');
+    end if;
+    -- Existing catalog triggers audit the change; ISO codes, currency precision,
+    -- geography, locale behavior, and existing records remain unchanged.
+  end update_reference_label;
+
+  procedure investigate_error(p_error_id in number) is
+    l_change json_object_t := json_object_t();
+  begin
+    require_admin;
+    update saas_error_log set status='INVESTIGATING'
+     where error_id=p_error_id and status='OPEN';
+    if sql%rowcount<>1 then
+      raise_application_error(-20001, 'Only an open error can be marked investigating.');
+    end if;
+    saas_audit.add(l_change,'STATUS','OPEN','INVESTIGATING','U');
+    saas_audit.write_change('SAAS_ERROR_LOG',to_char(p_error_id),'U',null,null,null,l_change);
+  end investigate_error;
 
 end saas_admin_ops;
 /
