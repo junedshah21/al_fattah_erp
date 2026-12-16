@@ -53,3 +53,15 @@ The candidate workflow builds a downloadable QA archive. It must not be imported
 To initialize a QA platform administrator after a successful install, the authorized schema owner must issue a one-time initialization token using the existing saas_platform.issue_admin_init_token API from a controlled database session, commit the transaction, and redeem it on page 9900. Never log, share or commit the actual token or password.
 
 Actual SQLcl/Oracle runtime, APEX validator/import, real email delivery, production isolation and full functional acceptance remain required. No independent runtime tests were executed in this continuation.
+
+## Subsequent platform management increment
+
+- Plan information editing uses optimistic row-version checks; no billing, entitlement, activation or trial duration fields can be changed by this action.
+- Security acknowledgment and abuse-event review change only allowed states and record transactional audit entries.
+- Global reference administration now includes currencies, languages, time zones, subdivisions and cities; tenant-specific extensions are excluded.
+- System health includes actual scheduler execution history and sanitized application error metadata.
+- Added nine focused Oracle test scenarios (PA-01 through PA-09) to the existing DEV/TEST runtime harness. These are authored, not executed in Oracle.
+- SQLcl installation verification now fails closed on missing or enabled payment/AI/deletion settings, non-LOG_ONLY email and enabled AFERP scheduler jobs.
+- Known remaining scope: publish/versioned quota and feature workflows, policy editing, tenant/customer account lifecycle administration, approved scoped support workflows, remaining global-master editing and other applicable administration writes. Do not substitute generic direct DML for these controls.
+- The existing scoped support-grant API needs specific review: its insert omits the required admin_user_id column and a working authorized support-access context has not been demonstrated. Do not enable the flow until its authorization and row ownership contract is resolved.
+- Current execution environment has no SQLcl, SQL*Plus, Docker or access to Claude's Oracle container; local GitHub network access is unavailable. GitHub Actions verifies source generation and QA packaging only. No claim of actual APEXlang validator or Oracle runtime success is made for these changes.
