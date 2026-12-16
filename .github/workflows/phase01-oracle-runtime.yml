@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   runtime:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # pinned Playwright 1.56.1 Chromium supports this runner
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
