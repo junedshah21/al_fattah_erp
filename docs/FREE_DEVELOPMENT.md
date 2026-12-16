@@ -18,3 +18,6 @@ The manifest lists persistent tables and page IDs. Real native reports and modal
 
 ## Migration
 Export synthetic development records using explicit primary-key and foreign-key mappings. Do not run Enterprise SQL over this schema or merely switch authentication. Review and migrate to a separate dedicated Oracle schema with the required DBMS_CRYPTO grants and Enterprise acceptance tests. Preserve the old app for rollback.
+
+## Existing hosted app UI patch v1.2
+For installed development app 165858, replace the existing static application file `css/aferp-theme-fix.css` with the exact current repository file `src/ui/css/aferp-theme-fix.css`. In application-level CSS File URLs keep the original base stylesheet and change the patch URL to `#APP_FILES#css/aferp-theme-fix.css?v=1.2`. Do not add a duplicate entry. On Page 9000, Header region HTML, replace only `Development · DEFERRED` with `Development · DEVICE SETTINGS`. Fresh generated imports include these same corrections in both base CSS bundles and in Page 9000. No database or authentication changes. Verify cards, buttons, labels, report hover and modal navigation in both themes. Hosted confirmation and any other manual edits are not automatically synchronized; record each edit in the source branch and export the installed app when exact comparison is needed.
