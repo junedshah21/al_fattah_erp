@@ -1,12 +1,14 @@
 """Platform administration: initial read-only, super-admin-only increment.
 
-Do not enable writes, exports, deletion, email dispatch or billing here.
+Only the explicit deletion preview metadata action is writable. Never enable exports, deletion, email dispatch or billing here.
 The existing app-wide page registry guard is complemented by a per-page
 server guard and an independent SQL predicate on each report.
 This module is source-level work pending SQLcl validation and Oracle runtime tests.
 """
 import apexgen as A
 import apex_crud as X
+import apex_pages_public as P
+from apxw import g
 
 REPORTS = [
     (8010, "Tenant Management", "saas_tenants", "tenant_id org_name workspace_slug country_code status last_activity_at created_at", "Workspace directory and activity metadata."),
@@ -226,7 +228,7 @@ def report(pid, title, table, names, desc):
     p.add(A.region_static("head", "Header", 5,
                           '<div class="af-page-head"><div class="af-page-head__text"><h1>'
                           + A.esc_html(title) + '</h1><p>' + A.esc_html(desc)
-                          + '</p><p>Read-only platform overview.</p></div></div>',
+                          + '</p><p>Platform operational overview.</p></div></div>',
                           css="af-head-region"))
     # No SELECT *, sensitive values, or user-supplied SQL. Exports disabled.
     types = COLUMN_TYPES[table]
@@ -243,7 +245,47 @@ def report(pid, title, table, names, desc):
     q = ("select " + ", ".join(projections) + " from " + table
          + " where (select saas_ctx.platform_role from dual) = 'SUPER_ADMIN'")
     p.add(X.ir_region("report", title, 20, q, columns, cols[0], export=False, page_id=pid))
+    if pid == 8110:
+        deletion_preview(p)
     A.write_page(p)
+
+def deletion_preview(p):
+    # Only count rows and store the review report. Never approve or execute deletion.
+    # Recheck state under the same row lock used by the existing lifecycle API.
+    p.add(A.region_static("preview", "Generate deletion preview", 30,
+                          '<p>Choose an eligible queue entry. This counts affected records and '
+                          'stores a preview; it does not delete or approve anything.</p>',
+                          template="@/standard", css="af-form-card"),
+          P.select("P8110_DELETION_ID", 10, "preview", "Deletion queue entry",
+                   lov_sql="select 'Queue ' || deletion_id || ' / tenant ' || tenant_id d, deletion_id r "
+                           "from saas_deletion_queue where status in ('PENDING_REVIEW','DRY_RUN_DONE') "
+                           "and (select saas_ctx.platform_role from dual) = 'SUPER_ADMIN' order by deletion_id"),
+          A.button("preview-run", "PREVIEW", "Generate preview", 20, "preview", hot=True),
+          A.process_code("preview-run", "Generate row-count preview", 30, """declare
+  l_status saas_deletion_queue.status%type; l_result clob;
+begin
+  saas_authz.assert_platform('SUPER_ADMIN');
+  if :P8110_DELETION_ID is null then
+    raise_application_error(-20001, 'Select a deletion queue entry.');
+  end if;
+  select status into l_status from saas_deletion_queue
+   where deletion_id = :P8110_DELETION_ID for update;
+  if l_status not in ('PENDING_REVIEW','DRY_RUN_DONE') then
+    raise_application_error(-20001, 'Only pending review entries can be previewed.');
+  end if;
+  l_result := saas_lifecycle.dry_run(:P8110_DELETION_ID);
+end;""", when_button="preview-run",
+                         success="Preview generated. No business records were deleted."))
+    q = """select deletion_id, substr(dry_run_report,1,4000) preview_summary
+  from saas_deletion_queue
+ where dry_run_at is not null
+   and (select saas_ctx.platform_role from dual) = 'SUPER_ADMIN'"""
+    # Convert CLOB to a bounded VARCHAR2 for report metadata.
+    q = q.replace("substr(dry_run_report,1,4000)", "dbms_lob.substr(dry_run_report,1000,1)")
+    p.add(X.ir_region("preview-results", "Stored preview excerpts", 40, q,
+                      [("deletion_id", {"dt":"number"}), ("preview_summary", {})],
+                      "deletion_id", export=False, page_id=8110))
+
 
 def build():
     dashboard()
