@@ -3,6 +3,10 @@ create or replace package saas_admin_ops authid definer as
   procedure create_price_draft(p_plan_id in number, p_period in varchar2,
                               p_amount_text in varchar2, p_effective_iso in varchar2);
   procedure cancel_pending_deletion(p_deletion_id in number, p_reason in varchar2);
+  procedure update_plan_copy(p_plan_id in number, p_expected_version in number,
+                             p_name in varchar2, p_tagline in varchar2);
+  procedure acknowledge_security(p_event_id in number);
+  procedure review_abuse(p_abuse_id in number);
 end saas_admin_ops;
 /
 create or replace package body saas_admin_ops as
@@ -62,5 +66,43 @@ create or replace package body saas_admin_ops as
     saas_audit.security_event('DELETION_CANCELLED','MEDIUM',
                               'Platform administrator cancelled deletion queue entry ' || p_deletion_id);
   end cancel_pending_deletion;
+  procedure update_plan_copy(p_plan_id in number, p_expected_version in number,
+                             p_name in varchar2, p_tagline in varchar2) is
+  begin
+    require_admin;
+    if trim(p_name) is null or length(trim(p_name)) > 100 or length(trim(p_tagline)) > 300
+       or p_expected_version is null then
+      raise_application_error(-20001, 'Enter a valid plan name, tagline and record version.');
+    end if;
+    update saas_plans set plan_name=trim(p_name), tagline=trim(p_tagline)
+     where plan_id=p_plan_id and row_version=p_expected_version;
+    if sql%rowcount <> 1 then
+      raise_application_error(-20001, 'Plan changed or no longer exists. Refresh the report and try again.');
+    end if;
+    -- The existing plan trigger records the change. No price, entitlement or status changes.
+  end update_plan_copy;
+
+  procedure acknowledge_security(p_event_id in number) is
+  begin
+    require_admin;
+    update saas_security_events set status='ACKNOWLEDGED'
+     where event_id=p_event_id and status='OPEN';
+    if sql%rowcount <> 1 then
+      raise_application_error(-20001, 'Only an open security event can be acknowledged.');
+    end if;
+    saas_audit.security_event('SECURITY_ACKNOWLEDGED','INFO','Security event acknowledged: ' || p_event_id);
+  end acknowledge_security;
+
+  procedure review_abuse(p_abuse_id in number) is
+  begin
+    require_admin;
+    update saas_abuse_events set status='REVIEWED'
+     where abuse_id=p_abuse_id and status='NEW';
+    if sql%rowcount <> 1 then
+      raise_application_error(-20001, 'Only a new abuse event can be marked reviewed.');
+    end if;
+    saas_audit.security_event('ABUSE_REVIEWED','INFO','Abuse event reviewed: ' || p_abuse_id);
+  end review_abuse;
+
 end saas_admin_ops;
 /
