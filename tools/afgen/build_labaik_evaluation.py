@@ -22,10 +22,10 @@ A.scaffold()
 app=A.application()
 drop={"databaseSession","authentication","authorization","errorHandling","progressiveWebApp","javaScript"}
 app.members=[m for m in app.members if getattr(m,"name",None) not in drop]
-app.props["version"]="Hosted evaluation 1.1 - Mobile PWA"
+app.props["version"]="Hosted evaluation 1.2 - Modular foundation"
 app.add(g("authentication",scheme="@evaluation-accounts"),
         g("authorization",scheme="@evaluation-owner",runOnPublicPages=False),
-        g("javaScript",fileUrls="#APP_FILES#js/aferp#MIN#.js?v=eval2"),
+        g("javaScript",fileUrls="#APP_FILES#js/aferp#MIN#.js?v=eval3"),
         g("progressiveWebApp",enable=True,appShortName="Al Fattah",installable=True,display="standalone",themeColor="#101B2D",backgroundColor="#F4F7FA"))
 A.write("application.apx",A.render(app))
 auth=c("authentication","evaluation-accounts",name="Oracle APEX Accounts (Evaluation)",type="oracleApexAccounts")
@@ -45,7 +45,27 @@ for n in ["aferp.js","aferp.min.js"]:
     (A.APP/"shared-components"/"static-files"/"js"/n).write_text(js+"\n"+(ROOT/"src/ui/js/labaik-pwa.js").read_text())
 for n in ["aferp.css","aferp.min.css"]:
     f=A.APP/"shared-components"/"static-files"/"css"/n
-    f.write_text(f.read_text()+"\n"+(ROOT/"src/ui/css/labaik-pwa.css").read_text())
+    f.write_text(f.read_text()+"\n"+(ROOT/"src/ui/css/labaik-pwa.css").read_text()+"""
+/* Shared modular evaluation design system. */
+.af-module-grid,.af-field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin:12px 0 24px}
+.af-module-card,.af-field-card{min-width:0;display:flex;flex-direction:column;gap:10px;padding:18px;background:var(--af-surface,#fff);color:var(--af-text,#172b40);border:1px solid var(--af-border,#dce4e7);border-radius:14px;box-shadow:0 2px 8px rgba(16,27,45,.04);overflow-wrap:anywhere}
+html.af-dark .af-module-card,html.af-dark .af-field-card{background:#16263a;color:#e8edf4;border-color:#33465a}
+.af-module-card h2,.af-field-card h3{font-size:1rem;line-height:1.4;margin:0;color:inherit}
+.af-module-card p,.af-field-card p{font-size:.875rem;line-height:1.5;margin:0;color:inherit}
+.af-module-icon{font-size:22px;color:#137d68}html.af-dark .af-module-icon{color:#83dfc2}
+.af-module-card .t-Button{align-self:flex-start;margin-top:auto;min-height:44px;white-space:normal}
+.af-module-state{font-size:.75rem;font-weight:650;align-self:flex-start;padding:4px 8px;border:1px solid currentColor;border-radius:7px}
+.af-module-range,.af-field-meta{font-size:.8rem;line-height:1.4;opacity:.85}
+.af-related{margin:18px 0;border:1px solid var(--af-border,#dce4e7);border-radius:12px;padding:12px}
+.af-related summary{cursor:pointer;font-weight:650;padding:6px;min-height:36px}
+.af-related summary:focus-visible,.af-module-card a:focus-visible{outline:2px solid #16806e;outline-offset:3px}
+.af-form-card .t-Form-label{font-weight:600;white-space:normal}
+.af-form-card .t-Form-inputContainer input,.af-form-card .t-Form-inputContainer select,.af-form-card .t-Form-inputContainer textarea{max-width:100%;box-sizing:border-box}
+.af-field-grid{gap:12px}.af-field-card{padding:14px;gap:6px}
+.af-field-card h3{font-size:.925rem}.af-field-card .af-field-meta{display:block}
+@media(max-width:767px){.af-module-grid,.af-field-grid{grid-template-columns:minmax(0,1fr);gap:10px}.af-module-card,.af-field-card{padding:14px}.af-related{padding:8px}.af-form-card .t-Button{white-space:normal;max-width:100%}}
+@media(prefers-reduced-motion:reduce){.af-module-card,.af-field-card,.af-mobile-tab{animation:none!important;transition:none!important}}
+""")
 # Global page is intentionally empty, no SaaS database session processes.
 global_page=c("page",0,name="Global Page")
 global_page.add(A.region_static("eval-ribbon","Evaluation environment",1,
@@ -63,8 +83,8 @@ begin
   if not apex_authentication.is_authenticated or upper(:APP_USER)<>'AFERP_EVAL_OWNER' then return null; end if;
   l_out:='<nav class="af-mobile-nav" aria-label="Mobile navigation">';
   tab(1,'Home','fa-home',l_page=1);
-  tab(1000,'Setup','fa-sliders',l_page between 1000 and 1570);
-  tab(8000,'Admin','fa-shield',l_page between 8000 and 8200);
+  tab(2,'Modules','fa-th-large',l_page=2 or l_page between 1000 and 1999 or l_page>=20000);
+  tab(8000,'Admin','fa-shield',l_page between 8000 and 8999);
   tab(9000,'More','fa-ellipsis-h',l_page=9000);
   return l_out||'</nav>';
 end;"""
@@ -102,10 +122,10 @@ P.ASIDE = """<div class="af-auth-aside-inner">
 A.write_page(P.auth_shell(9999,"Login","LOGIN","Sign in | Al Fattah ERP Evaluation",
   "Welcome back","Private evaluation only. Sign in with your dedicated Oracle APEX account.",members))
 def esc(s):return html.escape(str(s),quote=True)
-def banner(title,desc,mode="PREVIEW ONLY"):
+def banner(title,desc,mode="PREVIEW ONLY",icon="fa-sliders",section=None):
     return A.region_static("head","Header",5,
-      '<div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-sliders" aria-hidden="true"></span></div>'
-      '<div class="af-page-head__text"><h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p></div></div>'
+      '<div class="af-page-head"><div class="af-page-head__icon"><span class="fa '+esc(icon)+'" aria-hidden="true"></span></div>'
+      '<div class="af-page-head__text">'+('<nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true"> / </span><span>'+esc(section)+'</span></nav>' if section else '')+'<h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p></div></div>'
       '<div class="af-callout af-callout--info"><strong>Evaluation only · '+esc(mode)+'</strong> — Synthetic data only. No live ERP database or customer records.</div>',
       css="af-head-region")
 def links(rows):
@@ -115,6 +135,28 @@ def links(rows):
     out.append("</div>")
     return "".join(out)
 sections={k:(letter,title,icon,desc) for k,letter,title,icon,desc in C.SECTIONS}
+# Preserve original ERP reservations. Uninstalled modules are not linked.
+MODULES = [
+ ("Configuration","Organization, master data, access and policies","fa-sliders",1000,1999,1000),
+ ("Administration","Read-only administration design catalogue","fa-shield",8000,8999,8000),
+ ("Inventory","Items, warehouses and stock movements","fa-cubes",20000,29999,None),
+ ("Purchase","Requisitions, purchase orders and receipts","fa-shopping-cart",30000,39999,None),
+ ("Sales","Quotations, orders and invoices","fa-line-chart",40000,49999,None),
+ ("Finance & Accounting","Ledgers and financial operations","fa-bank",50000,59999,None),
+ ("Manufacturing","Production and planning","fa-industry",60000,69999,None),
+ ("Quality Control","Inspection and quality management","fa-check-circle",70000,79999,None),
+ ("Human Resources","People and workforce management","fa-users",80000,89999,None),
+ ("CRM","Customer relationship management","fa-handshake-o",90000,99999,None),
+ ("AI & Analytics","Assistant, reporting and analytics","fa-bar-chart",100000,109999,None),
+]
+def module_cards():
+    cards=[]
+    for title,desc,icon,lo,hi,target in MODULES:
+        state="Evaluation available" if target else "Not installed"
+        link=('<a class="t-Button t-Button--hot" href="f?p=&APP_ID.:'+str(target)+':&SESSION.">Open '+esc(title)+'</a>') if target else ''
+        cards.append('<article class="af-module-card"><span class="fa '+esc(icon)+' af-module-icon" aria-hidden="true"></span><span class="af-module-state">'+state+'</span><h2>'+esc(title)+'</h2><p>'+esc(desc)+'</p><span class="af-module-range">Reserved pages: '+str(lo)+'–'+str(hi)+'</span>'+link+'</article>')
+    return '<div class="af-module-grid">'+''.join(cards)+'</div>'
+
 # Session-only sample forms for safe non-sensitive master data. Not business logic.
 editable={
   1:("Organization code","Organization name"),
@@ -155,13 +197,14 @@ def sandbox(no,pid,title,labels):
             P.text(pfx+"_CODE",20,"sample-editor",code,required=False,maxlen=30),
             P.text(pfx+"_NAME",30,"sample-editor",name,required=False,maxlen=100),
             P.select(pfx+"_STATUS",40,"sample-editor","Status",required=False,static="STATIC2:Active;ACTIVE,Inactive;INACTIVE"),
+            A.button("load-sample","LOAD_SAMPLE","Load selected",45,"sample-editor",validate=False),
             A.button("add-sample","ADD_SAMPLE","Add sample",50,"sample-editor",hot=True,validate=False),
             A.button("update-sample","UPDATE_SAMPLE","Update selected",60,"sample-editor",validate=False),
             A.button("remove-sample","REMOVE_SAMPLE","Remove selected",70,"sample-editor",validate=False,confirm="Remove only this session sample?")]
     common=f"""declare
-      l_code varchar2(30):=upper(trim(:{pfx}_CODE));
-      l_name varchar2(100):=trim(:{pfx}_NAME);
-      l_status varchar2(10):=nvl(:{pfx}_STATUS,'ACTIVE');
+      l_code varchar2(32767):=upper(trim(:{pfx}_CODE));
+      l_name varchar2(32767):=trim(:{pfx}_NAME);
+      l_status varchar2(32767):=nvl(:{pfx}_STATUS,'ACTIVE');
       l_count number;
       l_seq number;
     begin
@@ -173,6 +216,10 @@ def sandbox(no,pid,title,labels):
       l_seq:=to_number(:{pfx}_ROW);
       select count(*) into l_count from apex_collections where collection_name='{col}' and seq_id=l_seq;
       if l_count<>1 then raise_application_error(-20001,'Sample row no longer exists.'); end if;"""
+    out.append(A.process_code("load-sample","Load selected sample",25,common+selected+f"""
+      select c001,c002,c003 into :{pfx}_CODE,:{pfx}_NAME,:{pfx}_STATUS
+        from apex_collections where collection_name='{col}' and seq_id=l_seq;
+      end;""",when_button="load-sample"))
     clear=f":{pfx}_ROW:=null; :{pfx}_CODE:=null; :{pfx}_NAME:=null; :{pfx}_STATUS:=null;"
     for ident,body in [
       ("add-sample",validate+f"""
@@ -188,23 +235,53 @@ def sandbox(no,pid,title,labels):
         out.append(A.process_code(ident,ident.replace("-"," ").title(),30,common+body+clear+" end;",when_button=ident,success="Session sample updated."))
     return out
 # Source-derived business-field preview without sensitive fields or table reads.
-def field_preview(src):
-    if not src or src not in C.E:return ""
-    e=C.E[src]
-    labels=[]
-    for col in e.cols:
-        if getattr(col,"sensitive",False) or getattr(col,"ui",None) in ("none","hidden") or not getattr(col,"form",True):continue
-        n=getattr(col,"name","")
-        if re.search(r"password|secret|token|account_no|private_key|credential",n,re.I):continue
-        labels.append(n.replace("_"," ").title())
-    if not labels:return ""
-    return "<h2 class='af-section-title'>Original configuration fields</h2><div class='af-cfg-grid'>"+ "".join("<div class='af-card'><strong>"+esc(x)+"</strong><p class='af-muted'>Field preview</p></div>" for x in labels[:24])+"</div>"
-def page(pid,title,desc,members,mode="PREVIEW ONLY",group="configuration"):
-    p=A.app_page(pid,title,"EVAL-"+str(pid),title,"AUTHENTICATED",group=group,members=[banner(title,desc,mode),*members])
+def field_cards(fields, title):
+    if not fields: return ""
+    return '<h2 class="af-section-title">'+esc(title)+'</h2><p class="af-muted">Source-defined field design; no live values or controls are connected here.</p><div class="af-field-grid">'+''.join(
+      '<article class="af-field-card"><h3>'+esc(label)+'</h3><span class="af-field-meta">'+esc(kind)+'</span><p>'+esc(requirement)+'</p></article>'
+      for label,kind,requirement in fields)+'</div>'
+def safe_label(n):
+    return not re.search(r"password|secret|token|account_no|account_number|private_key|credential|api_key|iban|routing_number",n,re.I)
+def field_preview(src, pid, opts):
+    out=[]
+    for entity in [src,opts.get("secondary")]:
+        if entity not in C.E: continue
+        e=C.E[entity]; fields=[]
+        for col in e.cols:
+            if col.sensitive or col.ui in ("none","hidden") or not col.form or not safe_label(col.name):continue
+            kind=col.ui if col.ui!="auto" else ("select" if col.lov or col.values or col.lov_sql else "number" if col.base_type=="NUMBER" else "date" if col.base_type in ("DATE","TIMESTAMP") else "text")
+            kind={"select":"Select list","number":"Number","date":"Date","text":"Text","textarea":"Long text","switch":"Switch","email":"Email","url":"URL","file":"File","display":"Display only"}.get(kind,kind.title())
+            note="Read only" if col.readonly or col.ui=="display" else "Required" if col.req else "Optional"
+            if col.values: note+=" · "+", ".join(str(v) for v in col.values)
+            if col.cascade_parent: note+=" · Dependent selection"
+            fields.append((col.label_text,kind,note))
+        out.append(field_cards(fields,e.label+" field design"))
+    if out: return "".join(out)
+    if src in C.REPORT_COLS:
+        fields=[(o.get("heading",n.replace("_"," ").title()),"Report column","Read only") for n,o in C.REPORT_COLS[src] if o.get("type")!="hidden" and safe_label(n)]
+        return field_cards(fields,"Original report columns")
+    fields=[]; seen=set()
+    for original_id in range(pid,pid+10):
+        for f in sorted((ROOT/"apex/aferp-configuration/pages").glob("p%05d-*.apx"%original_id)):
+            raw=f.read_text()
+            for m in re.finditer(r"(?ms)^    pageItem (\S+) \(\n(.*?)(?=^    \)|\Z)",raw):
+                name,body=m.groups()
+                t=re.search(r"(?m)^        type: ([^\n]+)",body)
+                l=re.search(r"(?m)^            label: ([^\n]+)",body)
+                if not t or not l or t.group(1) in ("hidden","password") or not safe_label(name):continue
+                label=l.group(1).strip().strip('"')
+                if not safe_label(label) or label in seen:continue
+                seen.add(label)
+                required="Required" if "valueRequired: true" in body else "Optional / display"
+                fields.append((label,t.group(1),required))
+    return field_cards(fields,"Original screen fields")
+def page(pid,title,desc,members,mode="PREVIEW ONLY",group="configuration",icon="fa-sliders",section=None):
+    p=A.app_page(pid,title,"EVAL-"+str(pid),title,"AUTHENTICATED",group=group,members=[banner(title,desc,mode,icon,section),*members])
     A.write_page(p)
 nav=c("list","navigation-menu",name="Navigation Menu")
-nav.add(A.entry("home","Home",10,page=1,icon="fa-home"),A.entry("configuration","Configuration",20,page=1000,icon="fa-sliders"))
-home=links([(1000,"Configuration","57 source-derived screen previews and selected session-only forms.","fa-sliders"),(8000,"Administration preview","21 read-only design previews; no live controls.","fa-shield")])
+nav.add(A.entry("home","Home",10,page=1,icon="fa-home"),A.entry("modules","Modules",15,page=2,icon="fa-th-large"),A.entry("configuration","Configuration",20,page=1000,icon="fa-sliders"))
+page(2,"Modules","A single workspace for current and future ERP modules.",[A.region_static("module-directory","Module directory",10,module_cards())],group="workspace",icon="fa-th-large")
+home=links([(2,"All modules","Open the module directory and see available or planned modules.","fa-th-large"),(1000,"Configuration","57 source-derived screen previews and selected session-only forms.","fa-sliders"),(8000,"Administration preview","21 read-only design previews; no live controls.","fa-shield"),(9000,"App settings","Appearance, installation and account.","fa-cog")])
 page(1,"Al Fattah ERP","Private hosted evaluation",[A.region_static("overview","Overview",10,
   '<div class="af-kpis"><div class="af-kpi"><div><span class="af-kpi__label">Configuration screens</span><strong class="af-kpi__value">57</strong></div></div><div class="af-kpi"><div><span class="af-kpi__label">Sample editors</span><strong class="af-kpi__value">'+str(len(editable))+'</strong></div></div><div class="af-kpi"><div><span class="af-kpi__label">Schema tables created</span><strong class="af-kpi__value">0</strong></div></div></div>'+home)],group="workspace")
 page(1000,"Configuration","Explore the ten Phase 01 configuration areas.",[A.region_static("sections","Sections",10,links([(1000+10*next(s[0] for s in C.SCREENS if s[1]==k),title,desc,icon) for k,letter,title,icon,desc in C.SECTIONS]))])
@@ -215,11 +292,14 @@ for i,(k,letter,title,icon,desc) in enumerate(C.SECTIONS):
     for n,sec,st,kind,src,res,sd,opts in sub:
         pid=1000+n*10
         nav.add(A.entry("screen-"+str(n),st,n*10,page=pid,parent=parent))
-        body=[A.region_static("section-links","Related screens",8,links([(1000+10*x[0],x[2],x[6],icon) for x in sub if x[0]!=n]))]
+        body=[]
         if n in editable:body+=sandbox(n,pid,st,editable[n])
         else:body.append(A.region_static("preview","Feature preview",10,
-          "<div class='af-card'><h2>Not connected in hosted evaluation</h2><p>"+esc(sd)+"</p><p>Original business logic, live data, and protected operations are retained in the full ERP source. No live action is available here.</p></div>"+field_preview(src)))
-        page(pid,st,sd,body,"SESSION SAMPLE" if n in editable else "PREVIEW ONLY")
+          "<div class='af-card'><h2>Not connected in hosted evaluation</h2><p>"+esc(sd)+"</p><p>Original business logic, live data, and protected operations are retained in the full ERP source. No live action is available here.</p></div>"))
+        design=field_preview(src,pid,opts)
+        if design:body.append(A.region_static("field-design","Field design",70,design))
+        body.append(A.region_static("section-links","Related screens",90,'<details class="af-related"><summary>Related '+esc(title)+' screens</summary>'+links([(1000+10*x[0],x[2],x[6],icon) for x in sub if x[0]!=n])+'</details>'))
+        page(pid,st,sd,body,"SESSION SAMPLE" if n in editable else "PREVIEW ONLY",icon=icon,section=title)
 nav.add(A.entry("platform","Admin preview",300,page=8000,icon="fa-shield"))
 page(8000,"Platform Administration","Read-only design catalogue; not actual platform privileges.",[A.region_static("admin-catalogue","Admin features",10,links([(pid,title,desc,"fa-shield") for pid,title,t,cols,desc in PL.REPORTS]))],group="platform")
 for pid,title,table,cols,desc in PL.REPORTS:
@@ -246,7 +326,14 @@ bar.add(A.entry("eval","Evaluation only",10,page=1,icon="fa-flask"),
 A.write("shared-components/lists/navigation-bar.apx",A.render(bar))
 # Invariants: no original schema refs, remote actions, auth bypass or public business pages.
 pages=list((A.APP/"pages").glob("*.apx"))
-assert len(pages)==83, len(pages) # existing 82 plus device settings
+assert len(pages)==84, len(pages)
+assert len({int(p.name.split("-")[0][1:]) for p in pages})==len(pages)
+ranges=sorted((m[3],m[4]) for m in MODULES)
+assert all(a[1]<b[0] for a,b in zip(ranges,ranges[1:]))
+for m in MODULES:
+    if m[5] is not None: assert any(p.name.startswith("p%05d-"%m[5]) for p in pages)
+    else: assert not any(m[3]<=int(p.name.split("-")[0][1:])<=m[4] for p in pages)
+assert all(any(p.name.startswith("p%05d-"%(1000+10*x[0])) for p in pages) for x in C.SCREENS)
 for path in A.APP.rglob("*.apx"):
     s=path.read_text()
     if re.search(r"\b(?:saas_|cfg_|dbms_crypto|apex_mail|apex_web_service|utl_http|dbms_scheduler)\w*",s,re.I):
@@ -258,5 +345,5 @@ out.mkdir(parents=True,exist_ok=True)
 with zipfile.ZipFile(out/"AL_FATTAH_ERP_LABAIK_EVALUATION.zip","w",zipfile.ZIP_DEFLATED) as z:
     for f in sorted(A.APP.rglob("*")):
         if f.is_file():z.write(f,f.relative_to(A.APP).as_posix())
-(out/"MANIFEST.json").write_text(json.dumps({"status":"EVALUATION_ONLY","application_id_suggested":260201,"pages":len(pages),"configuration_previews":57,"session_sample_editors":len(editable),"admin_previews":21,"schema_ddl":0,"live_backend":False,"pwa_enabled":True,"installable":True,"offline_transactions":False,"account":"AFERP_EVAL_OWNER"},indent=2))
+(out/"MANIFEST.json").write_text(json.dumps({"status":"EVALUATION_ONLY","application_id_suggested":260201,"pages":len(pages),"configuration_previews":57,"session_sample_editors":len(editable),"admin_previews":21,"schema_ddl":0,"live_backend":False,"edition":"1.2 modular foundation","module_directory":2,"module_ranges":[{"name":m[0],"from":m[3],"to":m[4],"evaluation_available":m[5] is not None} for m in MODULES],"pwa_enabled":True,"installable":True,"offline_transactions":False,"account":"AFERP_EVAL_OWNER"},indent=2))
 print("Hosted evaluation generated:",len(pages),"pages,",len(editable),"sample editors, zero schema DDL")
