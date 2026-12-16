@@ -121,12 +121,19 @@ end;
 const seed=seedGuard+seedFiles.map(f=>read(db+'seed/'+f)).join('\n\n')+'\n';
 const checks=`declare l_n number;
 begin
-  if saas_util.setting('DESTRUCTIVE_JOBS_ENABLED','N') <> 'N' or saas_util.setting('EMAIL_PROVIDER','LOG_ONLY') <> 'LOG_ONLY' then
+  if saas_util.setting('DESTRUCTIVE_JOBS_ENABLED','MISSING') <> 'N'
+     or saas_util.setting('LIVE_PAYMENTS_ENABLED','MISSING') <> 'N'
+     or saas_util.setting('AI_PAID_USAGE_ENABLED','MISSING') <> 'N'
+     or saas_util.setting('EMAIL_PROVIDER','MISSING') <> 'LOG_ONLY' then
     raise_application_error(-20994, 'Unsafe QA configuration');
   end if;
-  if saas_util.setting('ENVIRONMENT_TYPE','DEV') not in ('DEV','TEST') then
+  if saas_util.setting('ENVIRONMENT_TYPE','MISSING') not in ('DEV','TEST') then
     raise_application_error(-20994, 'Only DEV or TEST is permitted');
   end if;
+  select count(*) into l_n from user_scheduler_jobs where enabled = 'TRUE' and job_name like 'AFERP%';
+  if l_n <> 0 then raise_application_error(-20994, 'QA scheduler jobs must not be enabled'); end if;
+  select count(*) into l_n from saas_scheduled_tasks where is_destructive='Y' and status <> 'DISABLED';
+  if l_n <> 0 then raise_application_error(-20994, 'Destructive task metadata must remain disabled'); end if;
   select count(*) into l_n from saas_page_registry where page_id between 1010 and 1570 and mod(page_id,10)=0;
   if l_n <> 57 then raise_application_error(-20995, 'Missing configuration registry entries'); end if;
   select count(*) into l_n from saas_page_registry where page_id between 8000 and 8200 and mod(page_id,10)=0;
