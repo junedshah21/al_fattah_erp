@@ -835,6 +835,51 @@ end;"""
                                                    A.region_static("status", "Payment status", 10, html)]))
 
 
+def support_consent_controls():
+    """Owner-managed, ticket-only consent. No broad tenant impersonation."""
+    owner = "saas_authz.is_owner = 'Y' and saas_authz.can_y('USR.SUPPORT_ACCESS','MANAGE') = 'Y'"
+    guard = "tenant_id = (select saas_ctx.tenant_id from dual) and (select saas_authz.is_owner from dual) = 'Y' and (select saas_authz.can_y('USR.SUPPORT_ACCESS','MANAGE') from dual) = 'Y'"
+    return [
+        A.region_static("support-consent", "Temporary support access", 30,
+                        '<p>Share only a specific ticket with a named platform administrator. '
+                        'Use the administrator identifier supplied by your verified support contact. '
+                        'The grant is read-only, expires automatically, and can be revoked below. '
+                        'Your other business records are not shared.</p>',
+                        template="@/standard", css="af-form-card").add(A.cond_expr(owner)),
+        P.select("P1570_CONSENT_TICKET", 10, "support-consent", "Support ticket", required=False,
+                 lov_sql="select ticket_no || ' / ' || subject d, ticket_id r from saas_support_requests_v "
+                         "where status<>'CLOSED' and (select saas_authz.is_owner from dual)='Y' order by ticket_id desc"),
+        P.text("P1570_CONSENT_ADMIN", 20, "support-consent", "Named administrator ID", required=False, maxlen=18),
+        P.text("P1570_CONSENT_HOURS", 30, "support-consent", "Access duration (1–72 hours)", required=False, maxlen=2),
+        P.text("P1570_CONSENT_REASON", 40, "support-consent", "Reason for sharing", required=False, maxlen=1000),
+        A.button("grant-ticket", "GRANT_TICKET", "Grant temporary access", 50, "support-consent",
+                 hot=True, validate=False, condition=A.cond_expr(owner),
+                 confirm="Share this ticket with the selected administrator until the grant expires?"),
+        A.process_code("grant-ticket", "Grant ticket consent", 30, """declare l_grant number;
+begin
+  l_grant := saas_platform.grant_ticket_access(saas_ctx.tenant_id,:P1570_CONSENT_TICKET,
+      :P1570_CONSENT_ADMIN,:P1570_CONSENT_REASON,:P1570_CONSENT_HOURS);
+end;""", when_button="grant-ticket", success="Temporary ticket access granted."),
+        A.region_static("revoke-consent", "Revoke access", 50,
+                        '<p>Revoking a grant prevents further ticket access immediately.</p>',
+                        template="@/standard", css="af-form-card").add(A.cond_expr(owner)),
+        P.select("P1570_CONSENT_GRANT", 10, "revoke-consent", "Active grant", required=False,
+                 lov_sql="select 'Grant ' || grant_id || ' / ticket ' || ticket_id || ' / admin ' || admin_user_id d, grant_id r "
+                         "from saas_support_access where status='APPROVED' and " + guard + " order by grant_id desc"),
+        A.button("revoke-ticket", "REVOKE_TICKET", "Revoke access", 20, "revoke-consent", validate=False,
+                 condition=A.cond_expr(owner), confirm="Revoke this ticket grant?"),
+        A.process_code("revoke-ticket", "Revoke ticket consent", 40,
+                       "saas_platform.revoke_support_access(:P1570_CONSENT_GRANT);",
+                       when_button="revoke-ticket", success="Ticket access revoked."),
+        X.ir_region("support-grants", "Temporary support access history", 60,
+                    "select grant_id,ticket_id,admin_user_id,to_char(expires_at,'YYYY-MM-DD HH24:MI:SS') expires_utc,"
+                    "status from saas_support_access where " + guard,
+                    [(n, {"dt":"number"} if n.endswith("_id") else {}) for n in
+                     ("grant_id","ticket_id","admin_user_id","expires_utc","status")],
+                    "grant_id", export=False, page_id=1570).add(A.cond_expr(owner)),
+    ]
+
+
 # ------------------------------------------------------------------------------------------------ 53 - 57 help
 def help_screens(sec):
     t, d = "Getting Started", "Your setup checklist and what to do next."
@@ -921,7 +966,8 @@ end;"""
         head(57, t, d, sec),
         X.ir_region("report", t, 10, q, cols, "ticket_id", link_page=1572, link_items={"P1572_ID": "\\#TICKET_ID#\\"},
                     page_id=1570, no_data="No support requests yet."),
-        create_button(1571, "New request", icon="fa-plus"), refresh_on_close()]))
+        create_button(1571, "New request", icon="fa-plus"), refresh_on_close(),
+        *support_consent_controls()]))
     F = "P1571"
     create = f"""declare l number;
 begin
