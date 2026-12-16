@@ -828,6 +828,63 @@ begin
 end;
 /
 
+prompt == 18. Platform administration continuation =================================
+declare
+  l_admin number; l_regular number; l_plan number; l_ver number; l_cnt number;
+  l_event number; l_abuse number; l_price_count number; l_name varchar2(100);
+begin
+  select user_id into l_admin from saas_users where email='aferp.test.admin@example.com' and is_test_user='Y';
+  select user_id into l_regular from saas_users where email='aferp.test.user2@example.com';
+  select plan_id,row_version,plan_name into l_plan,l_ver,l_name from saas_plans where plan_code='STARTER';
+  saas_ctx.set_test_context(l_regular);
+  begin
+    saas_admin_ops.update_plan_copy(l_plan,l_ver,'Not permitted',null);
+    aferp_test.no_error('PA-01 regular user cannot edit platform plan');
+  exception when others then
+    aferp_test.ok('PA-01 regular user cannot edit platform plan',sqlcode in (-20001,-20202) or instr(sqlerrm,'SEC-004')>0);
+  end;
+  saas_ctx.set_test_context(l_admin);
+  savepoint admin_ops;
+  saas_admin_ops.update_plan_copy(l_plan,l_ver,'QA Starter','QA tagline');
+  select count(*) into l_cnt from saas_plans where plan_id=l_plan and plan_name='QA Starter' and row_version=l_ver+1;
+  aferp_test.ok('PA-02 super administrator updates metadata',l_cnt=1);
+  begin
+    saas_admin_ops.update_plan_copy(l_plan,l_ver,'Stale version',null);
+    aferp_test.no_error('PA-03 stale version rejected');
+  exception when others then
+    aferp_test.ok('PA-03 stale version rejected',sqlcode=-20001);
+  end;
+  select count(*) into l_price_count from saas_plan_prices where plan_id=l_plan and status='ACTIVE';
+  saas_admin_ops.create_price_draft(l_plan,'MONTHLY','19.95',
+    to_char(trunc(cast(saas_util.utc_now as date))+1,'YYYY-MM-DD'));
+  select count(*) into l_cnt from saas_plan_prices where plan_id=l_plan and status='DRAFT' and amount=19.95;
+  aferp_test.ok('PA-04 price saved as draft only',l_cnt>=1);
+  select count(*) into l_cnt from saas_plan_prices where plan_id=l_plan and status='ACTIVE';
+  aferp_test.ok('PA-05 active prices unchanged',l_cnt=l_price_count);
+  insert into saas_security_events(event_type,severity,status) values('QA_REVIEW','INFO','OPEN') returning event_id into l_event;
+  insert into saas_abuse_events(event_type,score,status) values('RATE_LIMIT',1,'NEW') returning abuse_id into l_abuse;
+  saas_admin_ops.acknowledge_security(l_event);
+  saas_admin_ops.review_abuse(l_abuse);
+  select count(*) into l_cnt from saas_security_events where event_id=l_event and status='ACKNOWLEDGED';
+  aferp_test.ok('PA-06 security acknowledgment',l_cnt=1);
+  select count(*) into l_cnt from saas_abuse_events where abuse_id=l_abuse and status='REVIEWED';
+  aferp_test.ok('PA-07 abuse review',l_cnt=1);
+  select count(*) into l_cnt from saas_audit_log where operation='U' and
+    ((entity_name='SAAS_SECURITY_EVENTS' and entity_id=to_char(l_event)) or
+     (entity_name='SAAS_ABUSE_EVENTS' and entity_id=to_char(l_abuse)));
+  aferp_test.ok('PA-08 review changes audited',l_cnt=2);
+  rollback to admin_ops;
+  saas_ctx.clear_test_context;
+  select count(*) into l_cnt from saas_plans where plan_id=l_plan and plan_name=l_name and row_version=l_ver;
+  aferp_test.ok('PA-09 QA metadata change rolled back',l_cnt=1);
+exception when others then
+  rollback;
+  saas_ctx.clear_test_context;
+  aferp_test.fail_unexpected('PA-10 administration continuation',sqlerrm);
+end;
+/
+
+
 exec aferp_test.cleanup
 exec aferp_test.summary
 begin
