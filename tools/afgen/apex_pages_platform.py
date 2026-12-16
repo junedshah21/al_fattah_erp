@@ -322,6 +322,13 @@ def scoped_support_report(p):
                       [(n, {"dt":"number"} if n=="ticket_id" else {})
                        for n in ("ticket_id","ticket_no","subject","description_excerpt","category","priority","status")],
                       "ticket_id", export=False, page_id=8150))
+    p.add(X.ir_region("consented-conversation", "Shared ticket conversation", 60,
+                      "select reply_id,ticket_no,case is_staff when 'Y' then 'Support' else 'Customer' end author_type, "
+                      "body,to_char(created_at,'YYYY-MM-DD HH24:MI:SS') created_utc "
+                      "from saas_consented_ticket_replies_v",
+                      [("reply_id", {"dt":"number","type":"hidden"}), ("ticket_no", {}),
+                       ("author_type", {}), ("body", {}), ("created_utc", {})],
+                      "reply_id", export=False, page_id=8150))
 
 
 def global_reference_reports(p):
