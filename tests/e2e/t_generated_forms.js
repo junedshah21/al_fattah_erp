@@ -217,6 +217,8 @@ async function modal(page, id) {
   const password=fs.readFileSync(path.join(S,'devuser_pw'),'utf8').trim();
   const browser=await chromium.launch();
   const results=[];
+  const visualDir=process.env.AF_VISUAL_DIR;
+  if(visualDir)fs.mkdirSync(visualDir,{recursive:true});
   try {
     const ctx=await browser.newContext({viewport:{width:1440,height:900}});
     const page=await ctx.newPage();
@@ -225,6 +227,7 @@ async function modal(page, id) {
     page.on('pageerror',e=>errors.push(e.name));
     for(const c of cases) {
       let reasons=[];
+      let layoutChecks=[];
       errors=[];
       try {
         const res=await page.goto(APP_URL+':'+c.page+':'+sessionId,{waitUntil:'networkidle',timeout:30000});
@@ -252,17 +255,38 @@ async function modal(page, id) {
           if(!state.controls.includes('Create'))reasons.push('Missing create action');
           if(state.fields===0)reasons.push('No editable visible fields');
         }
+        // Test every actual form dialog at desktop and mobile widths before closing it.
+        for(const vp of [{name:'desktop',width:1440,height:900},{name:'mobile',width:390,height:844}]){
+          await page.setViewportSize({width:vp.width,height:vp.height});
+          await frame.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+          const layout=await frame.evaluate(()=>{
+            const root=document.documentElement;
+            const visible=e=>e.getClientRects().length>0;
+            const fields=[...document.querySelectorAll('input:not([type=hidden]):not([type=button]):not([type=submit]),select,textarea')].filter(e=>visible(e)&&!e.disabled&&!e.readOnly);
+            const unnamed=fields.filter(e=>!(e.labels?.length||e.getAttribute('aria-label')||e.getAttribute('aria-labelledby')||e.getAttribute('title'))).length;
+            return {overflow:root.scrollWidth-root.clientWidth,fields:fields.length,unnamed};
+          });
+          layoutChecks.push({viewport:vp.name,...layout});
+          if(layout.overflow>8)reasons.push(vp.name+' modal horizontal overflow: '+layout.overflow+'px');
+          if(layout.unnamed)reasons.push(vp.name+' visible editable fields missing accessible names: '+layout.unnamed);
+          if(visualDir){
+            await page.screenshot({path:path.join(visualDir,c.form+'-modal-'+vp.name+'.png'),animations:'disabled',mask:[frame.locator('input[type=password]'),frame.locator('input[type=hidden]'),page.locator('input[type=password]'),page.locator('input[type=hidden]')]});
+          }
+        }
+        await page.setViewportSize({width:1440,height:900});
         if(errors.length)reasons.push('JavaScript exception');
         await frame.getByRole('button',{name:'Cancel',exact:true}).click({timeout:10000});
         for(let i=0;i<40&&!frame.isDetached();i++)await page.waitForTimeout(250);
         if(!frame.isDetached())reasons.push('Cancel did not close modal');
       } catch(e) {reasons.push('List/form navigation or readiness failure: '+e.name);}
-      results.push({...c,pass:!reasons.length,reasons});
+      await page.setViewportSize({width:1440,height:900});
+      if(layoutChecks.length!==2)reasons.push('Incomplete desktop/mobile modal layout checks');
+      results.push({...c,pass:!reasons.length,reasons,layoutChecks});
       console.log((reasons.length?'FAIL ':'PASS ')+c.page+' / '+c.form+' '+c.kind+(reasons.length?' | '+reasons.join('; '):''));
     }
     const failed=results.filter(r=>!r.pass).length;
     const output=process.env.AF_FORM_TEST_RESULT;
-    if(output)fs.writeFileSync(output,JSON.stringify({scope:'modal opening, controls and cancel only; no CRUD writes',results},null,2)+'\n',{flag:'wx'});
+    if(output)fs.writeFileSync(output,JSON.stringify({scope:'modal opening, controls, accessibility naming, desktop/mobile layouts, screenshots and cancel; no CRUD writes',results},null,2)+'\n',{flag:'wx'});
     console.log('RESULT: '+(results.length-failed)+' passed, '+failed+' failed; '+results.length+' generated form checks');
     process.exitCode=failed||results.length!==37?1:0;
   } finally {await browser.close();}
