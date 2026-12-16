@@ -58,7 +58,11 @@ for(const stmt of seed){
     const parts=chunks(current);
     for(let i=0;i<parts.length;i++)stages.push({name:name.toLowerCase(),sql:[startSeed,...parts[i],...(i===parts.length-1?[]:[endSeed])]});
     current=null;
-  }else if(current)current.push(stmt);else throw Error('Unexpected seed statement outside component');
+  }else if(current)current.push(stmt);
+  else if(stmt.startsWith('begin')&&stmt.includes('merge into saas_page_registry')&&stmt.includes('saas_ctx.end_system;')&&stmt.includes('commit;')){
+    if(bytes(stmt)>250000)throw Error('Page registry statement exceeds size guard');
+    stages.push({name:'page_registry',sql:[stmt]});
+  }else throw Error('Unexpected seed statement outside component');
 }
 if(current)throw Error('Unterminated seed component');
 stages.push({name:'verify',sql:verify});
@@ -79,7 +83,7 @@ for(let j=0;j<stages.length;j++){
   const index=j+1,stage=stages[j],code=marker(index),prev=marker(index-1);
   let sql='-- AL FATTAH ERP Phase 01 | staged browser SQL Workshop QA candidate\n-- Exact schema: '+schema+' | Stage '+index+' of '+stages.length+'\n-- Run this single block only. Stop on any error; never resume a STARTED stage.\n';
   sql+="declare\n  l_count number;\n  l_step number := 0;\n  procedure run_stmt(p_sql clob,p_step number) is\n  begin\n    l_step:=p_step;\n    execute immediate p_sql;\n  exception when others then\n    -- Some forward-referencing package bodies compile later. Final verification rejects invalid objects.\n    if sqlcode=-24344 and regexp_like(dbms_lob.substr(p_sql,120,1),'^create or replace (force view|package|trigger)','i') then\n      null;\n    else raise;\n    end if;\n  end;\nbegin\n";
-  sql+="  if sys_context('USERENV','SESSION_USER') <> "+q(schema)+" or sys_context('USERENV','CURRENT_SCHEMA') <> "+q(schema)+" then raise_application_error(-20991,'Wrong dedicated schema.'); end if;\n";
+  sql+="  if sys_context('USERENV','CURRENT_USER') <> "+q(schema)+" or sys_context('USERENV','CURRENT_SCHEMA') <> "+q(schema)+" then raise_application_error(-20991,'Wrong dedicated schema.'); end if;\n";
   if(index===1){
     sql+="  select count(*) into l_count from user_objects;\n  if l_count<>0 then raise_application_error(-20992,'Target is not empty.'); end if;\n"+execute(first,0);
   }else{
