@@ -637,3 +637,17 @@ button.af-ws-card { width: 100%; text-align: start; font: inherit; cursor: point
   .af-report .a-IRR-search{max-width:100%}
   .af-page-head h1{overflow-wrap:anywhere}
 }
+
+
+/* Modular workspace catalogue: inherits the shared theme and never mimics live data. */
+.af-module-directory{margin-block:20px 28px}
+.af-module-heading h2{font-size:1.35rem;line-height:1.35;margin:0 0 6px;color:var(--af-text)}
+.af-module-heading p{color:var(--af-text-2);margin:0 0 16px;max-width:75ch}
+.af-module-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px}
+.af-module-card{display:flex;flex-direction:column;gap:10px;min-width:0;padding:20px;border:1px solid var(--af-border);border-radius:var(--af-radius-md,12px);background:var(--af-surface);box-shadow:var(--af-shadow-1);overflow-wrap:anywhere}
+.af-module-card h3{color:var(--af-text);font-size:1.05rem;line-height:1.4;margin:0}
+.af-module-card p{color:var(--af-text-2);font-size:.875rem;line-height:1.6;margin:0 0 8px}
+.af-module-icon{font-size:24px;color:var(--af-primary)}
+.af-module-state{align-self:flex-start;border:1px solid var(--af-border);border-radius:6px;color:var(--af-text-2);padding:3px 8px;font-size:.75rem;font-weight:600}
+.af-module-card .af-btn{margin-top:auto;align-self:flex-start;min-height:44px;max-width:100%;white-space:normal}
+@media(max-width:767px){.af-module-grid{grid-template-columns:minmax(0,1fr);gap:12px}.af-module-card{padding:16px}}
