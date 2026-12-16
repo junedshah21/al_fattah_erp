@@ -23,7 +23,8 @@ jobs:
           "$RUNNER_TEMP/af-venv/bin/pip" install --disable-pip-version-check Pillow==11.3.0
           "$RUNNER_TEMP/af-venv/bin/python" tools/afgen/build.py
           node scripts/build_phase01_sql.mjs --schema AFERP_QA --mode qa --output "$RUNNER_TEMP/af-db"
-          node scripts/build_phase01_sql.mjs --schema AFERP_QA --mode hardened --output "$RUNNER_TEMP/af-hardened"
+          node scripts/build_phase01_sql.mjs --schema AFERP_HARDENED --mode hardened --output "$RUNNER_TEMP/af-hardened"
+          python3 scripts/prepare_phase01_qa.py --output "$RUNNER_TEMP/af-apx-package"
       - name: Fetch pinned APEX archive and Oracle Free image
         run: |
           set -euo pipefail
@@ -31,7 +32,7 @@ jobs:
             https://download.oracle.com/otn_software/apex/apex_26.2_en.zip -o "$RUNNER_TEMP/apex.zip"
           echo "9b94ef21c2c33bb4a48488e44435d528768944af68e12002751fe70891c44e01  $RUNNER_TEMP/apex.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/apex.zip" -d "$RUNNER_TEMP/af-apex"
-          chmod -R a+rX "$RUNNER_TEMP/af-apex" "$RUNNER_TEMP/af-db"
+          chmod -R a+rX "$RUNNER_TEMP/af-apex" "$RUNNER_TEMP/af-db" "$RUNNER_TEMP/af-hardened"
           chmod a+w "$RUNNER_TEMP/af-apex/apex"
           docker pull ghcr.io/gvenzl/oracle-free:23.26.4-full-faststart
       - name: Start disposable database (no published ports)
@@ -43,10 +44,14 @@ jobs:
           echo "::add-mask::$app_pw"
           echo "AF_SYS_PW=$sys_pw" >> "$GITHUB_ENV"
           echo "AF_APP_PW=$app_pw" >> "$GITHUB_ENV"
+          hard_pw="QaC3$(openssl rand -hex 18)"
+          echo "::add-mask::$hard_pw"
+          echo "AF_HARD_PW=$hard_pw" >> "$GITHUB_ENV"
           docker run --detach --name af-oracle \
             --env ORACLE_PASSWORD="$sys_pw" \
             --volume "$RUNNER_TEMP/af-apex/apex:/af-apex:rw" \
             --volume "$RUNNER_TEMP/af-db:/af-db:ro" \
+            --volume "$RUNNER_TEMP/af-hardened:/af-hardened:ro" \
             ghcr.io/gvenzl/oracle-free:23.26.4-full-faststart
           for i in $(seq 1 90); do
             if docker exec af-oracle healthcheck.sh >/dev/null 2>&1; then echo "Disposable DB ready"; exit 0; fi
@@ -114,6 +119,48 @@ jobs:
           grep -E '^(PASS|FAIL|SKIP|INFO|[[:space:]]*Passed|[[:space:]]*Failed)' "$RUNNER_TEMP/af-runtime.log" | tail -180
           if grep -Eq '^(FAIL|ORA-[0-9]+|SP2-[0-9]+|PLS-[0-9]+)' "$RUNNER_TEMP/af-runtime.log"; then exit 1; fi
           test "$(grep -c '^PASS' "$RUNNER_TEMP/af-runtime.log")" -ge 140
+      - name: Install separate hardened candidate without DEV hooks
+        run: |
+          set -euo pipefail
+          {
+            printf '%s\n' 'whenever sqlerror exit sql.sqlcode' 'alter session set container=FREEPDB1;' 'set echo off' 'set verify off'
+            printf 'create user AFERP_HARDENED identified by "%s" default tablespace users quota unlimited on users;\n' "$AF_HARD_PW"
+            printf '%s\n' 'grant create session, create table, create view, create procedure, create trigger, create sequence, create type, create job to AFERP_HARDENED;' 'grant execute on sys.dbms_crypto to AFERP_HARDENED;' 'grant execute on sys.utl_compress to AFERP_HARDENED;' 'grant execute on sys.dbms_xmlgen to AFERP_HARDENED;' 'exit'
+          } | docker exec -i af-oracle sqlplus -s '/ as sysdba' > "$RUNNER_TEMP/af-hard-schema.log" 2>&1
+          {
+            printf 'connect AFERP_HARDENED/"%s"@//localhost:1521/FREEPDB1\n' "$AF_HARD_PW"
+            printf '%s\n' 'whenever sqlerror exit sql.sqlcode rollback' '@/af-hardened/INSTALL_SQLCL.sql' 'exit'
+          } | docker exec -i af-oracle sqlplus -s /nolog > "$RUNNER_TEMP/af-hard-install.log" 2>&1 || {
+            grep -E 'INVALID |ORA-[0-9]+|PLS-[0-9]+|SP2-[0-9]+' "$RUNNER_TEMP/af-hard-install.log" | tail -80 || true
+            exit 1
+          }
+          if grep -Eq '^SP2-[0-9]+|^ORA-[0-9]+' "$RUNNER_TEMP/af-hard-install.log"; then exit 1; fi
+          {
+            printf 'connect AFERP_HARDENED/"%s"@//localhost:1521/FREEPDB1\n' "$AF_HARD_PW"
+            printf '%s\n' 'whenever sqlerror exit sql.sqlcode' "declare n number; begin select count(*) into n from user_procedures where procedure_name in ('ISSUE_FOR_TEST','VERIFY_FOR_TEST','SET_TEST_CONTEXT','CLEAR_TEST_CONTEXT'); if n<>0 then raise_application_error(-20996,'Test helpers present'); end if; end;" '/' 'exit'
+          } | docker exec -i af-oracle sqlplus -s /nolog
+      - name: Create isolated APEX workspace and import generated ZIP
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'whenever sqlerror exit sql.sqlcode' 'alter session set container=FREEPDB1;' "begin apex_instance_admin.add_workspace(p_workspace=>'AFERP_QA_WORKSPACE',p_primary_schema=>'AFERP_HARDENED'); commit; end;" '/' 'exit' | docker exec -i af-oracle sqlplus -s '/ as sysdba'
+          curl --fail --silent --show-error --location --retry 1 --max-time 180 'https://download.oracle.com/otn_software/java/sqldeveloper/sqlcl-26.3.2.330.1443.zip' -o "$RUNNER_TEMP/sqlcl.zip"
+          echo "15cfe66b48c58339f0d68d72112b2df84094973c  $RUNNER_TEMP/sqlcl.zip" | sha1sum -c -
+          unzip -q "$RUNNER_TEMP/sqlcl.zip" -d "$RUNNER_TEMP/af-sqlcl"
+          db_ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' af-oracle)"
+          test -n "$db_ip"
+          {
+            printf 'connect AFERP_HARDENED/"%s"@//%s:1521/FREEPDB1\n' "$AF_HARD_PW" "$db_ip"
+            printf '%s\n' 'whenever sqlerror exit sql.sqlcode rollback' 'set serveroutput on size unlimited'
+            printf '%s\n' "begin apex_application_install.set_workspace('AFERP_QA_WORKSPACE'); apex_application_install.set_schema('AFERP_HARDENED'); apex_application_install.set_application_id(260101); apex_application_install.generate_offset; end;" '/'
+            printf 'apex import -input %s\n' "$RUNNER_TEMP/af-apx-package/AL_FATTAH_ERP_CONFIGURATION_QA_CANDIDATE.zip"
+            printf '%s\n' "begin apex_util.set_security_group_id(apex_util.find_security_group_id(p_workspace=>'AFERP_QA_WORKSPACE')); end;" '/' "declare n number; begin select count(*) into n from apex_application_pages where application_id=260101; if n<>150 then raise_application_error(-20997,'Imported page count mismatch: '||n); end if; end;" '/' "select application_id,count(*) page_count from apex_application_pages where application_id=260101 group by application_id;" 'exit'
+          } | "$RUNNER_TEMP/af-sqlcl/sqlcl/bin/sql" -S /nolog > "$RUNNER_TEMP/af-import.log" 2>&1 || {
+            grep -E 'ORA-[0-9]+|PLS-[0-9]+|SP2-[0-9]+|[Ee]rror|[Ff]ail' "$RUNNER_TEMP/af-import.log" | tail -80 || true
+            exit 1
+          }
+          if grep -Eq '^SP2-[0-9]+|^ORA-[0-9]+' "$RUNNER_TEMP/af-import.log"; then exit 1; fi
+          grep -E '260101|PAGE_COUNT|[Ii]mport|[Vv]alidation' "$RUNNER_TEMP/af-import.log" | tail -30
+          echo "Hardened schema and QA ZIP import passed"
       - name: Destroy disposable database
         if: always()
         run: docker rm -f -v af-oracle >/dev/null 2>&1 || true
