@@ -257,6 +257,20 @@ const local = value => {
     let pageErrors = [];
     page.on('pageerror', e => pageErrors.push(String(e)));
     const {sessionId:sess} = await login(page,email,password);
+    // All 57 entry pages plus the three related master lists must be reachable via UI.
+    const directoryIds=[...screens,1095,1155,1165].sort((a,b)=>a-b);
+    await page.goto(APP_URL+':1000:'+sess,{waitUntil:'networkidle',timeout:30000});
+    const links=page.locator('.af-config-directory a[data-config-page]');
+    const actual=await links.evaluateAll(els=>els.map(el=>Number(el.dataset.configPage)).sort((a,b)=>a-b));
+    if(JSON.stringify(actual)!==JSON.stringify(directoryIds))throw Error('Configuration directory link coverage mismatch');
+    for(const id of [1095,1155,1165]){
+      await page.goto(APP_URL+':1000:'+sess,{waitUntil:'networkidle',timeout:30000});
+      await page.locator('[data-config-page="'+id+'"]').click();
+      await page.waitForFunction(pid=>String(window.apex?.env?.APP_PAGE_ID)===String(pid),id,{timeout:15000});
+      if(await page.locator('.t-Alert--danger:visible,.apex-page-error:visible').count())throw Error('Related master navigation failed');
+    }
+    console.log('PASS Configuration directory: 60 permission-filtered links; three related master routes opened');
+
     for (const viewport of [{name:'desktop',width:1440,height:900},{name:'mobile',width:390,height:844}]) {
       await page.setViewportSize({width:viewport.width,height:viewport.height});
       for (const id of screens) {
