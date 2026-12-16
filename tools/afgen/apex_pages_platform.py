@@ -11,7 +11,7 @@ import apex_pages_public as P
 from apxw import g
 
 REPORTS = [
-    (8010, "Tenant Management", "saas_tenants", "tenant_id org_name workspace_slug country_code status last_activity_at created_at", "Workspace directory and activity metadata."),
+    (8010, "Tenant Management", "saas_tenants", "tenant_id org_name workspace_slug country_code status legal_hold last_activity_at created_at", "Workspace directory and activity metadata."),
     (8020, "Customer Account Management", "saas_users", "user_id status email_verified_at last_login_at created_at", "Account lifecycle metadata; personal contact details are not exposed."),
     (8030, "Subscription Plans", "saas_plans", "plan_id plan_code plan_name plan_type tagline trial_days is_public status row_version", "Current subscription plan definitions."),
     (8040, "Pricing Management", "saas_plan_prices", "price_id plan_id version_no billing_period currency_code amount effective_from effective_to status", "Versioned prices and billing periods."),
@@ -40,6 +40,7 @@ COLUMN_TYPES = {
         "org_name": "varchar2",
         "workspace_slug": "varchar2",
         "country_code": "char",
+        "legal_hold": "varchar2",
         "status": "varchar2",
         "last_activity_at": "timestamp",
         "created_at": "timestamp"
@@ -271,6 +272,10 @@ def report(pid, title, table, names, desc):
         q += " and policy_code = 'FREE_INACTIVITY'"
     p.add(X.ir_region("report", title, 20, q, columns, cols[0], export=False, page_id=pid,
                       default_cols=cols if pid == 8030 else None))
+    if pid == 8010:
+        legal_hold_form(p)
+    if pid == 8020:
+        revoke_session_form(p)
     if pid == 8030:
         plan_copy(p)
     if pid == 8040:
@@ -372,6 +377,43 @@ def health_reports(p):
           A.process_code("investigate-error", "Triage application error", 30,
                          "saas_admin_ops.investigate_error(:P8200_ERROR);",
                          when_button="investigate-error", success="Error marked as investigating."))
+
+
+def legal_hold_form(p):
+    p.add(A.region_static("legal-hold", "Place a tenant on legal hold", 30,
+                          '<p>Prevents future destructive retention execution. Does not change subscription, '
+                          'membership or login access. Release of a hold requires separate legal review.</p>',
+                          template="@/standard", css="af-form-card"),
+          P.select("P8010_HOLD_TENANT", 10, "legal-hold", "Workspace",
+                   lov_sql="select org_name || ' / ' || tenant_id d,tenant_id r from saas_tenants "
+                           "where status<>'DELETED' and legal_hold='N' and "
+                           "(select saas_ctx.platform_role from dual)='SUPER_ADMIN' order by org_name"),
+          P.text("P8010_HOLD_REASON", 20, "legal-hold", "Reason for preservation", maxlen=400),
+          A.button("place-hold", "PLACE_HOLD", "Place legal hold", 30, "legal-hold", hot=True,
+                   confirm="Place a preservation hold on this workspace?"),
+          A.process_code("place-hold", "Place preservation hold", 30,
+                         "saas_admin_ops.place_legal_hold(:P8010_HOLD_TENANT,:P8010_HOLD_REASON);",
+                         when_button="place-hold", success="Legal hold placed."))
+
+
+def revoke_session_form(p):
+    p.add(A.region_static("revoke-sessions", "Revoke customer sessions", 30,
+                          '<p>Sign out an ordinary customer across their active sessions. '
+                          'The customer can sign in again; account status and password are unchanged. '
+                          'This control excludes platform administrators.</p>',
+                          template="@/standard", css="af-form-card"),
+          P.select("P8020_REVOKE_USER", 10, "revoke-sessions", "Customer account ID",
+                   lov_sql="select 'Account ' || u.user_id d,u.user_id r from saas_users u "
+                           "where u.status='ACTIVE' and u.user_id<>saas_ctx.user_id "
+                           "and not exists (select 1 from saas_platform_admins a where a.user_id=u.user_id and a.status='ACTIVE') "
+                           "and exists (select 1 from saas_user_sessions s where s.user_id=u.user_id and s.status='ACTIVE') "
+                           "and (select saas_ctx.platform_role from dual)='SUPER_ADMIN' order by u.user_id"),
+          P.text("P8020_REVOKE_REASON", 20, "revoke-sessions", "Reason for signing out sessions", maxlen=180),
+          A.button("revoke-sessions", "REVOKE_SESSIONS", "Revoke active sessions", 30, "revoke-sessions", hot=True,
+                   confirm="Sign this customer out of all active sessions?"),
+          A.process_code("revoke-sessions", "Revoke sessions", 30,
+                         "saas_admin_ops.revoke_customer_sessions(:P8020_REVOKE_USER,:P8020_REVOKE_REASON);",
+                         when_button="revoke-sessions", success="Active sessions revoked."))
 
 
 def plan_copy(p):
