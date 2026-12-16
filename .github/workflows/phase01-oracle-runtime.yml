@@ -239,6 +239,11 @@ jobs:
         if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
         run: |
           AF_PLATFORM_TEST_RESULT="$RUNNER_TEMP/af-platform-browser.json" node tests/e2e/t_platform_access.js
+      - name: Verify generated CRUD and read-only modal dialogs
+        id: generated_forms
+        if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
+        run: |
+          AF_FORM_TEST_RESULT="$RUNNER_TEMP/af-generated-forms.json" node tests/e2e/t_generated_forms.js
       - name: Reuse existing Claude functional Configuration workflows
         id: config_functional
         if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
@@ -252,6 +257,7 @@ jobs:
           path: |
             ${{ runner.temp }}/af-config-browser.json
             ${{ runner.temp }}/af-platform-browser.json
+            ${{ runner.temp }}/af-generated-forms.json
             ${{ runner.temp }}/af-visual/*.png
           retention-days: 7
           if-no-files-found: warn
@@ -266,6 +272,7 @@ jobs:
           CONFIG_BROWSER: ${{ steps.config_browser.outcome }}
           PLATFORM_BROWSER: ${{ steps.platform_browser.outcome }}
           CONFIG_FUNCTIONAL: ${{ steps.config_functional.outcome }}
+          GENERATED_FORMS: ${{ steps.generated_forms.outcome }}
         run: |
           {
             printf '## Phase 01 Oracle acceptance (%s)\n\n' "$GITHUB_SHA"
@@ -278,9 +285,10 @@ jobs:
             printf '| Configuration smoke | %s |\n' "$CONFIG_BROWSER"
             printf '| Platform route checks | %s |\n' "$PLATFORM_BROWSER"
             printf '| Existing detailed functional workflows | %s |\n' "$CONFIG_FUNCTIONAL"
+            printf '| Generated form smoke | %s |\n' "$GENERATED_FORMS"
             printf '\nDetailed CRUD, visual and real email acceptance remain separate.\n'
           } >> "$GITHUB_STEP_SUMMARY"
-          for result in "$DEV_INSTALL" "$DEV_REGRESSION" "$HARDENED_INSTALL" "$APEX_IMPORT" "$BROWSER_SETUP" "$CONFIG_BROWSER" "$PLATFORM_BROWSER" "$CONFIG_FUNCTIONAL"; do
+          for result in "$DEV_INSTALL" "$DEV_REGRESSION" "$HARDENED_INSTALL" "$APEX_IMPORT" "$BROWSER_SETUP" "$CONFIG_BROWSER" "$PLATFORM_BROWSER" "$CONFIG_FUNCTIONAL" "$GENERATED_FORMS"; do
             if [ "$result" != success ]; then exit 1; fi
           done
       - name: Destroy disposable database
