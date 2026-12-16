@@ -1128,6 +1128,74 @@ end;
 /
 
 
+prompt == 24. Subscription transition security =================================
+declare
+  l_tenant number; l_owner number; l_company number; l_other number; l_admin number;
+  l_sub number; l_n number; l_new number;
+begin
+  l_tenant:=aferp_test.provision('aferp.test.owner.downgrade@example.com','QA Downgrade','Synthetic-Teal-QA-48','GB');
+  select owner_user_id into l_owner from saas_tenants where tenant_id=l_tenant;
+  select company_id into l_company from saas_companies where tenant_id=l_tenant;
+  select tenant_id into l_other from saas_tenants where contact_email='aferp.test.owner.b@example.com';
+  select user_id into l_admin from saas_users where email='aferp.test.admin@example.com';
+  l_sub:=saas_subscription.current_subscription_id(l_tenant);
+  savepoint transition_test;
+  saas_ctx.set_test_context(l_owner,l_tenant,l_company);
+  begin
+    l_new:=saas_subscription.create_subscription(l_tenant,'FREE','NONE','SIGNUP');
+    aferp_test.no_error('TRANS-01 direct subscription creation denied');
+  exception when others then aferp_test.ok('TRANS-01 direct subscription creation denied',sqlcode=-20001);
+  end;
+  begin
+    saas_subscription.downgrade_to_free(l_other);
+    aferp_test.no_error('TRANS-02 foreign workspace downgrade denied');
+  exception when others then aferp_test.ok('TRANS-02 foreign workspace downgrade denied',sqlcode=-20001);
+  end;
+  saas_ctx.set_test_context(l_admin);
+  begin
+    saas_subscription.change_plan(l_tenant,'STARTER','MONTHLY');
+    aferp_test.no_error('TRANS-03 paid activation held while live payments disabled');
+  exception when others then aferp_test.ok('TRANS-03 paid activation held while live payments disabled',sqlcode=-20001);
+  end;
+  begin
+    saas_subscription.change_plan(l_tenant,'TRIAL','NONE');
+    aferp_test.no_error('TRANS-04 existing workspace cannot restart trial');
+  exception when others then aferp_test.ok('TRANS-04 existing workspace cannot restart trial',sqlcode=-20001);
+  end;
+  saas_ctx.set_test_context(l_owner,l_tenant,l_company);
+  saas_ctx.begin_system;
+  insert into saas_usage(tenant_id,metric_code,period_key,used_value)
+   values(l_tenant,'TXN','LIFETIME',1001);
+  saas_ctx.end_system;
+  aferp_test.ok('TRANS-05 lifetime limit included in downgrade blockers',
+    instr(saas_subscription.downgrade_blockers(l_tenant,'FREE'),'Lifetime Txn')>0);
+  begin
+    saas_subscription.downgrade_to_free(l_tenant);
+    aferp_test.no_error('TRANS-06 over-limit free downgrade denied');
+  exception when others then aferp_test.expect_code('TRANS-06 over-limit free downgrade denied',sqlerrm,'SUB-003');
+  end;
+  saas_ctx.begin_system;
+  delete from saas_usage where tenant_id=l_tenant and metric_code='TXN' and period_key='LIFETIME';
+  saas_ctx.end_system;
+  saas_subscription.downgrade_to_free(l_tenant);
+  l_new:=saas_subscription.current_subscription_id(l_tenant);
+  aferp_test.ok('TRANS-07 eligible owner explicitly moves to Free Forever',
+    saas_subscription.current_plan_code(l_tenant)='FREE' and l_new<>l_sub);
+  saas_subscription.downgrade_to_free(l_tenant);
+  aferp_test.ok('TRANS-08 repeated free downgrade is idempotent',
+    saas_subscription.current_subscription_id(l_tenant)=l_new);
+  select count(*) into l_n from saas_companies where tenant_id=l_tenant;
+  aferp_test.ok('TRANS-09 downgrade preserves workspace data',l_n=1);
+  rollback to transition_test;
+  saas_ctx.clear_test_context;
+exception when others then
+  rollback;
+  saas_ctx.clear_test_context;
+  aferp_test.fail_unexpected('TRANS-10 subscription transition continuation',sqlerrm);
+end;
+/
+
+
 exec aferp_test.cleanup
 exec aferp_test.summary
 begin
