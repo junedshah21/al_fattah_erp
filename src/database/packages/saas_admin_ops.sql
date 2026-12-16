@@ -83,6 +83,7 @@ create or replace package body saas_admin_ops as
   end update_plan_copy;
 
   procedure acknowledge_security(p_event_id in number) is
+    l_chg json_object_t := json_object_t();
   begin
     require_admin;
     update saas_security_events set status='ACKNOWLEDGED'
@@ -90,10 +91,12 @@ create or replace package body saas_admin_ops as
     if sql%rowcount <> 1 then
       raise_application_error(-20001, 'Only an open security event can be acknowledged.');
     end if;
-    saas_audit.security_event('SECURITY_ACKNOWLEDGED','INFO','Security event acknowledged: ' || p_event_id);
+    saas_audit.add(l_chg,'STATUS','OPEN','ACKNOWLEDGED','U');
+    saas_audit.write_change('SAAS_SECURITY_EVENTS',to_char(p_event_id),'U',null,null,null,l_chg);
   end acknowledge_security;
 
   procedure review_abuse(p_abuse_id in number) is
+    l_chg json_object_t := json_object_t();
   begin
     require_admin;
     update saas_abuse_events set status='REVIEWED'
@@ -101,7 +104,8 @@ create or replace package body saas_admin_ops as
     if sql%rowcount <> 1 then
       raise_application_error(-20001, 'Only a new abuse event can be marked reviewed.');
     end if;
-    saas_audit.security_event('ABUSE_REVIEWED','INFO','Abuse event reviewed: ' || p_abuse_id);
+    saas_audit.add(l_chg,'STATUS','NEW','REVIEWED','U');
+    saas_audit.write_change('SAAS_ABUSE_EVENTS',to_char(p_abuse_id),'U',null,null,null,l_chg);
   end review_abuse;
 
 end saas_admin_ops;
