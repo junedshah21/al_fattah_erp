@@ -282,11 +282,28 @@ def report(pid, title, table, names, desc):
         cancel_deletion(p)
     if pid == 8110:
         deletion_preview(p)
+    if pid == 8150:
+        scoped_support_report(p)
     if pid == 8170:
         global_reference_reports(p)
     if pid == 8200:
         health_reports(p)
     A.write_page(p)
+
+def scoped_support_report(p):
+    p.add(A.region_static("support-consent", "Approved ticket access", 30,
+                          '<h2 class="af-section-title">Ticket details with consent</h2>'
+                          '<p>Only tickets explicitly shared with your administrator account are visible. '
+                          'The grant expires automatically and may be revoked by the workspace owner. '
+                          'No workspace impersonation or business record access is granted.</p>'))
+    p.add(X.ir_region("consented-tickets", "Approved ticket details", 40,
+                      "select ticket_id, ticket_no, subject, dbms_lob.substr(description,1000,1) description_excerpt, "
+                      "category, priority, status from saas_support_requests "
+                      "where saas_platform.ticket_access_y(ticket_id)='Y'",
+                      [(n, {"dt":"number"} if n=="ticket_id" else {})
+                       for n in ("ticket_id","ticket_no","subject","description_excerpt","category","priority","status")],
+                      "ticket_id", export=False, page_id=8150))
+
 
 def global_reference_reports(p):
     # Shared master records only. Tenant extensions never appear in this catalog.
