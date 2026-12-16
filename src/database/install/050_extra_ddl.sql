@@ -192,4 +192,5 @@ select r.reply_id, r.ticket_id, t.ticket_no, r.is_staff, r.body, r.created_at
   from saas_support_replies r
   join saas_support_requests t on t.tenant_id=r.tenant_id and t.ticket_id=r.ticket_id
  where r.is_internal='N'
-   and saas_platform.ticket_access_y(r.ticket_id)='Y';
+   and saas_platform.ticket_access_y(r.ticket_id)='Y'
+ with read only;
