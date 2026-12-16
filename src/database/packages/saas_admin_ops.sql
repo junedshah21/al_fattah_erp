@@ -9,6 +9,8 @@ create or replace package saas_admin_ops authid definer as
   procedure review_abuse(p_abuse_id in number);
   procedure update_reference_label(p_kind in varchar2, p_code in varchar2, p_expected_version in number, p_label in varchar2);
   procedure investigate_error(p_error_id in number);
+  procedure place_legal_hold(p_tenant_id in number, p_reason in varchar2);
+  procedure revoke_customer_sessions(p_user_id in number, p_reason in varchar2);
 end saas_admin_ops;
 /
 create or replace package body saas_admin_ops as
@@ -144,6 +146,55 @@ create or replace package body saas_admin_ops as
     saas_audit.add(l_change,'STATUS','OPEN','INVESTIGATING','U');
     saas_audit.write_change('SAAS_ERROR_LOG',to_char(p_error_id),'U',null,null,null,l_change);
   end investigate_error;
+
+  procedure place_legal_hold(p_tenant_id in number, p_reason in varchar2) is
+    l_system boolean := false;
+    l_change json_object_t := json_object_t();
+  begin
+    require_admin;
+    if trim(p_reason) is null or length(trim(p_reason))>400 then
+      raise_application_error(-20001,'A legal hold reason of up to 400 characters is required.');
+    end if;
+    saas_ctx.begin_system; l_system:=true;
+    update saas_tenants set legal_hold='Y',legal_hold_reason=trim(p_reason)
+     where tenant_id=p_tenant_id and status<>'DELETED' and legal_hold='N';
+    if sql%rowcount<>1 then
+      raise_application_error(-20001,'Tenant does not exist, is deleted, or is already on hold.');
+    end if;
+    saas_ctx.end_system; l_system:=false;
+    saas_audit.add(l_change,'LEGAL_HOLD','N','Y','U');
+    saas_audit.write_change('SAAS_TENANTS',to_char(p_tenant_id),'U',p_tenant_id,null,null,l_change);
+  exception when others then
+    if l_system then saas_ctx.end_system; end if;
+    raise;
+  end place_legal_hold;
+
+  procedure revoke_customer_sessions(p_user_id in number, p_reason in varchar2) is
+    l_user number; l_count number; l_system boolean := false;
+    l_change json_object_t := json_object_t();
+  begin
+    require_admin;
+    if p_user_id is null or p_user_id=saas_ctx.user_id or trim(p_reason) is null
+       or length(trim(p_reason))>180 then
+      raise_application_error(-20001,'Select another customer and enter a reason of up to 180 characters.');
+    end if;
+    select user_id into l_user from saas_users where user_id=p_user_id and status='ACTIVE' for update;
+    select count(*) into l_count from saas_platform_admins where user_id=l_user and status='ACTIVE';
+    if l_count<>0 then raise_application_error(-20001,'Platform administrator sessions are not managed here.'); end if;
+    saas_ctx.begin_system; l_system:=true;
+    update saas_user_sessions set status='REVOKED',revoked_at=saas_util.utc_now,
+      revoke_reason=substr('Platform: '||trim(p_reason),1,200)
+     where user_id=l_user and status='ACTIVE';
+    l_count:=sql%rowcount;
+    if l_count=0 then raise_application_error(-20001,'No active sessions to revoke.'); end if;
+    saas_ctx.end_system; l_system:=false;
+    saas_audit.add(l_change,'REVOKED_SESSION_COUNT',0,l_count,'U');
+    saas_audit.write_change('SAAS_USER_SESSIONS',to_char(l_user),'U',null,null,null,l_change);
+    -- No change to passwords, account status, tenant membership or subscriptions.
+  exception when others then
+    if l_system then saas_ctx.end_system; end if;
+    raise;
+  end revoke_customer_sessions;
 
 end saas_admin_ops;
 /
