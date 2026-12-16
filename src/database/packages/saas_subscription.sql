@@ -176,8 +176,26 @@ create or replace package body saas_subscription as
     l_id     number;
     l_today  date := trunc(sys_extract_utc(systimestamp));
   begin
+    -- This low-level writer is only used by trusted provisioning and guarded plan transitions.
+    if not saas_ctx.is_system then
+      raise_application_error(-20001,'Subscription creation requires trusted system context.');
+    end if;
     select * into l_plan from saas_plans where plan_code = p_plan_code and status = 'ACTIVE';
+    if l_plan.plan_type in ('PAID','CUSTOM')
+       and nvl(saas_util.setting('LIVE_PAYMENTS_ENABLED','N'),'N') <> 'Y' then
+      raise_application_error(-20001,'Commercial plan activation is disabled.');
+    end if;
+    lock_tenant(p_tenant_id);
+    if p_source='SIGNUP' then
+      declare l_existing number; begin
+        select count(*) into l_existing from saas_subscriptions where tenant_id=p_tenant_id;
+        if l_existing<>0 then raise_application_error(-20001,'Workspace already has a subscription.'); end if;
+      end;
+    end if;
     l_price := active_price(l_plan.plan_id, p_billing_period);
+    if l_plan.plan_type='PAID' and l_price.price_id is null then
+      raise_application_error(-20001,'No active price for this billing period.');
+    end if;
     select nvl(max(version_no), 1) into l_ver from saas_plan_limits where plan_id = l_plan.plan_id;
     update saas_subscriptions set is_current = 'N', status = case when status in ('ACTIVE', 'TRIAL', 'READ_ONLY') then 'SUPERSEDED' else status end
      where tenant_id = p_tenant_id and is_current = 'Y';
@@ -203,7 +221,7 @@ create or replace package body saas_subscription as
     select nvl(max(version_no), 1) into l_ver from saas_plan_limits where plan_id = l_plan_id;
     for r in (select limit_code, limit_value from saas_plan_limits
                where plan_id = l_plan_id and version_no = l_ver and limit_value is not null
-                 and limit_code in ('COMPANIES', 'BRANCHES', 'USERS', 'PRODUCTS', 'CUSTOMERS', 'SUPPLIERS', 'STORAGE_MB')) loop
+                 and limit_code in ('COMPANIES', 'BRANCHES', 'USERS', 'PRODUCTS', 'CUSTOMERS', 'SUPPLIERS', 'STORAGE_MB', 'MONTHLY_TXN', 'LIFETIME_TXN')) loop
       if usage_value(p_tenant_id, r.limit_code) > r.limit_value then
         l_out := l_out || case when l_out is not null then '; ' end || initcap(replace(r.limit_code, '_', ' ')) || ': '
                  || usage_value(p_tenant_id, r.limit_code) || ' used, ' || r.limit_value || ' allowed';
@@ -216,40 +234,54 @@ create or replace package body saas_subscription as
     l_id number;
     l_blockers varchar2(4000);
     l_type saas_plans.plan_type%type;
+    l_system boolean := false;
   begin
-    -- Paid plan activation requires a platform operator until live payments are approved.
     saas_authz.assert_platform('BILLING');
-    select plan_type into l_type from saas_plans where plan_code = p_plan_code;
+    select plan_type into l_type from saas_plans where plan_code = p_plan_code and status='ACTIVE';
+    if l_type='TRIAL' then raise_application_error(-20001,'Trials are assigned only during eligible registration.'); end if;
+    if l_type in ('PAID','CUSTOM') and nvl(saas_util.setting('LIVE_PAYMENTS_ENABLED','N'),'N')<>'Y' then
+      raise_application_error(-20001,'Commercial plan activation is disabled.');
+    end if;
+    lock_tenant(p_tenant_id);
     l_blockers := downgrade_blockers(p_tenant_id, p_plan_code);
     if l_blockers is not null then saas_util.raise_error('SUB-003', l_blockers); end if;
-    saas_ctx.begin_system;
+    saas_ctx.begin_system; l_system:=true;
     l_id := create_subscription(p_tenant_id, p_plan_code, case when l_type = 'PAID' then p_billing_period else 'NONE' end, 'ADMIN');
     update saas_tenants set status = 'ACTIVE', suspended_at = null where tenant_id = p_tenant_id and status in ('READ_ONLY', 'SUSPENDED');
     update saas_trial_history set status = 'CONVERTED', converted_at = sys_extract_utc(systimestamp), converted_plan_code = p_plan_code
      where tenant_id = p_tenant_id and status in ('ACTIVE', 'EXPIRED') and l_type in ('PAID', 'CUSTOM');
-    saas_ctx.end_system;
-  exception
-    when others then
-      saas_ctx.end_system;
-      raise;
+    saas_ctx.end_system; l_system:=false;
+  exception when others then
+    if l_system then saas_ctx.end_system; end if;
+    raise;
   end change_plan;
 
   procedure downgrade_to_free(p_tenant_id in number) is
-    l_blockers varchar2(4000) := downgrade_blockers(p_tenant_id, 'FREE');
+    l_blockers varchar2(4000);
     l_id number;
+    l_system boolean := false;
+    l_status saas_tenants.status%type;
   begin
-    if l_blockers is not null then
-      saas_util.raise_error('SUB-003', l_blockers);   -- never silently delete excess records
+    if p_tenant_id is null or saas_ctx.user_id is null or saas_ctx.tenant_id is null
+       or p_tenant_id<>saas_ctx.tenant_id or nvl(saas_authz.is_owner,'N')<>'Y' then
+      raise_application_error(-20001,'Only the current workspace owner can request a free downgrade.');
     end if;
-    saas_ctx.begin_system;
+    lock_tenant(p_tenant_id);
+    select status into l_status from saas_tenants where tenant_id=p_tenant_id;
+    if l_status not in ('ACTIVE','READ_ONLY') then
+      raise_application_error(-20001,'This workspace is not eligible for a self-service downgrade.');
+    end if;
+    if current_plan_code(p_tenant_id)='FREE' then return; end if;
+    l_blockers := downgrade_blockers(p_tenant_id, 'FREE');
+    if l_blockers is not null then saas_util.raise_error('SUB-003', l_blockers); end if;
+    saas_ctx.begin_system; l_system:=true;
     l_id := create_subscription(p_tenant_id, 'FREE', 'NONE', 'DOWNGRADE');
     update saas_tenants set status = 'ACTIVE' where tenant_id = p_tenant_id and status = 'READ_ONLY';
     update saas_trial_history set status = 'DOWNGRADED' where tenant_id = p_tenant_id and status in ('ACTIVE', 'EXPIRED');
-    saas_ctx.end_system;
-  exception
-    when others then
-      saas_ctx.end_system;
-      raise;
+    saas_ctx.end_system; l_system:=false;
+  exception when others then
+    if l_system then saas_ctx.end_system; end if;
+    raise;
   end downgrade_to_free;
 
   procedure bump(p_tenant_id in number, p_metric in varchar2, p_period in varchar2, p_delta in number) is
