@@ -13,7 +13,7 @@ from apxw import g
 REPORTS = [
     (8010, "Tenant Management", "saas_tenants", "tenant_id org_name workspace_slug country_code status last_activity_at created_at", "Workspace directory and activity metadata."),
     (8020, "Customer Account Management", "saas_users", "user_id status email_verified_at last_login_at created_at", "Account lifecycle metadata; personal contact details are not exposed."),
-    (8030, "Subscription Plans", "saas_plans", "plan_id plan_code plan_name plan_type trial_days is_public status", "Current subscription plan definitions."),
+    (8030, "Subscription Plans", "saas_plans", "plan_id plan_code plan_name plan_type tagline trial_days is_public status row_version", "Current subscription plan definitions."),
     (8040, "Pricing Management", "saas_plan_prices", "price_id plan_id version_no billing_period currency_code amount effective_from effective_to status", "Versioned prices and billing periods."),
     (8050, "Plan Features", "saas_plan_features", "plan_feature_id plan_id feature_code included", "Plan entitlement mappings."),
     (8060, "Resource Limits", "saas_plan_limits", "plan_limit_id plan_id version_no limit_code limit_value", "Versioned plan quotas."),
@@ -56,6 +56,8 @@ COLUMN_TYPES = {
         "plan_code": "varchar2",
         "plan_name": "varchar2",
         "plan_type": "varchar2",
+        "tagline": "varchar2",
+        "row_version": "number",
         "trial_days": "number",
         "is_public": "varchar2",
         "status": "varchar2"
@@ -267,13 +269,60 @@ def report(pid, title, table, names, desc):
     if pid == 8090:
         q += " and policy_code = 'FREE_INACTIVITY'"
     p.add(X.ir_region("report", title, 20, q, columns, cols[0], export=False, page_id=pid))
+    if pid == 8030:
+        plan_copy(p)
     if pid == 8040:
         price_draft(p)
+    if pid == 8120:
+        review_event(p, 8120, 'abuse')
+    if pid == 8180:
+        review_event(p, 8180, 'security')
     if pid == 8100:
         cancel_deletion(p)
     if pid == 8110:
         deletion_preview(p)
     A.write_page(p)
+
+def plan_copy(p):
+    p.add(A.region_static("plan-copy", "Edit public plan information", 30,
+                          '<p>Use the current record version shown in the report. This changes the display name '
+                          'and tagline only, not billing, trial duration or limits.</p>',
+                          template="@/standard", css="af-form-card"),
+          P.select("P8030_PLAN", 10, "plan-copy", "Plan",
+                   lov_sql="select plan_name d, plan_id r from saas_plans where "
+                           "(select saas_ctx.platform_role from dual)='SUPER_ADMIN' order by display_order"),
+          P.text("P8030_VERSION", 20, "plan-copy", "Current record version", maxlen=10),
+          P.text("P8030_NAME", 30, "plan-copy", "Display name", maxlen=100),
+          P.text("P8030_TAGLINE", 40, "plan-copy", "Tagline", required=False, maxlen=300),
+          A.button("save-plan", "SAVE_COPY", "Save plan information", 10, "plan-copy", hot=True),
+          A.process_code("save-plan", "Save plan copy", 30,
+                         "saas_admin_ops.update_plan_copy(:P8030_PLAN,:P8030_VERSION,:P8030_NAME,:P8030_TAGLINE);",
+                         when_button="save-plan", success="Plan information saved."))
+
+
+def review_event(p, pid, kind):
+    if kind == "security":
+        label, action, table, key, status, procedure = (
+            "Acknowledge open security event", "Acknowledge", "saas_security_events",
+            "event_id", "OPEN", "acknowledge_security")
+    else:
+        label, action, table, key, status, procedure = (
+            "Review registration abuse event", "Mark reviewed", "saas_abuse_events",
+            "abuse_id", "NEW", "review_abuse")
+    item = f"P{pid}_EVENT"
+    p.add(A.region_static("event-review", label, 30,
+                          '<p>Records a review decision only. No account is blocked, '
+                          'no security alert is deleted and no automated enforcement is activated.</p>',
+                          template="@/standard", css="af-form-card"),
+          P.select(item, 10, "event-review", "Event",
+                   lov_sql=f"select event_type || ' / ' || {key} d, {key} r from {table} "
+                           f"where status='{status}' and (select saas_ctx.platform_role from dual)='SUPER_ADMIN' "
+                           f"order by {key} desc"),
+          A.button("review-event", "REVIEW_EVENT", action, 10, "event-review", hot=True),
+          A.process_code("review-event", label, 30,
+                         f"saas_admin_ops.{procedure}(:{item});",
+                         when_button="review-event", success="Review recorded."))
+
 
 def price_draft(p):
     p.add(A.region_static("price-draft", "Prepare a new USD price", 30,
