@@ -952,6 +952,48 @@ end;
 /
 
 
+prompt == 20. International catalog maintenance and error triage ===================
+declare
+  l_admin number; l_ver number; l_minor number; l_name varchar2(200);
+  l_error number; l_n number;
+begin
+  select user_id into l_admin from saas_users
+    where email='aferp.test.admin@example.com' and is_test_user='Y';
+  select currency_name,row_version,minor_units into l_name,l_ver,l_minor
+    from cfg_currencies where currency_code='JPY';
+  saas_ctx.set_test_context(l_admin);
+  savepoint international_admin_test;
+  saas_admin_ops.update_reference_label('CURRENCY','JPY',l_ver,'QA Japanese Yen');
+  select count(*) into l_n from cfg_currencies where currency_code='JPY'
+    and currency_name='QA Japanese Yen' and minor_units=l_minor and row_version=l_ver+1;
+  aferp_test.ok('INTADM-01 catalog edit preserves currency precision and code',l_n=1);
+  begin
+    saas_admin_ops.update_reference_label('CURRENCY','JPY',l_ver,'Stale label');
+    aferp_test.no_error('INTADM-02 stale catalog version rejected');
+  exception when others then
+    aferp_test.ok('INTADM-02 stale catalog version rejected',sqlcode=-20001);
+  end;
+  insert into saas_error_log(reference_code,severity,status)
+    values('QA-TRIAGE-01','ERROR','OPEN') returning error_id into l_error;
+  saas_admin_ops.investigate_error(l_error);
+  select count(*) into l_n from saas_error_log where error_id=l_error and status='INVESTIGATING';
+  aferp_test.ok('INTADM-03 error investigation recorded',l_n=1);
+  select count(*) into l_n from saas_audit_log where entity_name='SAAS_ERROR_LOG'
+    and entity_id=to_char(l_error) and operation='U';
+  aferp_test.ok('INTADM-04 error status change audited',l_n=1);
+  rollback to international_admin_test;
+  saas_ctx.clear_test_context;
+  select count(*) into l_n from cfg_currencies where currency_code='JPY'
+    and currency_name=l_name and row_version=l_ver;
+  aferp_test.ok('INTADM-05 synthetic catalog edits rolled back',l_n=1);
+exception when others then
+  rollback;
+  saas_ctx.clear_test_context;
+  aferp_test.fail_unexpected('INTADM-06 catalog continuation',sqlerrm);
+end;
+/
+
+
 exec aferp_test.cleanup
 exec aferp_test.summary
 begin
