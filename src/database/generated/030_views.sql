@@ -16,6 +16,20 @@ select t.setting_code,
   from saas_system_settings t
  where (select saas_ctx.platform_read_allowed from dual) = 'Y';
 comment on table saas_system_settings_v is 'Secure view of SAAS_SYSTEM_SETTINGS (PLATFORM scope).';
+create or replace force view saas_messages_v as
+select t.message_id,
+       t.message_code,
+       t.language_code,
+       t.message_text,
+       t.severity,
+       t.created_at,
+       t.created_by,
+       t.updated_at,
+       t.updated_by,
+       t.row_version
+  from saas_messages t
+ where (select saas_ctx.platform_read_allowed from dual) = 'Y';
+comment on table saas_messages_v is 'Secure view of SAAS_MESSAGES (PLATFORM scope).';
 create or replace force view saas_page_registry_v as
 select t.page_id,
        t.page_name,

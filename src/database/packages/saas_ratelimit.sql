@@ -45,10 +45,12 @@ create or replace package body saas_ratelimit as
 
   function count_in_window(p_scope in varchar2, p_subject in varchar2, p_window_seconds in pls_integer) return pls_integer is
     l_count pls_integer;
+    l_start timestamp := window_start(p_window_seconds);
+    l_key   raw(32) := saas_crypto.hmac('RATE:' || p_scope, lower(p_subject));
   begin
     select nvl(max(hit_count), 0) into l_count from saas_rate_limits
-     where scope_code = p_scope and bucket_key = saas_crypto.hmac('RATE:' || p_scope, lower(p_subject))
-       and window_start = window_start(p_window_seconds);
+     where scope_code = p_scope and bucket_key = l_key
+       and window_start = l_start;
     return l_count;
   end count_in_window;
 

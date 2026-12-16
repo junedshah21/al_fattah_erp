@@ -40,9 +40,52 @@ compound trigger
     saas_audit.add(l_chg, 'MIN_VALUE', :old.min_value, :new.min_value, l_op);
     saas_audit.add(l_chg, 'MAX_VALUE', :old.max_value, :new.max_value, l_op);
     saas_audit.add(l_chg, 'IS_SECRET', :old.is_secret, :new.is_secret, l_op);
-    saas_audit.write_change('SAAS_SYSTEM_SETTINGS', to_char(coalesce(:new.setting_code, :old.setting_code)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_SYSTEM_SETTINGS', to_char(coalesce(:new.setting_code, :old.setting_code)), l_op, null, null, null, l_chg);
   end after each row;
 end system_settings_sec_trg;
+/
+
+create or replace trigger messages_sec_trg
+for insert or update or delete on saas_messages
+compound trigger
+  l_n   pls_integer;
+  l_act varchar2(20);
+  l_op  varchar2(1);
+  l_chg json_object_t;
+  before each row is
+  begin
+    if inserting then
+      saas_authz.assert_platform_write('PLT.SETTINGS');
+      :new.created_at := sys_extract_utc(systimestamp);
+      :new.created_by := saas_ctx.app_user;
+      :new.row_version := 1;
+    elsif updating then
+      l_act := 'EDIT';
+      if :new.message_id <> :old.message_id then saas_util.raise_error('SEC-012'); end if;
+      saas_authz.assert_platform_write('PLT.SETTINGS');
+      :new.created_at := :old.created_at; :new.created_by := :old.created_by;
+      :new.updated_at := sys_extract_utc(systimestamp);
+      :new.updated_by := saas_ctx.app_user;
+      :new.row_version := nvl(:old.row_version, 0) + 1;
+    else
+      saas_authz.assert_platform_write('PLT.SETTINGS');
+    end if;
+    if inserting or updating then
+      :new.message_code := upper(trim(:new.message_code));
+    end if;
+  end before each row;
+  after each row is
+  begin
+    l_op := case when inserting then 'I' when updating then 'U' else 'D' end;
+    l_chg := json_object_t();
+    saas_audit.add(l_chg, 'MESSAGE_ID', :old.message_id, :new.message_id, l_op);
+    saas_audit.add(l_chg, 'MESSAGE_CODE', :old.message_code, :new.message_code, l_op);
+    saas_audit.add(l_chg, 'LANGUAGE_CODE', :old.language_code, :new.language_code, l_op);
+    saas_audit.add(l_chg, 'MESSAGE_TEXT', :old.message_text, :new.message_text, l_op);
+    saas_audit.add(l_chg, 'SEVERITY', :old.severity, :new.severity, l_op);
+    saas_audit.write_change('SAAS_MESSAGES', to_char(coalesce(:new.message_id, :old.message_id)), l_op, null, null, null, l_chg);
+  end after each row;
+end messages_sec_trg;
 /
 
 create or replace trigger page_registry_sec_trg
@@ -83,7 +126,7 @@ compound trigger
     saas_audit.add(l_chg, 'PERMISSION_CODE', :old.permission_code, :new.permission_code, l_op);
     saas_audit.add(l_chg, 'ACCESS_TYPE', :old.access_type, :new.access_type, l_op);
     saas_audit.add(l_chg, 'IS_MODAL', :old.is_modal, :new.is_modal, l_op);
-    saas_audit.write_change('SAAS_PAGE_REGISTRY', to_char(coalesce(:new.page_id, :old.page_id)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_PAGE_REGISTRY', to_char(coalesce(:new.page_id, :old.page_id)), l_op, null, null, null, l_chg);
   end after each row;
 end page_registry_sec_trg;
 /
@@ -124,7 +167,7 @@ compound trigger
     saas_audit.add(l_chg, 'PAGE_FROM', :old.page_from, :new.page_from, l_op);
     saas_audit.add(l_chg, 'PAGE_TO', :old.page_to, :new.page_to, l_op);
     saas_audit.add(l_chg, 'NOTES', :old.notes, :new.notes, l_op);
-    saas_audit.write_change('SAAS_PAGE_RANGES', to_char(coalesce(:new.range_code, :old.range_code)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_PAGE_RANGES', to_char(coalesce(:new.range_code, :old.range_code)), l_op, null, null, null, l_chg);
   end after each row;
 end page_ranges_sec_trg;
 /
@@ -168,7 +211,7 @@ compound trigger
     saas_audit.add(l_chg, 'TENANT_ID', :old.tenant_id, :new.tenant_id, l_op);
     saas_audit.add(l_chg, 'SETTING_CODE', :old.setting_code, :new.setting_code, l_op);
     saas_audit.add(l_chg, 'SETTING_VALUE', :old.setting_value, :new.setting_value, l_op);
-    saas_audit.write_change('SAAS_TENANT_SETTINGS', to_char(coalesce(:new.tenant_setting_id, :old.tenant_setting_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_TENANT_SETTINGS', to_char(coalesce(:new.tenant_setting_id, :old.tenant_setting_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, null, l_chg);
   end after each row;
 end tenant_settings_sec_trg;
 /
@@ -214,7 +257,7 @@ compound trigger
     saas_audit.add(l_chg, 'ALLOWED_VALUES', :old.allowed_values, :new.allowed_values, l_op);
     saas_audit.add(l_chg, 'DESCRIPTION', :old.description, :new.description, l_op);
     saas_audit.add(l_chg, 'DISPLAY_ORDER', :old.display_order, :new.display_order, l_op);
-    saas_audit.write_change('SAAS_SETTING_DEFINITIONS', to_char(coalesce(:new.setting_code, :old.setting_code)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_SETTING_DEFINITIONS', to_char(coalesce(:new.setting_code, :old.setting_code)), l_op, null, null, null, l_chg);
   end after each row;
 end setting_definitions_sec_trg;
 /
@@ -226,6 +269,7 @@ compound trigger
   l_act varchar2(20);
   l_op  varchar2(1);
   l_chg json_object_t;
+  type t_ids is table of number index by pls_integer; g_ten t_ids;
   before each row is
   begin
     if inserting then
@@ -253,6 +297,7 @@ compound trigger
   end before each row;
   after each row is
   begin
+    if inserting or updating then if inserting or (updating and :new.status = 'ACTIVE' and :old.status <> 'ACTIVE') then saas_subscription.lock_tenant(:new.tenant_id); g_ten(g_ten.count+1) := :new.tenant_id; end if; end if;
     l_op := case when inserting then 'I' when updating then 'U' else 'D' end;
     l_chg := json_object_t();
     saas_audit.add(l_chg, 'COMPANY_ID', :old.company_id, :new.company_id, l_op);
@@ -280,8 +325,12 @@ compound trigger
     saas_audit.add(l_chg, 'INCORPORATION_DATE', :old.incorporation_date, :new.incorporation_date, l_op);
     saas_audit.add(l_chg, 'TIME_ZONE', :old.time_zone, :new.time_zone, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_COMPANIES', to_char(coalesce(:new.company_id, :old.company_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_COMPANIES', to_char(coalesce(:new.company_id, :old.company_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, null, l_chg);
   end after each row;
+  after statement is
+  begin
+    for i in 1 .. g_ten.count loop saas_subscription.assert_limit(g_ten(i), 'COMPANIES'); end loop; g_ten.delete;
+  end after statement;
 end companies_sec_trg;
 /
 
@@ -292,6 +341,7 @@ compound trigger
   l_act varchar2(20);
   l_op  varchar2(1);
   l_chg json_object_t;
+  type t_ids is table of number index by pls_integer; g_ten t_ids;
   before each row is
   begin
     if inserting then
@@ -324,6 +374,7 @@ compound trigger
   end before each row;
   after each row is
   begin
+    if inserting or updating then if inserting or (updating and :new.status = 'ACTIVE' and :old.status <> 'ACTIVE') then saas_subscription.lock_tenant(:new.tenant_id); g_ten(g_ten.count+1) := :new.tenant_id; end if; end if;
     l_op := case when inserting then 'I' when updating then 'U' else 'D' end;
     l_chg := json_object_t();
     saas_audit.add(l_chg, 'BRANCH_ID', :old.branch_id, :new.branch_id, l_op);
@@ -345,8 +396,12 @@ compound trigger
     saas_audit.add(l_chg, 'REGION_ID', :old.region_id, :new.region_id, l_op);
     saas_audit.add(l_chg, 'IS_HEAD_OFFICE', :old.is_head_office, :new.is_head_office, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_BRANCHES', to_char(coalesce(:new.branch_id, :old.branch_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_BRANCHES', to_char(coalesce(:new.branch_id, :old.branch_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), null, l_chg);
   end after each row;
+  after statement is
+  begin
+    for i in 1 .. g_ten.count loop saas_subscription.assert_limit(g_ten(i), 'BRANCHES'); end loop; g_ten.delete;
+  end after statement;
 end branches_sec_trg;
 /
 
@@ -456,7 +511,7 @@ compound trigger
     saas_audit.add(l_chg, 'PARENT_BU_ID', :old.parent_bu_id, :new.parent_bu_id, l_op);
     saas_audit.add(l_chg, 'DESCRIPTION', :old.description, :new.description, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_BUSINESS_UNITS', to_char(coalesce(:new.business_unit_id, :old.business_unit_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_BUSINESS_UNITS', to_char(coalesce(:new.business_unit_id, :old.business_unit_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), null, l_chg);
   end after each row;
   after statement is
   begin
@@ -503,9 +558,7 @@ compound trigger
     saas_audit.add(l_chg, 'PHONE', :old.phone, :new.phone, l_op);
     saas_audit.add(l_chg, 'PASSWORD_CHANGED_AT', :old.password_changed_at, :new.password_changed_at, l_op);
     saas_audit.add(l_chg, 'EMAIL_VERIFIED_AT', :old.email_verified_at, :new.email_verified_at, l_op);
-    saas_audit.add(l_chg, 'FAILED_LOGIN_COUNT', :old.failed_login_count, :new.failed_login_count, l_op);
     saas_audit.add(l_chg, 'LOCKED_UNTIL', :old.locked_until, :new.locked_until, l_op);
-    saas_audit.add(l_chg, 'LAST_LOGIN_AT', :old.last_login_at, :new.last_login_at, l_op);
     saas_audit.add(l_chg, 'LANGUAGE_CODE', :old.language_code, :new.language_code, l_op);
     saas_audit.add(l_chg, 'THEME_PREF', :old.theme_pref, :new.theme_pref, l_op);
     saas_audit.add(l_chg, 'LAST_TENANT_ID', :old.last_tenant_id, :new.last_tenant_id, l_op);
@@ -514,7 +567,7 @@ compound trigger
     saas_audit.add(l_chg, 'MFA_ENABLED', :old.mfa_enabled, :new.mfa_enabled, l_op);
     saas_audit.add(l_chg, 'IS_TEST_USER', :old.is_test_user, :new.is_test_user, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_USERS', to_char(coalesce(:new.user_id, :old.user_id)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_USERS', to_char(coalesce(:new.user_id, :old.user_id)), l_op, null, null, null, l_chg);
   end after each row;
 end users_sec_trg;
 /
@@ -526,6 +579,7 @@ compound trigger
   l_act varchar2(20);
   l_op  varchar2(1);
   l_chg json_object_t;
+  type t_ids is table of number index by pls_integer; g_ten t_ids;
   before each row is
   begin
     if inserting then
@@ -549,6 +603,7 @@ compound trigger
   end before each row;
   after each row is
   begin
+    if inserting or updating then if inserting or (updating and :new.status = 'ACTIVE' and :old.status <> 'ACTIVE') then saas_subscription.lock_tenant(:new.tenant_id); g_ten(g_ten.count+1) := :new.tenant_id; end if; end if;
     l_op := case when inserting then 'I' when updating then 'U' else 'D' end;
     l_chg := json_object_t();
     saas_audit.add(l_chg, 'MEMBERSHIP_ID', :old.membership_id, :new.membership_id, l_op);
@@ -556,10 +611,13 @@ compound trigger
     saas_audit.add(l_chg, 'USER_ID', :old.user_id, :new.user_id, l_op);
     saas_audit.add(l_chg, 'IS_OWNER', :old.is_owner, :new.is_owner, l_op);
     saas_audit.add(l_chg, 'JOINED_AT', :old.joined_at, :new.joined_at, l_op);
-    saas_audit.add(l_chg, 'LAST_ACTIVITY_AT', :old.last_activity_at, :new.last_activity_at, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_TENANT_USERS', to_char(coalesce(:new.membership_id, :old.membership_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_TENANT_USERS', to_char(coalesce(:new.membership_id, :old.membership_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, null, l_chg);
   end after each row;
+  after statement is
+  begin
+    for i in 1 .. g_ten.count loop saas_subscription.assert_limit(g_ten(i), 'USERS'); end loop; g_ten.delete;
+  end after statement;
 end tenant_users_sec_trg;
 /
 
@@ -601,7 +659,7 @@ compound trigger
     saas_audit.add(l_chg, 'COMPANY_ID', :old.company_id, :new.company_id, l_op);
     saas_audit.add(l_chg, 'IS_DEFAULT', :old.is_default, :new.is_default, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_USER_COMPANIES', to_char(coalesce(:new.user_company_id, :old.user_company_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_USER_COMPANIES', to_char(coalesce(:new.user_company_id, :old.user_company_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), null, l_chg);
   end after each row;
 end user_companies_sec_trg;
 /
@@ -700,7 +758,7 @@ compound trigger
     saas_audit.add(l_chg, 'SEND_COUNT', :old.send_count, :new.send_count, l_op);
     saas_audit.add(l_chg, 'LAST_SENT_AT', :old.last_sent_at, :new.last_sent_at, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_USER_INVITATIONS', to_char(coalesce(:new.invitation_id, :old.invitation_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_USER_INVITATIONS', to_char(coalesce(:new.invitation_id, :old.invitation_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, null, l_chg);
   end after each row;
 end user_invitations_sec_trg;
 /
@@ -741,7 +799,7 @@ compound trigger
     saas_audit.add(l_chg, 'MFA_REQUIRED', :old.mfa_required, :new.mfa_required, l_op);
     saas_audit.add(l_chg, 'GRANTED_BY', :old.granted_by, :new.granted_by, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_PLATFORM_ADMINS', to_char(coalesce(:new.admin_id, :old.admin_id)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_PLATFORM_ADMINS', to_char(coalesce(:new.admin_id, :old.admin_id)), l_op, null, null, null, l_chg);
   end after each row;
 end platform_admins_sec_trg;
 /
@@ -786,7 +844,7 @@ compound trigger
     saas_audit.add(l_chg, 'EXPIRES_AT', :old.expires_at, :new.expires_at, l_op);
     saas_audit.add(l_chg, 'REVOKED_AT', :old.revoked_at, :new.revoked_at, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_SUPPORT_ACCESS', to_char(coalesce(:new.grant_id, :old.grant_id)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_SUPPORT_ACCESS', to_char(coalesce(:new.grant_id, :old.grant_id)), l_op, null, null, null, l_chg);
   end after each row;
 end support_access_sec_trg;
 /
@@ -828,7 +886,7 @@ compound trigger
     saas_audit.add(l_chg, 'AREA_CODE', :old.area_code, :new.area_code, l_op);
     saas_audit.add(l_chg, 'IS_PLATFORM', :old.is_platform, :new.is_platform, l_op);
     saas_audit.add(l_chg, 'IS_SENSITIVE', :old.is_sensitive, :new.is_sensitive, l_op);
-    saas_audit.write_change('SAAS_PERMISSIONS', to_char(coalesce(:new.permission_code, :old.permission_code)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_PERMISSIONS', to_char(coalesce(:new.permission_code, :old.permission_code)), l_op, null, null, null, l_chg);
   end after each row;
 end permissions_sec_trg;
 /
@@ -877,7 +935,7 @@ compound trigger
     saas_audit.add(l_chg, 'IS_SYSTEM', :old.is_system, :new.is_system, l_op);
     saas_audit.add(l_chg, 'IS_OWNER_ROLE', :old.is_owner_role, :new.is_owner_role, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_ROLES', to_char(coalesce(:new.role_id, :old.role_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_ROLES', to_char(coalesce(:new.role_id, :old.role_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, null, l_chg);
   end after each row;
 end roles_sec_trg;
 /
@@ -909,7 +967,7 @@ compound trigger
     else
       saas_authz.assert_ext_write('USR.ROLE', 'MANAGE', :old.tenant_id, null);
     end if;
-    if inserting and not saas_ctx.is_system then saas_authz.assert_can_grant_permission(:new.permission_code); end if;
+    if not saas_ctx.is_system then saas_authz.assert_role_perm_change(coalesce(:new.role_id, :old.role_id), coalesce(:new.permission_code, :old.permission_code)); end if;
   end before each row;
   after each row is
   begin
@@ -919,7 +977,7 @@ compound trigger
     saas_audit.add(l_chg, 'TENANT_ID', :old.tenant_id, :new.tenant_id, l_op);
     saas_audit.add(l_chg, 'ROLE_ID', :old.role_id, :new.role_id, l_op);
     saas_audit.add(l_chg, 'PERMISSION_CODE', :old.permission_code, :new.permission_code, l_op);
-    saas_audit.write_change('SAAS_ROLE_PERMISSIONS', to_char(coalesce(:new.role_permission_id, :old.role_permission_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_ROLE_PERMISSIONS', to_char(coalesce(:new.role_permission_id, :old.role_permission_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, null, l_chg);
   end after each row;
 end role_permissions_sec_trg;
 /
@@ -1020,7 +1078,7 @@ compound trigger
     saas_audit.add(l_chg, 'VALID_TO', :old.valid_to, :new.valid_to, l_op);
     saas_audit.add(l_chg, 'DESCRIPTION', :old.description, :new.description, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_ACCESS_POLICIES', to_char(coalesce(:new.policy_id, :old.policy_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_ACCESS_POLICIES', to_char(coalesce(:new.policy_id, :old.policy_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, null, l_chg);
   end after each row;
 end access_policies_sec_trg;
 /
@@ -1069,7 +1127,7 @@ compound trigger
     saas_audit.add(l_chg, 'HIGHLIGHT_LABEL', :old.highlight_label, :new.highlight_label, l_op);
     saas_audit.add(l_chg, 'TRIAL_DAYS', :old.trial_days, :new.trial_days, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_PLANS', to_char(coalesce(:new.plan_id, :old.plan_id)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_PLANS', to_char(coalesce(:new.plan_id, :old.plan_id)), l_op, null, null, null, l_chg);
   end after each row;
 end plans_sec_trg;
 /
@@ -1114,7 +1172,7 @@ compound trigger
     saas_audit.add(l_chg, 'EFFECTIVE_FROM', :old.effective_from, :new.effective_from, l_op);
     saas_audit.add(l_chg, 'EFFECTIVE_TO', :old.effective_to, :new.effective_to, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_PLAN_PRICES', to_char(coalesce(:new.price_id, :old.price_id)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_PLAN_PRICES', to_char(coalesce(:new.price_id, :old.price_id)), l_op, null, null, null, l_chg);
   end after each row;
 end plan_prices_sec_trg;
 /
@@ -1154,7 +1212,7 @@ compound trigger
     saas_audit.add(l_chg, 'VERSION_NO', :old.version_no, :new.version_no, l_op);
     saas_audit.add(l_chg, 'LIMIT_CODE', :old.limit_code, :new.limit_code, l_op);
     saas_audit.add(l_chg, 'LIMIT_VALUE', :old.limit_value, :new.limit_value, l_op);
-    saas_audit.write_change('SAAS_PLAN_LIMITS', to_char(coalesce(:new.plan_limit_id, :old.plan_limit_id)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_PLAN_LIMITS', to_char(coalesce(:new.plan_limit_id, :old.plan_limit_id)), l_op, null, null, null, l_chg);
   end after each row;
 end plan_limits_sec_trg;
 /
@@ -1198,7 +1256,7 @@ compound trigger
     saas_audit.add(l_chg, 'RELEASE_STATUS', :old.release_status, :new.release_status, l_op);
     saas_audit.add(l_chg, 'DESCRIPTION', :old.description, :new.description, l_op);
     saas_audit.add(l_chg, 'DISPLAY_ORDER', :old.display_order, :new.display_order, l_op);
-    saas_audit.write_change('SAAS_FEATURES', to_char(coalesce(:new.feature_code, :old.feature_code)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_FEATURES', to_char(coalesce(:new.feature_code, :old.feature_code)), l_op, null, null, null, l_chg);
   end after each row;
 end features_sec_trg;
 /
@@ -1238,7 +1296,7 @@ compound trigger
     saas_audit.add(l_chg, 'FEATURE_CODE', :old.feature_code, :new.feature_code, l_op);
     saas_audit.add(l_chg, 'INCLUDED', :old.included, :new.included, l_op);
     saas_audit.add(l_chg, 'NOTE', :old.note, :new.note, l_op);
-    saas_audit.write_change('SAAS_PLAN_FEATURES', to_char(coalesce(:new.plan_feature_id, :old.plan_feature_id)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_PLAN_FEATURES', to_char(coalesce(:new.plan_feature_id, :old.plan_feature_id)), l_op, null, null, null, l_chg);
   end after each row;
 end plan_features_sec_trg;
 /
@@ -1284,7 +1342,7 @@ compound trigger
     saas_audit.add(l_chg, 'MONTHLY_PRICE', :old.monthly_price, :new.monthly_price, l_op);
     saas_audit.add(l_chg, 'CURRENCY_CODE', :old.currency_code, :new.currency_code, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_ADDONS', to_char(coalesce(:new.addon_id, :old.addon_id)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_ADDONS', to_char(coalesce(:new.addon_id, :old.addon_id)), l_op, null, null, null, l_chg);
   end after each row;
 end addons_sec_trg;
 /
@@ -1331,7 +1389,7 @@ compound trigger
     saas_audit.add(l_chg, 'MAX_REDEMPTIONS', :old.max_redemptions, :new.max_redemptions, l_op);
     saas_audit.add(l_chg, 'REDEMPTIONS', :old.redemptions, :new.redemptions, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_COUPONS', to_char(coalesce(:new.coupon_id, :old.coupon_id)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_COUPONS', to_char(coalesce(:new.coupon_id, :old.coupon_id)), l_op, null, null, null, l_chg);
   end after each row;
 end coupons_sec_trg;
 /
@@ -1374,7 +1432,7 @@ compound trigger
     saas_audit.add(l_chg, 'CREDENTIAL_REF', :old.credential_ref, :new.credential_ref, l_op);
     saas_audit.add(l_chg, 'NOTES', :old.notes, :new.notes, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_PAYMENT_PROVIDERS', to_char(coalesce(:new.provider_code, :old.provider_code)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_PAYMENT_PROVIDERS', to_char(coalesce(:new.provider_code, :old.provider_code)), l_op, null, null, null, l_chg);
   end after each row;
 end payment_providers_sec_trg;
 /
@@ -1423,7 +1481,7 @@ compound trigger
     saas_audit.add(l_chg, 'CTA_LABEL', :old.cta_label, :new.cta_label, l_op);
     saas_audit.add(l_chg, 'IS_SENSITIVE', :old.is_sensitive, :new.is_sensitive, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_EMAIL_TEMPLATES', to_char(coalesce(:new.template_id, :old.template_id)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_EMAIL_TEMPLATES', to_char(coalesce(:new.template_id, :old.template_id)), l_op, null, null, null, l_chg);
   end after each row;
 end email_templates_sec_trg;
 /
@@ -1470,7 +1528,7 @@ compound trigger
     saas_audit.add(l_chg, 'TEMPLATE_CODE', :old.template_code, :new.template_code, l_op);
     saas_audit.add(l_chg, 'FREQUENCY', :old.frequency, :new.frequency, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_NOTIFICATION_SETTINGS', to_char(coalesce(:new.notif_setting_id, :old.notif_setting_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_NOTIFICATION_SETTINGS', to_char(coalesce(:new.notif_setting_id, :old.notif_setting_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, null, l_chg);
   end after each row;
 end notification_settings_sec_trg;
 /
@@ -1512,7 +1570,7 @@ compound trigger
     saas_audit.add(l_chg, 'TEMPLATE_CODE', :old.template_code, :new.template_code, l_op);
     saas_audit.add(l_chg, 'DESCRIPTION', :old.description, :new.description, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_RETENTION_POLICY', to_char(coalesce(:new.policy_step_id, :old.policy_step_id)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_RETENTION_POLICY', to_char(coalesce(:new.policy_step_id, :old.policy_step_id)), l_op, null, null, null, l_chg);
   end after each row;
 end retention_policy_sec_trg;
 /
@@ -1558,7 +1616,7 @@ compound trigger
     saas_audit.add(l_chg, 'EXECUTED_AT', :old.executed_at, :new.executed_at, l_op);
     saas_audit.add(l_chg, 'BLOCKED_REASON', :old.blocked_reason, :new.blocked_reason, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_DELETION_QUEUE', to_char(coalesce(:new.deletion_id, :old.deletion_id)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_DELETION_QUEUE', to_char(coalesce(:new.deletion_id, :old.deletion_id)), l_op, null, null, null, l_chg);
   end after each row;
 end deletion_queue_sec_trg;
 /
@@ -1598,7 +1656,7 @@ compound trigger
     l_chg := json_object_t();
     saas_audit.add(l_chg, 'DOMAIN_NAME', :old.domain_name, :new.domain_name, l_op);
     saas_audit.add(l_chg, 'SOURCE', :old.source, :new.source, l_op);
-    saas_audit.write_change('SAAS_DISPOSABLE_DOMAINS', to_char(coalesce(:new.domain_name, :old.domain_name)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_DISPOSABLE_DOMAINS', to_char(coalesce(:new.domain_name, :old.domain_name)), l_op, null, null, null, l_chg);
   end after each row;
 end disposable_domains_sec_trg;
 /
@@ -1648,7 +1706,7 @@ compound trigger
     saas_audit.add(l_chg, 'POSTAL_CODE_REGEX', :old.postal_code_regex, :new.postal_code_regex, l_op);
     saas_audit.add(l_chg, 'MEASUREMENT_SYSTEM', :old.measurement_system, :new.measurement_system, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_COUNTRIES', to_char(coalesce(:new.country_code, :old.country_code)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_COUNTRIES', to_char(coalesce(:new.country_code, :old.country_code)), l_op, null, null, null, l_chg);
   end after each row;
 end countries_sec_trg;
 /
@@ -1695,7 +1753,7 @@ compound trigger
     saas_audit.add(l_chg, 'SUBDIVISION_NAME', :old.subdivision_name, :new.subdivision_name, l_op);
     saas_audit.add(l_chg, 'SUBDIVISION_TYPE', :old.subdivision_type, :new.subdivision_type, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_SUBDIVISIONS', to_char(coalesce(:new.subdivision_id, :old.subdivision_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_SUBDIVISIONS', to_char(coalesce(:new.subdivision_id, :old.subdivision_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, null, l_chg);
   end after each row;
 end subdivisions_sec_trg;
 /
@@ -1744,7 +1802,7 @@ compound trigger
     saas_audit.add(l_chg, 'LONGITUDE', :old.longitude, :new.longitude, l_op);
     saas_audit.add(l_chg, 'GEONAMES_ID', :old.geonames_id, :new.geonames_id, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_CITIES', to_char(coalesce(:new.city_id, :old.city_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_CITIES', to_char(coalesce(:new.city_id, :old.city_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, null, l_chg);
   end after each row;
 end cities_sec_trg;
 /
@@ -1794,7 +1852,7 @@ compound trigger
     saas_audit.add(l_chg, 'PARENT_REGION_ID', :old.parent_region_id, :new.parent_region_id, l_op);
     saas_audit.add(l_chg, 'DESCRIPTION', :old.description, :new.description, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_REGIONS', to_char(coalesce(:new.region_id, :old.region_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_REGIONS', to_char(coalesce(:new.region_id, :old.region_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), null, l_chg);
   end after each row;
   after statement is
   begin
@@ -1847,7 +1905,7 @@ compound trigger
     saas_audit.add(l_chg, 'SUBDIVISION_ID', :old.subdivision_id, :new.subdivision_id, l_op);
     saas_audit.add(l_chg, 'CITY_ID', :old.city_id, :new.city_id, l_op);
     saas_audit.add(l_chg, 'BRANCH_ID', :old.branch_id, :new.branch_id, l_op);
-    saas_audit.write_change('CFG_REGION_LOCATIONS', to_char(coalesce(:new.region_location_id, :old.region_location_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(:new.branch_id, :old.branch_id), l_chg);
+    saas_audit.write_change('CFG_REGION_LOCATIONS', to_char(coalesce(:new.region_location_id, :old.region_location_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, coalesce(:new.branch_id, :old.branch_id), l_chg);
   end after each row;
 end region_locations_sec_trg;
 /
@@ -1891,7 +1949,7 @@ compound trigger
     saas_audit.add(l_chg, 'SYMBOL', :old.symbol, :new.symbol, l_op);
     saas_audit.add(l_chg, 'MINOR_UNITS', :old.minor_units, :new.minor_units, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_CURRENCIES', to_char(coalesce(:new.currency_code, :old.currency_code)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_CURRENCIES', to_char(coalesce(:new.currency_code, :old.currency_code)), l_op, null, null, null, l_chg);
   end after each row;
 end currencies_sec_trg;
 /
@@ -1937,7 +1995,7 @@ compound trigger
     saas_audit.add(l_chg, 'IS_BASE', :old.is_base, :new.is_base, l_op);
     saas_audit.add(l_chg, 'DISPLAY_DECIMALS', :old.display_decimals, :new.display_decimals, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_COMPANY_CURRENCIES', to_char(coalesce(:new.company_currency_id, :old.company_currency_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_COMPANY_CURRENCIES', to_char(coalesce(:new.company_currency_id, :old.company_currency_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), null, l_chg);
   end after each row;
 end company_currencies_sec_trg;
 /
@@ -1982,7 +2040,7 @@ compound trigger
     saas_audit.add(l_chg, 'TEXT_DIRECTION', :old.text_direction, :new.text_direction, l_op);
     saas_audit.add(l_chg, 'UI_AVAILABLE', :old.ui_available, :new.ui_available, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_LANGUAGES', to_char(coalesce(:new.language_code, :old.language_code)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_LANGUAGES', to_char(coalesce(:new.language_code, :old.language_code)), l_op, null, null, null, l_chg);
   end after each row;
 end languages_sec_trg;
 /
@@ -2021,7 +2079,7 @@ compound trigger
     saas_audit.add(l_chg, 'COUNTRY_CODE', :old.country_code, :new.country_code, l_op);
     saas_audit.add(l_chg, 'UTC_OFFSET', :old.utc_offset, :new.utc_offset, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_TIME_ZONES', to_char(coalesce(:new.tz_name, :old.tz_name)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_TIME_ZONES', to_char(coalesce(:new.tz_name, :old.tz_name)), l_op, null, null, null, l_chg);
   end after each row;
 end time_zones_sec_trg;
 /
@@ -2072,7 +2130,7 @@ compound trigger
     saas_audit.add(l_chg, 'CONVERSION_FACTOR', :old.conversion_factor, :new.conversion_factor, l_op);
     saas_audit.add(l_chg, 'CONVERSION_OFFSET', :old.conversion_offset, :new.conversion_offset, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_UNITS', to_char(coalesce(:new.unit_id, :old.unit_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_UNITS', to_char(coalesce(:new.unit_id, :old.unit_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, null, l_chg);
   end after each row;
 end units_sec_trg;
 /
@@ -2124,7 +2182,7 @@ compound trigger
     saas_audit.add(l_chg, 'START_DATE', :old.start_date, :new.start_date, l_op);
     saas_audit.add(l_chg, 'END_DATE', :old.end_date, :new.end_date, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_FINANCIAL_YEARS', to_char(coalesce(:new.fy_id, :old.fy_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_FINANCIAL_YEARS', to_char(coalesce(:new.fy_id, :old.fy_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), null, l_chg);
   end after each row;
   after statement is
   begin
@@ -2179,7 +2237,7 @@ compound trigger
     saas_audit.add(l_chg, 'CLOSED_AT', :old.closed_at, :new.closed_at, l_op);
     saas_audit.add(l_chg, 'CLOSED_BY', :old.closed_by, :new.closed_by, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_ACCOUNTING_PERIODS', to_char(coalesce(:new.period_id, :old.period_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_ACCOUNTING_PERIODS', to_char(coalesce(:new.period_id, :old.period_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), null, l_chg);
   end after each row;
 end accounting_periods_sec_trg;
 /
@@ -2233,7 +2291,7 @@ compound trigger
     saas_audit.add(l_chg, 'EFFECTIVE_TO', :old.effective_to, :new.effective_to, l_op);
     saas_audit.add(l_chg, 'REGISTRATION_ID', :old.registration_id, :new.registration_id, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_TAX_CODES', to_char(coalesce(:new.tax_id, :old.tax_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_TAX_CODES', to_char(coalesce(:new.tax_id, :old.tax_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), null, l_chg);
   end after each row;
 end tax_codes_sec_trg;
 /
@@ -2282,7 +2340,7 @@ compound trigger
     saas_audit.add(l_chg, 'RATE_TYPE', :old.rate_type, :new.rate_type, l_op);
     saas_audit.add(l_chg, 'RATE_SOURCE', :old.rate_source, :new.rate_source, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_EXCHANGE_RATES', to_char(coalesce(:new.rate_id, :old.rate_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_EXCHANGE_RATES', to_char(coalesce(:new.rate_id, :old.rate_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), null, l_chg);
   end after each row;
 end exchange_rates_sec_trg;
 /
@@ -2331,7 +2389,7 @@ compound trigger
     saas_audit.add(l_chg, 'SWIFT_BIC', :old.swift_bic, :new.swift_bic, l_op);
     saas_audit.add(l_chg, 'WEBSITE', :old.website, :new.website, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_BANKS', to_char(coalesce(:new.bank_id, :old.bank_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_BANKS', to_char(coalesce(:new.bank_id, :old.bank_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, null, l_chg);
   end after each row;
 end banks_sec_trg;
 /
@@ -2390,7 +2448,7 @@ compound trigger
     saas_audit.add(l_chg, 'ACCOUNT_TYPE', :old.account_type, :new.account_type, l_op);
     saas_audit.add(l_chg, 'IS_PRIMARY', :old.is_primary, :new.is_primary, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_COMPANY_BANK_ACCOUNTS', to_char(coalesce(:new.bank_account_id, :old.bank_account_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_COMPANY_BANK_ACCOUNTS', to_char(coalesce(:new.bank_account_id, :old.bank_account_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), null, l_chg);
   end after each row;
 end company_bank_accounts_sec_trg;
 /
@@ -2433,7 +2491,7 @@ compound trigger
     saas_audit.add(l_chg, 'MODULE_CODE', :old.module_code, :new.module_code, l_op);
     saas_audit.add(l_chg, 'IS_FINANCIAL', :old.is_financial, :new.is_financial, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_DOCUMENT_TYPES', to_char(coalesce(:new.document_type, :old.document_type)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_DOCUMENT_TYPES', to_char(coalesce(:new.document_type, :old.document_type)), l_op, null, null, null, l_chg);
   end after each row;
 end document_types_sec_trg;
 /
@@ -2539,7 +2597,7 @@ compound trigger
     saas_audit.add(l_chg, 'ESCALATION_HOURS', :old.escalation_hours, :new.escalation_hours, l_op);
     saas_audit.add(l_chg, 'ESCALATE_TO_ROLE_ID', :old.escalate_to_role_id, :new.escalate_to_role_id, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_APPROVAL_LEVELS', to_char(coalesce(:new.level_id, :old.level_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_APPROVAL_LEVELS', to_char(coalesce(:new.level_id, :old.level_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), null, l_chg);
   end after each row;
 end approval_levels_sec_trg;
 /
@@ -2590,7 +2648,7 @@ compound trigger
     saas_audit.add(l_chg, 'EFFECTIVE_FROM', :old.effective_from, :new.effective_from, l_op);
     saas_audit.add(l_chg, 'EFFECTIVE_TO', :old.effective_to, :new.effective_to, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_APPROVAL_LIMITS', to_char(coalesce(:new.limit_id, :old.limit_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_APPROVAL_LIMITS', to_char(coalesce(:new.limit_id, :old.limit_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), null, l_chg);
   end after each row;
 end approval_limits_sec_trg;
 /
@@ -2691,7 +2749,7 @@ compound trigger
     saas_audit.add(l_chg, 'END_DATE', :old.end_date, :new.end_date, l_op);
     saas_audit.add(l_chg, 'REASON', :old.reason, :new.reason, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_DELEGATIONS', to_char(coalesce(:new.delegation_id, :old.delegation_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_DELEGATIONS', to_char(coalesce(:new.delegation_id, :old.delegation_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), null, l_chg);
   end after each row;
 end delegations_sec_trg;
 /
@@ -2745,7 +2803,7 @@ compound trigger
     saas_audit.add(l_chg, 'REQUIRE_DUAL_CONTROL', :old.require_dual_control, :new.require_dual_control, l_op);
     saas_audit.add(l_chg, 'DESCRIPTION', :old.description, :new.description, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_FIN_APPROVAL_RULES', to_char(coalesce(:new.rule_id, :old.rule_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_FIN_APPROVAL_RULES', to_char(coalesce(:new.rule_id, :old.rule_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), null, l_chg);
   end after each row;
 end fin_approval_rules_sec_trg;
 /
@@ -2791,7 +2849,7 @@ compound trigger
     saas_audit.add(l_chg, 'DESCRIPTION', :old.description, :new.description, l_op);
     saas_audit.add(l_chg, 'ICON_CLASS', :old.icon_class, :new.icon_class, l_op);
     saas_audit.add(l_chg, 'DISPLAY_ORDER', :old.display_order, :new.display_order, l_op);
-    saas_audit.write_change('SAAS_MODULES', to_char(coalesce(:new.module_code, :old.module_code)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_MODULES', to_char(coalesce(:new.module_code, :old.module_code)), l_op, null, null, null, l_chg);
   end after each row;
 end modules_sec_trg;
 /
@@ -2834,7 +2892,7 @@ compound trigger
     saas_audit.add(l_chg, 'MODULE_CODE', :old.module_code, :new.module_code, l_op);
     saas_audit.add(l_chg, 'IS_ENABLED', :old.is_enabled, :new.is_enabled, l_op);
     saas_audit.add(l_chg, 'PARAMETERS', :old.parameters, :new.parameters, l_op);
-    saas_audit.write_change('CFG_MODULE_SETTINGS', to_char(coalesce(:new.module_setting_id, :old.module_setting_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_MODULE_SETTINGS', to_char(coalesce(:new.module_setting_id, :old.module_setting_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, null, l_chg);
   end after each row;
 end module_settings_sec_trg;
 /
@@ -2941,7 +2999,7 @@ compound trigger
     saas_audit.add(l_chg, 'MEASUREMENT_SYSTEM', :old.measurement_system, :new.measurement_system, l_op);
     saas_audit.add(l_chg, 'WEEK_START_DAY', :old.week_start_day, :new.week_start_day, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_REGIONAL_PREFERENCES', to_char(coalesce(:new.pref_id, :old.pref_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_REGIONAL_PREFERENCES', to_char(coalesce(:new.pref_id, :old.pref_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), null, l_chg);
   end after each row;
 end regional_preferences_sec_trg;
 /
@@ -2996,7 +3054,7 @@ compound trigger
     saas_audit.add(l_chg, 'HEADER_TEXT', :old.header_text, :new.header_text, l_op);
     saas_audit.add(l_chg, 'FOOTER_TEXT', :old.footer_text, :new.footer_text, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_DOCUMENT_TEMPLATES', to_char(coalesce(:new.doc_template_id, :old.doc_template_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_DOCUMENT_TEMPLATES', to_char(coalesce(:new.doc_template_id, :old.doc_template_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(:new.company_id, :old.company_id), null, l_chg);
   end after each row;
 end document_templates_sec_trg;
 /
@@ -3049,7 +3107,7 @@ compound trigger
     saas_audit.add(l_chg, 'LAST_VERIFIED_AT', :old.last_verified_at, :new.last_verified_at, l_op);
     saas_audit.add(l_chg, 'LAST_ERROR', :old.last_error, :new.last_error, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_INTEGRATIONS', to_char(coalesce(:new.integration_id, :old.integration_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_INTEGRATIONS', to_char(coalesce(:new.integration_id, :old.integration_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, null, l_chg);
   end after each row;
 end integrations_sec_trg;
 /
@@ -3095,7 +3153,7 @@ compound trigger
     saas_audit.add(l_chg, 'LAST_USED_AT', :old.last_used_at, :new.last_used_at, l_op);
     saas_audit.add(l_chg, 'REVOKED_AT', :old.revoked_at, :new.revoked_at, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_API_CLIENTS', to_char(coalesce(:new.api_client_id, :old.api_client_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_API_CLIENTS', to_char(coalesce(:new.api_client_id, :old.api_client_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, null, l_chg);
   end after each row;
 end api_clients_sec_trg;
 /
@@ -3142,7 +3200,7 @@ compound trigger
     saas_audit.add(l_chg, 'MAX_RETRIES', :old.max_retries, :new.max_retries, l_op);
     saas_audit.add(l_chg, 'BACKOFF_SECONDS', :old.backoff_seconds, :new.backoff_seconds, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_WEBHOOKS', to_char(coalesce(:new.webhook_id, :old.webhook_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_WEBHOOKS', to_char(coalesce(:new.webhook_id, :old.webhook_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, null, l_chg);
   end after each row;
 end webhooks_sec_trg;
 /
@@ -3193,7 +3251,7 @@ compound trigger
     saas_audit.add(l_chg, 'NEXT_RUN_AT', :old.next_run_at, :new.next_run_at, l_op);
     saas_audit.add(l_chg, 'FAILURE_COUNT', :old.failure_count, :new.failure_count, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_SCHEDULED_TASKS', to_char(coalesce(:new.task_code, :old.task_code)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_SCHEDULED_TASKS', to_char(coalesce(:new.task_code, :old.task_code)), l_op, null, null, null, l_chg);
   end after each row;
 end scheduled_tasks_sec_trg;
 /
@@ -3241,7 +3299,7 @@ compound trigger
     saas_audit.add(l_chg, 'RELATED_PAGE_ID', :old.related_page_id, :new.related_page_id, l_op);
     saas_audit.add(l_chg, 'DISPLAY_ORDER', :old.display_order, :new.display_order, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_KB_ARTICLES', to_char(coalesce(:new.article_id, :old.article_id)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_KB_ARTICLES', to_char(coalesce(:new.article_id, :old.article_id)), l_op, null, null, null, l_chg);
   end after each row;
 end kb_articles_sec_trg;
 /
@@ -3284,7 +3342,7 @@ compound trigger
     saas_audit.add(l_chg, 'DURATION_MINUTES', :old.duration_minutes, :new.duration_minutes, l_op);
     saas_audit.add(l_chg, 'DISPLAY_ORDER', :old.display_order, :new.display_order, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('SAAS_TUTORIALS', to_char(coalesce(:new.tutorial_id, :old.tutorial_id)), l_op, coalesce(null, null), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('SAAS_TUTORIALS', to_char(coalesce(:new.tutorial_id, :old.tutorial_id)), l_op, null, null, null, l_chg);
   end after each row;
 end tutorials_sec_trg;
 /
@@ -3336,7 +3394,7 @@ compound trigger
     saas_audit.add(l_chg, 'MONTHLY_COST_LIMIT_USD', :old.monthly_cost_limit_usd, :new.monthly_cost_limit_usd, l_op);
     saas_audit.add(l_chg, 'DATA_SHARING_CONSENT', :old.data_sharing_consent, :new.data_sharing_consent, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
-    saas_audit.write_change('CFG_AI_SETTINGS', to_char(coalesce(:new.ai_setting_id, :old.ai_setting_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), coalesce(null, null), coalesce(null, null), l_chg);
+    saas_audit.write_change('CFG_AI_SETTINGS', to_char(coalesce(:new.ai_setting_id, :old.ai_setting_id)), l_op, coalesce(:new.tenant_id, :old.tenant_id), null, null, l_chg);
   end after each row;
 end ai_settings_sec_trg;
 /

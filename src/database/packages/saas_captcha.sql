@@ -13,14 +13,6 @@ create or replace package saas_captcha authid definer as
   -- test support (only callable outside APEX web requests)
   function issue_for_test(p_purpose in varchar2, p_session in number, p_answer out varchar2) return raw;
   function verify_for_test(p_purpose in varchar2, p_answer in varchar2, p_session in number) return boolean;
-  function verify_for_test(p_purpose in varchar2, p_answer in varchar2, p_session in number) return boolean is
-  begin
-    if saas_ctx.apex_session_id is not null then
-      raise_application_error(-20202, 'Test helpers are not available inside an APEX request.');
-    end if;
-    return verify_in_session(p_purpose, p_answer, p_session);
-  end verify_for_test;
-
 end saas_captcha;
 /
 create or replace package body saas_captcha as
@@ -173,6 +165,7 @@ create or replace package body saas_captcha as
     l_img    blob;
     l_prompt varchar2(400);
     l_a      pls_integer; l_b pls_integer;
+    l_hash   raw(32);
   begin
     if p_purpose not in ('LOGIN', 'REGISTER', 'FORGOT_PASSWORD', 'TEST') then
       raise_application_error(-20920, 'Invalid CAPTCHA purpose.');
@@ -191,9 +184,10 @@ create or replace package body saas_captcha as
       end loop;
       l_img := render(p_answer);
     end if;
+    l_hash := answer_hash(l_id, p_answer);
     insert into saas_captcha_challenges (challenge_id, purpose, mode_code, apex_session_id, answer_hash, image_blob,
                                          prompt_text, max_attempts, expires_at, ip_hash)
-    values (l_id, p_purpose, p_mode, p_session, answer_hash(l_id, p_answer), l_img, l_prompt, l_max,
+    values (l_id, p_purpose, p_mode, p_session, l_hash, l_img, l_prompt, l_max,
             sys_extract_utc(systimestamp) + numtodsinterval(l_ttl, 'SECOND'), saas_audit.ip_hash);
     return l_id;
   end create_challenge;

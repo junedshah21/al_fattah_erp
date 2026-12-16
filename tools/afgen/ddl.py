@@ -338,8 +338,10 @@ def trigger_ddl(e: Entity) -> str:
         body.append("    l_op := case when inserting then 'I' when updating then 'U' else 'D' end;")
         body.append("    l_chg := json_object_t();")
         body += ["    " + x for x in audit_lines(e, "new")]
+        def co(a, b):
+            return "null" if a == "null" and b == "null" else f"coalesce({a}, {b})"
         body.append(f"    saas_audit.write_change('{e.table}', to_char(coalesce({pk_new}, {pk_old})), l_op, "
-                    f"coalesce({ten_new}, {ten_old}), coalesce({comp_new}, {comp_old}), coalesce({br_new}, {br_old}), l_chg);")
+                    f"{co(ten_new, ten_old)}, {co(comp_new, comp_old)}, {co(br_new, br_old)}, l_chg);")
     else:
         body.append("    null;")
     body.append("  end after each row;")
