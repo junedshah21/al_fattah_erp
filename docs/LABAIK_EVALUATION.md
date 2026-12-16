@@ -1,7 +1,7 @@
 # Al Fattah ERP — LABAIK hosted evaluation
 
 ## Scope and safety
-A separate 82-page editable APEXlang application for Oracle APEX 26.2.x on apex.oracle.com, using the existing WKSP_LABAIK parsing schema. It creates **zero schema tables, triggers, packages, grants or scheduler jobs**, and does not reference existing business tables. Original Midnight Emerald assets and navigation style are reused; the full SaaS application remains unchanged on its own branch. This is a reduced evaluation, not a production ERP.
+A separate 83-page editable APEXlang application for Oracle APEX 26.2.x on apex.oracle.com, using the existing WKSP_LABAIK parsing schema. It creates **zero schema tables, triggers, packages, grants or scheduler jobs**, and does not reference existing business tables. Original Midnight Emerald assets and navigation style are reused; the full SaaS application remains unchanged on its own branch. This is a reduced evaluation, not a production ERP.
 
 - 57 Configuration screens derived from the original screen catalogue.
 - 15 sample master editors with synthetic code/name/status, add/update/remove in app/session-scoped APEX collections. These are illustrative, not original full business-rule forms, not durable records. Data can disappear when the session ends.
@@ -21,3 +21,6 @@ A separate 82-page editable APEXlang application for Oracle APEX 26.2.x on apex.
 
 ## Acceptance
 Official SQLcl APEXlang source validation, if successful in the linked workflow, verifies the generated source format. It is NOT actual import or browser acceptance. Hosted login, session collection operations, page rendering, quota and full visual review remain owner acceptance checks. The original 189-regression/full application evidence belongs to a different candidate and does not certify this variant.
+
+## Mobile PWA (edition 1.1)
+The application includes mobile-specific bottom navigation (Home, Setup, Admin, More), a compact dashboard, touch-sized input controls, contained report scrolling, safe-area spacing, and a device settings page. The new App settings page 9000 provides installation via Oracle APEX's native installation action, theme preferences, network indication and sign-out. PWA is configured as installable with standalone display and branded colors; inspect the native app icon and manifest after import. Do not enable rejoin sessions, push notifications or custom offline caching. This is online-only evaluation; session samples may expire and are not synchronized or stored offline. On Android use Chrome's Install app, on iOS use Safari Add to Home Screen. Test installed mode, login and logout, expired session and unauthorized access, screen widths 360/390/430, light/dark modes, bottom navigation, forms and report scrolling on your devices. Source validation is not actual device acceptance.
