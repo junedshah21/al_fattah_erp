@@ -45,3 +45,19 @@ jobs:
           print('Platform range pages:', m['platform_range_pages'])
           print('Candidate SQL and ZIP generated. No Oracle runtime or production acceptance.')
           PY
+      - name: Assemble downloadable QA candidate
+        run: |
+          mkdir -p "$RUNNER_TEMP/af-download"
+          cp "$RUNNER_TEMP/af-qa/AL_FATTAH_ERP_CONFIGURATION_QA_CANDIDATE.zip" "$RUNNER_TEMP/af-download/"
+          cp "$RUNNER_TEMP/af-hardened/"* "$RUNNER_TEMP/af-download/"
+          cp docs/PHASE01_QA_CONTINUATION.md "$RUNNER_TEMP/af-download/ACCEPTANCE.md"
+          printf '%s\n' 'UNVALIDATED QA CANDIDATE. Do not install in production or the legacy ERP. SQLcl only; isolated AFERP_QA schema.' > "$RUNNER_TEMP/af-download/READ_FIRST.txt"
+          cd "$RUNNER_TEMP/af-download"
+          sha256sum * > SHA256SUMS.txt
+      - name: Upload non-production candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: AL_FATTAH_ERP_PHASE01_QA_CANDIDATE
+          path: ${{ runner.temp }}/af-download/
+          retention-days: 7
+          if-no-files-found: error
