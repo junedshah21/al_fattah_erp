@@ -113,12 +113,12 @@ jobs:
             printf 'connect AFERP_QA/"%s"@//localhost:1521/FREEPDB1\n' "$AF_APP_PW"
             printf '%s\n' 'whenever sqlerror exit sql.sqlcode rollback' '@/af-db/04_RUNTIME_TESTS_DEV_ONLY.sql' 'exit'
           } | docker exec -i af-oracle sqlplus -s /nolog > "$RUNNER_TEMP/af-runtime.log" 2>&1 || {
-            grep -E '^(PASS|FAIL|SKIP|INFO|ORA-|PLS-|SP2-|[[:space:]]*Passed|[[:space:]]*Failed)' "$RUNNER_TEMP/af-runtime.log" | tail -100 || true
+            python3 scripts/verify_oracle_test_evidence.py "$RUNNER_TEMP/af-db/04_RUNTIME_TESTS_DEV_ONLY.sql" "$RUNNER_TEMP/af-runtime.log" || true
             exit 1
           }
-          grep -E '^(PASS|FAIL|SKIP|INFO|[[:space:]]*Passed|[[:space:]]*Failed)' "$RUNNER_TEMP/af-runtime.log" | tail -180
-          if grep -Eq '^(FAIL|ORA-[0-9]+|SP2-[0-9]+|PLS-[0-9]+)' "$RUNNER_TEMP/af-runtime.log"; then exit 1; fi
-          test "$(grep -c '^PASS' "$RUNNER_TEMP/af-runtime.log")" -ge 140
+          grep -E '^[[:space:]]*(PASS|FAIL|SKIP|INFO|RESULT:)' "$RUNNER_TEMP/af-runtime.log" || true
+          python3 scripts/verify_oracle_test_evidence.py --self-test
+          python3 scripts/verify_oracle_test_evidence.py "$RUNNER_TEMP/af-db/04_RUNTIME_TESTS_DEV_ONLY.sql" "$RUNNER_TEMP/af-runtime.log"
       - name: Install separate hardened candidate without DEV hooks
         run: |
           set -euo pipefail
