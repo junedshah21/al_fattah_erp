@@ -11,6 +11,9 @@ create or replace package saas_admin_ops authid definer as
   procedure investigate_error(p_error_id in number);
   procedure place_legal_hold(p_tenant_id in number, p_reason in varchar2);
   procedure revoke_customer_sessions(p_user_id in number, p_reason in varchar2);
+  procedure create_email_template_draft(p_template_id in number, p_subject in varchar2, p_heading in varchar2);
+  procedure update_feature_note(p_plan_feature_id in number, p_expected_version in number, p_note in varchar2);
+  procedure update_policy_description(p_step_id in number, p_expected_version in number, p_description in varchar2);
 end saas_admin_ops;
 /
 create or replace package body saas_admin_ops as
@@ -195,6 +198,57 @@ create or replace package body saas_admin_ops as
     if l_system then saas_ctx.end_system; end if;
     raise;
   end revoke_customer_sessions;
+
+  procedure create_email_template_draft(p_template_id in number, p_subject in varchar2, p_heading in varchar2) is
+    l_source saas_email_templates%rowtype;
+    l_latest number;
+    l_version number;
+  begin
+    require_admin;
+    if trim(p_subject) is null or length(trim(p_subject))>300 or length(trim(p_heading))>300
+       or instr(p_subject,chr(10))>0 or instr(p_subject,chr(13))>0
+       or instr(p_heading,chr(10))>0 or instr(p_heading,chr(13))>0 then
+      raise_application_error(-20001,'Enter a valid single-line subject and heading.');
+    end if;
+    select * into l_source from saas_email_templates
+     where template_id=p_template_id and status='ACTIVE' for update;
+    select max(version_no) into l_latest from saas_email_templates
+      where template_code=l_source.template_code and language_code=l_source.language_code and status='ACTIVE';
+    if l_latest<>l_source.version_no then
+      raise_application_error(-20001,'Choose the latest active source template.');
+    end if;
+    select nvl(max(version_no),0)+1 into l_version from saas_email_templates
+      where template_code=l_source.template_code and language_code=l_source.language_code;
+    insert into saas_email_templates(template_code,language_code,version_no,template_name,category,subject,
+       heading,body_html,body_text,cta_label,is_sensitive,status)
+    values(l_source.template_code,l_source.language_code,l_version,l_source.template_name,l_source.category,
+       trim(p_subject),trim(p_heading),l_source.body_html,l_source.body_text,l_source.cta_label,l_source.is_sensitive,'DRAFT');
+    -- The active template resolver excludes DRAFT. No email is queued or sent.
+  end create_email_template_draft;
+
+  procedure update_feature_note(p_plan_feature_id in number, p_expected_version in number, p_note in varchar2) is
+  begin
+    require_admin;
+    if p_expected_version is null or length(trim(p_note))>200 then
+      raise_application_error(-20001,'Enter the current record version and a note of up to 200 characters.');
+    end if;
+    update saas_plan_features set note=trim(p_note)
+     where plan_feature_id=p_plan_feature_id and row_version=p_expected_version;
+    if sql%rowcount<>1 then raise_application_error(-20001,'Feature record changed. Refresh the report.'); end if;
+    -- No entitlement, module release status or inclusion flag changes.
+  end update_feature_note;
+
+  procedure update_policy_description(p_step_id in number, p_expected_version in number, p_description in varchar2) is
+  begin
+    require_admin;
+    if p_expected_version is null or trim(p_description) is null or length(trim(p_description))>400 then
+      raise_application_error(-20001,'Enter the current record version and a description of up to 400 characters.');
+    end if;
+    update saas_retention_policy set description=trim(p_description)
+     where policy_step_id=p_step_id and row_version=p_expected_version;
+    if sql%rowcount<>1 then raise_application_error(-20001,'Policy record changed. Refresh the report.'); end if;
+    -- Preserve all approved policy dates, actions, templates and status.
+  end update_policy_description;
 
 end saas_admin_ops;
 /
