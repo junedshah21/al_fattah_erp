@@ -1,0 +1,52 @@
+name: Free APEX persistent development package
+on:
+  push:
+    branches: [dev/free-apex-persistent]
+    paths: ['tools/afgen/build_free_development.py', 'tools/afgen/free_development.py', '.github/workflows/free-development.yml', 'docs/FREE_DEVELOPMENT.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Generate persistent development app
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/af-venv"
+          "$RUNNER_TEMP/af-venv/bin/pip" install --disable-pip-version-check Pillow==11.3.0
+          "$RUNNER_TEMP/af-venv/bin/python" tools/afgen/build_free_development.py "$RUNNER_TEMP/free-development-package"
+      - name: Download pinned official SQLcl
+        run: |
+          curl --fail --show-error --silent --location --retry 1 --max-time 180 'https://download.oracle.com/otn_software/java/sqldeveloper/sqlcl-26.3.2.330.1443.zip' -o "$RUNNER_TEMP/sqlcl.zip"
+          echo "15cfe66b48c58339f0d68d72112b2df84094973c  $RUNNER_TEMP/sqlcl.zip" | sha1sum -c -
+          unzip -q "$RUNNER_TEMP/sqlcl.zip" -d "$RUNNER_TEMP/af-sqlcl"
+      - name: Official Oracle APEXlang validation
+        run: |
+          set -euo pipefail
+          printf 'whenever sqlerror exit sql.sqlcode\napex validate -input %s\nexit\n' "$GITHUB_WORKSPACE/apex/aferp-free-development" | "$RUNNER_TEMP/af-sqlcl/sqlcl/bin/sql" -S /nolog 2>&1 | tee "$RUNNER_TEMP/validation.log"
+          grep -F 'Validation successful.' "$RUNNER_TEMP/validation.log"
+          if grep -Ei '^\s*(error\b|ORA-[0-9]+|SP2-[0-9]+)|[1-9][0-9]* errors?' "$RUNNER_TEMP/validation.log"; then exit 1; fi
+      - name: Package handover
+        run: |
+          cp docs/FREE_DEVELOPMENT.md "$RUNNER_TEMP/free-development-package/START_HERE.md"
+          cp "$RUNNER_TEMP/validation.log" "$RUNNER_TEMP/free-development-package/VALIDATION.log"
+          cd "$RUNNER_TEMP/free-development-package"
+          sha256sum * > SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: AL_FATTAH_ERP_FREE_DEVELOPMENT
+          path: ${{ runner.temp }}/free-development-package/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Keep compiler log if validation fails
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FREE_DEVELOPMENT_VALIDATION_FAILURE
+          path: ${{ runner.temp }}/validation.log
+          if-no-files-found: ignore
