@@ -609,3 +609,31 @@ button.af-ws-card { width: 100%; text-align: start; font: inherit; cursor: point
   .t-Header, .t-Body-nav, .af-env, .t-Footer { display: none !important; }
   .t-Body-main { margin: 0 !important; }
 }
+
+
+/* Configuration workflow polish: shared native forms and reports, including future modules. */
+.af-form,.af-form-card,.af-report{min-width:0}
+.af-form .t-Form-fieldContainer,.af-form-card .t-Form-fieldContainer{min-width:0;margin-block:0 12px}
+.af-form .t-Form-label,.af-form-card .t-Form-label{font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+.af-form .t-Form-inputContainer,.af-form-card .t-Form-inputContainer{min-width:0}
+.af-form .t-Form-inputContainer input:not([type=checkbox]):not([type=radio]),
+.af-form .t-Form-inputContainer select,.af-form .t-Form-inputContainer textarea,
+.af-form-card .t-Form-inputContainer input:not([type=checkbox]):not([type=radio]),
+.af-form-card .t-Form-inputContainer select,.af-form-card .t-Form-inputContainer textarea{max-width:100%;box-sizing:border-box}
+.af-form .t-Form-error,.af-form-card .t-Form-error{white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+.af-form .t-Form-itemText,.af-form-card .t-Form-itemText{overflow-wrap:anywhere;line-height:1.5}
+.af-report .a-IRR-tableContainer{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+.af-report .a-IRR-toolbar{flex-wrap:wrap}
+.af-report .a-IRR-search-field{max-width:100%}
+.af-report .a-IRR-table td,.af-report .a-IRR-table th{vertical-align:middle}
+.af-form .af-audit-line,.af-form-card .af-audit-line{overflow-wrap:anywhere}
+@media(max-width:767px){
+  .af-form .t-Form-inputContainer input:not([type=checkbox]):not([type=radio]),
+  .af-form .t-Form-inputContainer select,.af-form .t-Form-inputContainer textarea,
+  .af-form-card .t-Form-inputContainer input:not([type=checkbox]):not([type=radio]),
+  .af-form-card .t-Form-inputContainer select,.af-form-card .t-Form-inputContainer textarea{font-size:16px;min-height:44px}
+  .af-form .t-Button,.af-form-card .t-Button,.t-Dialog-footer .t-Button{min-height:44px;max-width:100%;white-space:normal}
+  .t-Dialog-footer .t-ButtonRegion-buttons{flex-wrap:wrap;gap:6px}
+  .af-report .a-IRR-search{max-width:100%}
+  .af-page-head h1{overflow-wrap:anywhere}
+}
