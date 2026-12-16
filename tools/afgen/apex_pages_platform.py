@@ -7,7 +7,6 @@ This module is source-level work pending SQLcl validation and Oracle runtime tes
 """
 import apexgen as A
 import apex_crud as X
-from apxw import g
 
 REPORTS = [
     (8010, "Tenant Management", "saas_tenants", "tenant_id org_name workspace_slug country_code status last_activity_at created_at", "Workspace directory and activity metadata."),
@@ -55,7 +54,7 @@ begin
   select count(*) into l_tenants from saas_tenants where status = 'ACTIVE';
   select count(*) into l_users from saas_users where status = 'ACTIVE';
   select count(*) into l_trials from saas_subscriptions s join saas_plans p on p.plan_id=s.plan_id
-   where s.is_current='Y' and s.status='ACTIVE' and p.plan_type='TRIAL';
+   where s.is_current='Y' and s.status='TRIAL' and p.plan_type='TRIAL' and s.end_date >= trunc(sysdate);
   select count(*) into l_pending from saas_support_requests where resolved_at is null;
   return '<div class="af-kpis"><div class="af-kpi"><div><span class="af-kpi__label">Active tenants</span><strong class="af-kpi__value">'
     || l_tenants || '</strong></div></div><div class="af-kpi"><div><span class="af-kpi__label">Active users</span><strong class="af-kpi__value">'
