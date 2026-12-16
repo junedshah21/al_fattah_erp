@@ -41,7 +41,7 @@ create or replace package body saas_lifecycle as
     return l_names;
   end tenant_tables;
 
-  procedure notify_owner(p_tenant_id in number, p_template in varchar2, p_cycle in varchar2, p_days_left in number) is
+  procedure notify_owner(p_tenant_id in number, p_template in varchar2, p_cycle in varchar2, p_days_left in number, p_step_id in number) is
     l_email  varchar2(320);
     l_name   varchar2(200);
     l_org    varchar2(200);
@@ -55,7 +55,7 @@ create or replace package body saas_lifecycle as
     l_params.put('USER_NAME', l_name);
     l_params.put('ORG_NAME', l_org);
     l_params.put('DAYS_LEFT', to_char(greatest(p_days_left, 0)));
-    l_id := saas_email.enqueue(p_template, l_email, l_params, l_lang, p_tenant_id, null, 'LC-' || p_tenant_id || '-' || p_cycle || '-' || p_template);
+    l_id := saas_email.enqueue(p_template, l_email, l_params, l_lang, p_tenant_id, null, 'LC-' || p_tenant_id || '-' || p_cycle || '-' || p_step_id);
     insert into saas_notifications (tenant_id, user_id, category, severity, title, body, created_at)
     select p_tenant_id, t.owner_user_id, 'SUBSCRIPTION', case when p_days_left <= 7 then 'DANGER' else 'WARNING' end,
            tpl.subject, null, saas_util.utc_now
@@ -109,7 +109,7 @@ create or replace package body saas_lifecycle as
         update saas_tenants set status = 'PENDING_DELETION' where tenant_id = p_tenant_id and legal_hold = 'N';
     end case;
     if p_step.template_code is not null then
-      notify_owner(p_tenant_id, p_step.template_code, p_cycle, p_days_left);
+      notify_owner(p_tenant_id, p_step.template_code, p_cycle, p_days_left, p_step.policy_step_id);
     end if;
     return true;
   end apply_step;

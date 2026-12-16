@@ -22,6 +22,7 @@ create or replace package saas_authz authid definer as
   procedure assert_can_grant_permission(p_permission_code in varchar2);
   procedure assert_role_perm_change(p_role_id in number, p_permission_code in varchar2);
   procedure assert_can_grant_role(p_role_id in number, p_user_id in number);
+  procedure assert_owner_flag_change;
   procedure reset_cache;
 end saas_authz;
 /
@@ -218,7 +219,7 @@ create or replace package body saas_authz as
     end if;
     if p_resource not like 'SUB.%' and p_resource not like 'HLP.%'
        and saas_subscription.is_writable(p_tenant_id) <> 'Y' then
-      saas_util.raise_error('SEC-005');
+      saas_util.raise_error('SUB-002');
     end if;
   end assert_write;
 
@@ -247,12 +248,22 @@ create or replace package body saas_authz as
   procedure assert_platform_write(p_resource in varchar2) is
   begin
     if saas_ctx.is_system then return; end if;
+    if saas_ctx.platform_role is null and saas_ctx.tenant_id is not null then
+      deny('SEC-005', 'Tenant write to platform-managed ' || p_resource, 'HIGH');
+    end if;
     case
       when p_resource in ('PLT.SUPPORT', 'PLT.CONTENT') then assert_platform('SUPPORT');
       when p_resource in ('PLT.PLANS', 'PLT.BILLING') then assert_platform('BILLING');
       else assert_platform('SUPER_ADMIN');
     end case;
   end assert_platform_write;
+
+  procedure assert_owner_flag_change is
+  begin
+    -- ownership is set at provisioning and moved only by the audited ownership-transfer procedure (system context)
+    if saas_ctx.is_system then return; end if;
+    deny('SEC-015', 'Ownership flag change attempt', 'HIGH');
+  end assert_owner_flag_change;
 
   procedure assert_company_member(p_tenant_id in number, p_user_id in number, p_company_id in number) is
     l_cnt pls_integer;

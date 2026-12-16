@@ -5,6 +5,7 @@ create or replace package saas_onboard authid definer as
   function progress_pct(p_tenant_id in number default null) return number;
   function next_step(p_tenant_id in number default null) return pls_integer;
   function steps_json(p_tenant_id in number default null) return clob;
+  procedure advance(p_to_step in pls_integer);
   procedure dismiss;
   procedure complete_if_done;
 end saas_onboard;
@@ -20,17 +21,17 @@ create or replace package body saas_onboard as
     procedure s(n pls_integer, c varchar2, t varchar2, p number, h varchar2) is
     begin l(n).code := c; l(n).title := t; l(n).page_id := p; l(n).hint := h; end;
   begin
-    s(1,  'ORG_PROFILE',   'Organization profile',      1010, 'Add your organization logo, contact and address.');
-    s(2,  'COMPANY',       'Company details',           1020, 'Complete legal name, registration and base currency.');
-    s(3,  'BRANCHES',      'Branches and locations',    1030, 'Confirm your head office and add branches.');
-    s(4,  'REGIONAL',      'Regional preferences',      1560, 'Time zone, date and number formats, language.');
-    s(5,  'CURRENCIES',    'Currencies',                1120, 'Enable the currencies your company uses.');
-    s(6,  'FIN_YEAR',      'Financial year and periods',1400, 'Define the financial year and generate periods.');
-    s(7,  'TAX',           'Tax codes',                 1430, 'Configure the tax codes that apply to you.');
-    s(8,  'DOC_NUMBERING', 'Document numbering',        1540, 'Set prefixes and sequences for documents.');
-    s(9,  'TEAM',          'Invite your team',          1210, 'Invite colleagues and assign their access.');
-    s(10, 'ROLES',         'Roles and permissions',     1220, 'Review roles and adjust permissions.');
-    s(11, 'APPROVALS',     'Approval workflows',        1300, 'Define who approves what (optional).');
+    s(1,  'WELCOME',       'Welcome to Al Fattah ERP',        9300, 'A short tour of what is ready for you.');
+    s(2,  'ORG_PROFILE',   'Complete organization profile',   1010, 'Industry, size, contact and address of your organization.');
+    s(3,  'COMPANY',       'Complete company information',    1020, 'Legal name, registration number and address.');
+    s(4,  'BRANCH',        'Create your first branch',        1030, 'Add the address of your head office or first location.');
+    s(5,  'COUNTRY_LANG',  'Select country and language',     1010, 'Country and preferred language of the workspace.');
+    s(6,  'CURRENCY',      'Select currency',                 1110, 'Base currency and the currencies your company uses.');
+    s(7,  'TIME_ZONE',     'Configure time zone',             1560, 'Workspace time zone for dates and schedules.');
+    s(8,  'FIN_YEAR',      'Configure financial year',        1400, 'Financial year dates and accounting periods.');
+    s(9,  'REGIONAL',      'Configure regional preferences',  1560, 'Date, time and number formats.');
+    s(10, 'BUSINESS',      'Complete business setup',         1540, 'Document numbering, tax codes or departments.');
+    s(11, 'DASHBOARD',     'Open the Configuration Dashboard',1000, 'Finish the wizard and explore all settings.');
     return l;
   end steps;
 
@@ -44,22 +45,23 @@ create or replace package body saas_onboard as
     l_n number;
   begin
     case p_step
-      when 1 then select count(*) into l_n from saas_tenants
-                   where tenant_id = l_t and (logo_blob is not null or address_line1 is not null) and contact_email is not null;
-      when 2 then select count(*) into l_n from saas_companies
+      when 1 then select count(*) into l_n from saas_onboarding where tenant_id = l_t and current_step > 1;
+      when 2 then select count(*) into l_n from saas_tenants
+                   where tenant_id = l_t and contact_email is not null and industry_code is not null
+                     and (address_line1 is not null or city_name is not null);
+      when 3 then select count(*) into l_n from saas_companies
                    where tenant_id = l_t and status = 'ACTIVE' and legal_name is not null and base_currency is not null
                      and (registration_no is not null or address_line1 is not null);
-      when 3 then select count(*) into l_n from saas_branches where tenant_id = l_t and status = 'ACTIVE' and address_line1 is not null;
-      when 4 then select count(*) into l_n from cfg_regional_preferences where tenant_id = l_t;
-      when 5 then select count(*) into l_n from cfg_company_currencies where tenant_id = l_t and status = 'ACTIVE';
-      when 6 then select count(*) into l_n from cfg_accounting_periods where tenant_id = l_t;
-      when 7 then select count(*) into l_n from cfg_tax_codes where tenant_id = l_t and status = 'ACTIVE';
-      when 8 then select count(*) into l_n from cfg_document_sequences where tenant_id = l_t and status = 'ACTIVE';
-      when 9 then select count(*) into l_n from (select 1 from saas_user_invitations where tenant_id = l_t
-                                                  union all
-                                                  select 1 from saas_tenant_users where tenant_id = l_t and is_owner = 'N');
-      when 10 then select count(*) into l_n from saas_roles where tenant_id = l_t and is_system = 'N';
-      when 11 then select count(*) into l_n from cfg_approval_workflows where tenant_id = l_t;
+      when 4 then select count(*) into l_n from saas_branches where tenant_id = l_t and status = 'ACTIVE' and address_line1 is not null;
+      when 5 then select count(*) into l_n from saas_tenants where tenant_id = l_t and country_code is not null and language_code is not null;
+      when 6 then select count(*) into l_n from cfg_company_currencies where tenant_id = l_t and status = 'ACTIVE';
+      when 7 then select count(*) into l_n from cfg_regional_preferences where tenant_id = l_t and time_zone is not null;
+      when 8 then select count(*) into l_n from cfg_financial_years where tenant_id = l_t;
+      when 9 then select count(*) into l_n from cfg_regional_preferences where tenant_id = l_t and date_format is not null and number_format is not null;
+      when 10 then select count(*) into l_n from (select 1 from cfg_document_sequences where tenant_id = l_t
+                                                   union all select 1 from cfg_tax_codes where tenant_id = l_t
+                                                   union all select 1 from saas_departments where tenant_id = l_t);
+      when 11 then select count(*) into l_n from saas_onboarding where tenant_id = l_t and status = 'COMPLETED';
       else l_n := 0;
     end case;
     return case when l_n > 0 then 'Y' else 'N' end;
@@ -100,14 +102,24 @@ create or replace package body saas_onboard as
     return l_arr.to_clob;
   end steps_json;
 
+  procedure advance(p_to_step in pls_integer) is
+  begin
+    update saas_onboarding set current_step = greatest(current_step, least(p_to_step, c_steps))
+     where tenant_id = saas_ctx.tenant_id;
+  end advance;
+
   procedure dismiss is
   begin
     update saas_onboarding set status = 'DISMISSED' where tenant_id = saas_ctx.tenant_id and status = 'IN_PROGRESS';
   end dismiss;
 
   procedure complete_if_done is
+    l_done pls_integer := 0;
   begin
-    if progress_pct = 100 then
+    for i in 1 .. c_steps - 1 loop
+      if step_done(i) = 'Y' then l_done := l_done + 1; end if;
+    end loop;
+    if l_done = c_steps - 1 then
       update saas_onboarding set status = 'COMPLETED', completed_at = saas_util.utc_now, current_step = c_steps
        where tenant_id = saas_ctx.tenant_id and status <> 'COMPLETED';
       saas_ctx.begin_system;

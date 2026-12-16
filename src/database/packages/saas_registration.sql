@@ -282,7 +282,7 @@ create or replace package body saas_provisioning as
       returning user_id into l_user_id;
 
       select max(default_currency) into l_currency from cfg_countries where country_code = l_p.country_code;
-      select min(tz_name) keep (dense_rank first order by tz_name) into l_tz
+      select min(tz_name) keep (dense_rank first order by case when is_primary = 'Y' then 0 else 1 end, tz_name) into l_tz
         from cfg_time_zones where country_code = l_p.country_code and status = 'ACTIVE';
 
       insert into saas_tenants (workspace_slug, org_name, industry_code, org_size, contact_name, contact_email, country_code,
@@ -293,9 +293,6 @@ create or replace package body saas_provisioning as
               'REG-' || l_p.pending_id, saas_util.utc_now, 'N', 'ACTIVE')
       returning tenant_id into l_tenant;
 
-      insert into saas_tenant_users (tenant_id, user_id, is_owner, joined_at, status)
-      values (l_tenant, l_user_id, 'Y', saas_util.utc_now, 'ACTIVE');
-
       -- subscription first: limit hooks on companies/branches/users are checked against it
       l_plan := case when saas_trial.trial_eligible(l_p.email) = 'Y' then 'TRIAL' else 'FREE' end;
       l_sub := saas_subscription.create_subscription(l_tenant, l_plan, 'NONE', 'SIGNUP');
@@ -303,6 +300,9 @@ create or replace package body saas_provisioning as
         select cast(end_date as timestamp) into l_trial_end from saas_subscriptions where subscription_id = l_sub;
         saas_trial.record_trial(l_user_id, l_p.email, l_tenant, l_trial_end);
       end if;
+
+      insert into saas_tenant_users (tenant_id, user_id, is_owner, joined_at, status)
+      values (l_tenant, l_user_id, 'Y', saas_util.utc_now, 'ACTIVE');
 
       insert into saas_companies (tenant_id, company_code, legal_name, trading_name, country_code, base_currency,
                                   fy_start_month, time_zone, email, status)

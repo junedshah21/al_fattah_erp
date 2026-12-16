@@ -313,7 +313,7 @@ create or replace package body saas_auth as
      where user_id = l_user.user_id;
     update saas_password_reset set status = 'COMPLETED', completed_at = saas_util.utc_now where reset_id = l_row.reset_id;
     revoke_user_sessions(l_user.user_id, 'Password reset');
-    l_mail := saas_email.enqueue('PASSWORD_CHANGED', l_user.email, null, l_user.language_code, p_user_id => l_user.user_id);
+    l_mail := saas_email.enqueue('PASSWORD_RESET_DONE', l_user.email, null, l_user.language_code, p_user_id => l_user.user_id);
     saas_audit.security_event('PASSWORD_RESET', 'INFO', 'Password reset completed; all sessions revoked', null, l_user.user_id);
   end reset_complete;
 

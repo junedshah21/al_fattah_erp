@@ -27,11 +27,10 @@ create or replace package body saas_email as
   end provider;
 
   procedure log_event(p_email_id in number, p_event in varchar2, p_detail in varchar2 default null) is
-    pragma autonomous_transaction;
   begin
+    -- same transaction as the queue change it describes (an autonomous insert would wait on the uncommitted parent row)
     insert into saas_email_logs (email_id, event_type, detail, logged_at)
     values (p_email_id, p_event, substr(p_detail, 1, 1000), saas_util.utc_now);
-    commit;
   end log_event;
 
   function layout_html(p_heading in varchar2, p_body in clob, p_cta_label in varchar2, p_has_cta in boolean) return clob is
@@ -210,15 +209,15 @@ create or replace package body saas_email as
                status = case when attempts + 1 >= max_attempts then 'FAILED' else 'QUEUED' end,
                next_attempt_at = saas_util.utc_now + numtodsinterval(least(power(2, attempts + 1), 240), 'MINUTE')
          where email_id = l_row.email_id;
-        commit;
         log_event(l_row.email_id, 'ERROR', l_err);
+        commit;
       end;
     end loop;
     if provider = 'APEX_MAIL' then
       begin
         execute immediate 'begin apex_mail.push_queue; end;';
       exception when others then
-        log_event(null, 'PUSH_QUEUE_ERROR', substr(sqlerrm, 1, 1000));
+        l_err := saas_error.log_error('EMAIL_PUSH_QUEUE', 'APEX_MAIL.PUSH_QUEUE failed', substr(sqlerrm, 1, 1000), 'WARNING');
       end;
     end if;
   end process_queue;

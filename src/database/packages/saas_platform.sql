@@ -85,7 +85,7 @@ create or replace package body saas_platform as
               saas_password.hash(p_password), saas_util.utc_now, saas_util.utc_now, 0, 'en', 'SYSTEM', 'N', 'N', 'ACTIVE')
       returning user_id into l_user;
     end;
-    merge into saas_platform_admins a using (select l_user uid from dual) s on (a.user_id = s.uid)
+    merge into saas_platform_admins a using (select l_user usr_id from dual) s on (a.user_id = s.usr_id)
      when matched then update set a.admin_role = 'SUPER_ADMIN', a.status = 'ACTIVE', a.granted_by = 'ADMIN-INIT'
      when not matched then insert (user_id, admin_role, mfa_required, granted_by, status)
                            values (l_user, 'SUPER_ADMIN', 'N', 'ADMIN-INIT', 'ACTIVE');
@@ -101,7 +101,7 @@ create or replace package body saas_platform as
   begin
     saas_authz.assert_platform('SUPER_ADMIN');
     if p_user_id = saas_ctx.user_id then saas_util.raise_error('SEC-014'); end if;
-    merge into saas_platform_admins a using (select p_user_id uid from dual) s on (a.user_id = s.uid)
+    merge into saas_platform_admins a using (select p_user_id usr_id from dual) s on (a.user_id = s.usr_id)
      when matched then update set a.admin_role = p_role, a.status = 'ACTIVE', a.granted_by = saas_ctx.app_user
      when not matched then insert (user_id, admin_role, mfa_required, granted_by, status)
                            values (p_user_id, p_role, 'N', saas_ctx.app_user, 'ACTIVE');

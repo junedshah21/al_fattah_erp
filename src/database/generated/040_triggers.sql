@@ -15,7 +15,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := 'EDIT';
-      if :new.setting_code <> :old.setting_code then saas_util.raise_error('SEC-012'); end if;
+      if :new.setting_code <> :old.setting_code then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.SETTINGS');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -61,7 +61,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := 'EDIT';
-      if :new.message_id <> :old.message_id then saas_util.raise_error('SEC-012'); end if;
+      if :new.message_id <> :old.message_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.SETTINGS');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -104,7 +104,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := 'EDIT';
-      if :new.page_id <> :old.page_id then saas_util.raise_error('SEC-012'); end if;
+      if :new.page_id <> :old.page_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.SETTINGS');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -147,7 +147,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := 'EDIT';
-      if :new.range_code <> :old.range_code then saas_util.raise_error('SEC-012'); end if;
+      if :new.range_code <> :old.range_code then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.SETTINGS');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -189,8 +189,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := 'EDIT';
-      if :new.tenant_setting_id <> :old.tenant_setting_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
+      if :new.tenant_setting_id <> :old.tenant_setting_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('SYS.GENERAL', l_act, :old.tenant_id, null, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -232,7 +232,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := 'EDIT';
-      if :new.setting_code <> :old.setting_code then saas_util.raise_error('SEC-012'); end if;
+      if :new.setting_code <> :old.setting_code then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.SETTINGS');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -280,8 +280,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('ORG.COMPANY', l_act, :old.tenant_id, null, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -353,9 +353,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.branch_id <> :old.branch_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.branch_id <> :old.branch_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('ORG.BRANCH', l_act, :old.tenant_id, :old.company_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -371,6 +371,7 @@ compound trigger
     if inserting or updating then
       if :new.region_id is not null then select count(*) into l_n from cfg_regions r where r.region_id = :new.region_id and (r.tenant_id is null or r.tenant_id = :new.tenant_id); if l_n = 0 then saas_util.raise_error('SEC-013', 'REGION_ID'); end if; end if;
     end if;
+    if inserting and :new.country_code is null then select max(country_code) into :new.country_code from saas_companies where company_id = :new.company_id and tenant_id = :new.tenant_id; end if;
   end before each row;
   after each row is
   begin
@@ -424,9 +425,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.department_id <> :old.department_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.department_id <> :old.department_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('ORG.DEPARTMENT', l_act, :old.tenant_id, :old.company_id, :old.branch_id);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -482,9 +483,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.business_unit_id <> :old.business_unit_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.business_unit_id <> :old.business_unit_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('ORG.BUSINESS_UNIT', l_act, :old.tenant_id, :old.company_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -535,7 +536,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.user_id <> :old.user_id then saas_util.raise_error('SEC-012'); end if;
+      if :new.user_id <> :old.user_id then saas_util.raise_error('VAL-010'); end if;
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
       :new.updated_by := saas_ctx.app_user;
@@ -590,8 +591,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.membership_id <> :old.membership_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
+      if :new.membership_id <> :old.membership_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('USR.USER', l_act, :old.tenant_id, null, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -600,6 +601,7 @@ compound trigger
     else
       saas_authz.assert_write('USR.USER', 'MANAGE', :old.tenant_id, null, null);
     end if;
+    if (inserting and :new.is_owner = 'Y') or (updating and :new.is_owner <> :old.is_owner) then saas_authz.assert_owner_flag_change; end if;
   end before each row;
   after each row is
   begin
@@ -638,8 +640,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.user_company_id <> :old.user_company_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
+      if :new.user_company_id <> :old.user_company_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('USR.ACCESS', l_act, :old.tenant_id, :old.company_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -681,8 +683,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.user_branch_id <> :old.user_branch_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
+      if :new.user_branch_id <> :old.user_branch_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('USR.ACCESS', l_act, :old.tenant_id, :old.company_id, :old.branch_id);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -726,8 +728,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.invitation_id <> :old.invitation_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
+      if :new.invitation_id <> :old.invitation_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('USR.INVITATION', l_act, :old.tenant_id, null, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -779,7 +781,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.admin_id <> :old.admin_id then saas_util.raise_error('SEC-012'); end if;
+      if :new.admin_id <> :old.admin_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.SECURITY');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -820,7 +822,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.grant_id <> :old.grant_id then saas_util.raise_error('SEC-012'); end if;
+      if :new.grant_id <> :old.grant_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.SUPPORT');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -865,7 +867,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := 'EDIT';
-      if :new.permission_code <> :old.permission_code then saas_util.raise_error('SEC-012'); end if;
+      if :new.permission_code <> :old.permission_code then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.SETTINGS');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -908,8 +910,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.role_id <> :old.role_id then saas_util.raise_error('SEC-012'); end if;
-      if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('SEC-010'); end if;
+      if :new.role_id <> :old.role_id then saas_util.raise_error('VAL-010'); end if;
+      if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_ext_write('USR.ROLE', l_act, :old.tenant_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -957,8 +959,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := 'EDIT';
-      if :new.role_permission_id <> :old.role_permission_id then saas_util.raise_error('SEC-012'); end if;
-      if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('SEC-010'); end if;
+      if :new.role_permission_id <> :old.role_permission_id then saas_util.raise_error('VAL-010'); end if;
+      if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_ext_write('USR.ROLE', l_act, :old.tenant_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -999,8 +1001,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.user_role_id <> :old.user_role_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
+      if :new.user_role_id <> :old.user_role_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('USR.ROLE_ASSIGN', l_act, :old.tenant_id, :old.company_id, :old.branch_id);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1047,8 +1049,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.policy_id <> :old.policy_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
+      if :new.policy_id <> :old.policy_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('USR.POLICY', l_act, :old.tenant_id, null, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1099,7 +1101,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.plan_id <> :old.plan_id then saas_util.raise_error('SEC-012'); end if;
+      if :new.plan_id <> :old.plan_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.PLANS');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1148,7 +1150,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.price_id <> :old.price_id then saas_util.raise_error('SEC-012'); end if;
+      if :new.price_id <> :old.price_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.PLANS');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1193,7 +1195,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := 'EDIT';
-      if :new.plan_limit_id <> :old.plan_limit_id then saas_util.raise_error('SEC-012'); end if;
+      if :new.plan_limit_id <> :old.plan_limit_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.PLANS');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1233,7 +1235,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := 'EDIT';
-      if :new.feature_code <> :old.feature_code then saas_util.raise_error('SEC-012'); end if;
+      if :new.feature_code <> :old.feature_code then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.PLANS');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1277,7 +1279,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := 'EDIT';
-      if :new.plan_feature_id <> :old.plan_feature_id then saas_util.raise_error('SEC-012'); end if;
+      if :new.plan_feature_id <> :old.plan_feature_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.PLANS');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1317,7 +1319,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.addon_id <> :old.addon_id then saas_util.raise_error('SEC-012'); end if;
+      if :new.addon_id <> :old.addon_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.PLANS');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1363,7 +1365,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.coupon_id <> :old.coupon_id then saas_util.raise_error('SEC-012'); end if;
+      if :new.coupon_id <> :old.coupon_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.PLANS');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1410,7 +1412,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.provider_code <> :old.provider_code then saas_util.raise_error('SEC-012'); end if;
+      if :new.provider_code <> :old.provider_code then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.BILLING');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1453,7 +1455,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.template_id <> :old.template_id then saas_util.raise_error('SEC-012'); end if;
+      if :new.template_id <> :old.template_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.EMAIL');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1503,8 +1505,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.notif_setting_id <> :old.notif_setting_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
+      if :new.notif_setting_id <> :old.notif_setting_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('SYS.NOTIFICATION', l_act, :old.tenant_id, null, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1549,7 +1551,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.policy_step_id <> :old.policy_step_id then saas_util.raise_error('SEC-012'); end if;
+      if :new.policy_step_id <> :old.policy_step_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.RETENTION');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1591,7 +1593,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.deletion_id <> :old.deletion_id then saas_util.raise_error('SEC-012'); end if;
+      if :new.deletion_id <> :old.deletion_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.RETENTION');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1637,7 +1639,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := 'EDIT';
-      if :new.domain_name <> :old.domain_name then saas_util.raise_error('SEC-012'); end if;
+      if :new.domain_name <> :old.domain_name then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.ABUSE');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1677,7 +1679,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.country_code <> :old.country_code then saas_util.raise_error('SEC-012'); end if;
+      if :new.country_code <> :old.country_code then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('REF.COUNTRY');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1728,8 +1730,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.subdivision_id <> :old.subdivision_id then saas_util.raise_error('SEC-012'); end if;
-      if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('SEC-010'); end if;
+      if :new.subdivision_id <> :old.subdivision_id then saas_util.raise_error('VAL-010'); end if;
+      if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_ext_write('REF.SUBDIVISION', l_act, :old.tenant_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1775,8 +1777,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.city_id <> :old.city_id then saas_util.raise_error('SEC-012'); end if;
-      if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('SEC-010'); end if;
+      if :new.city_id <> :old.city_id then saas_util.raise_error('VAL-010'); end if;
+      if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_ext_write('REF.CITY', l_act, :old.tenant_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1825,8 +1827,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.region_id <> :old.region_id then saas_util.raise_error('SEC-012'); end if;
-      if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('SEC-010'); end if;
+      if :new.region_id <> :old.region_id then saas_util.raise_error('VAL-010'); end if;
+      if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_ext_write('REF.REGION', l_act, :old.tenant_id, :old.company_id);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1878,8 +1880,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := 'EDIT';
-      if :new.region_location_id <> :old.region_location_id then saas_util.raise_error('SEC-012'); end if;
-      if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('SEC-010'); end if;
+      if :new.region_location_id <> :old.region_location_id then saas_util.raise_error('VAL-010'); end if;
+      if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_ext_write('REF.REGION', l_act, :old.tenant_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1926,7 +1928,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.currency_code <> :old.currency_code then saas_util.raise_error('SEC-012'); end if;
+      if :new.currency_code <> :old.currency_code then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('REF.CURRENCY');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -1972,9 +1974,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.company_currency_id <> :old.company_currency_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.company_currency_id <> :old.company_currency_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('REF.CURRENCY_MAP', l_act, :old.tenant_id, :old.company_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2016,7 +2018,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.language_code <> :old.language_code then saas_util.raise_error('SEC-012'); end if;
+      if :new.language_code <> :old.language_code then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('REF.LANGUAGE');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2061,7 +2063,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.tz_name <> :old.tz_name then saas_util.raise_error('SEC-012'); end if;
+      if :new.tz_name <> :old.tz_name then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('REF.LANGUAGE');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2078,6 +2080,7 @@ compound trigger
     saas_audit.add(l_chg, 'TZ_NAME', :old.tz_name, :new.tz_name, l_op);
     saas_audit.add(l_chg, 'COUNTRY_CODE', :old.country_code, :new.country_code, l_op);
     saas_audit.add(l_chg, 'UTC_OFFSET', :old.utc_offset, :new.utc_offset, l_op);
+    saas_audit.add(l_chg, 'IS_PRIMARY', :old.is_primary, :new.is_primary, l_op);
     saas_audit.add(l_chg, 'STATUS', :old.status, :new.status, l_op);
     saas_audit.write_change('CFG_TIME_ZONES', to_char(coalesce(:new.tz_name, :old.tz_name)), l_op, null, null, null, l_chg);
   end after each row;
@@ -2101,8 +2104,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.unit_id <> :old.unit_id then saas_util.raise_error('SEC-012'); end if;
-      if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('SEC-010'); end if;
+      if :new.unit_id <> :old.unit_id then saas_util.raise_error('VAL-010'); end if;
+      if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_ext_write('REF.UOM', l_act, :old.tenant_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2154,9 +2157,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.fy_id <> :old.fy_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.fy_id <> :old.fy_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('FIN.YEAR', l_act, :old.tenant_id, :old.company_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2209,9 +2212,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.period_id <> :old.period_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.period_id <> :old.period_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('FIN.PERIOD', l_act, :old.tenant_id, :old.company_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2220,7 +2223,7 @@ compound trigger
     else
       saas_authz.assert_write('FIN.PERIOD', 'MANAGE', :old.tenant_id, :old.company_id, null);
     end if;
-    if updating and :old.status <> :new.status then saas_finance.on_period_status_change(:new.period_id, :old.status, :new.status); if :new.status in ('CLOSED','LOCKED') then :new.closed_at := sys_extract_utc(systimestamp); :new.closed_by := saas_ctx.app_user; end if; end if;
+    if updating and :old.status <> :new.status then saas_finance.on_period_status_change(:new.period_id, :new.tenant_id, :new.company_id, :old.status, :new.status); if :new.status in ('CLOSED','LOCKED') then :new.closed_at := sys_extract_utc(systimestamp); :new.closed_by := saas_ctx.app_user; end if; end if;
   end before each row;
   after each row is
   begin
@@ -2260,9 +2263,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.tax_id <> :old.tax_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.tax_id <> :old.tax_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('FIN.TAX', l_act, :old.tenant_id, :old.company_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2314,9 +2317,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.rate_id <> :old.rate_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.rate_id <> :old.rate_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('FIN.FX', l_act, :old.tenant_id, :old.company_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2362,8 +2365,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.bank_id <> :old.bank_id then saas_util.raise_error('SEC-012'); end if;
-      if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('SEC-010'); end if;
+      if :new.bank_id <> :old.bank_id then saas_util.raise_error('VAL-010'); end if;
+      if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_ext_write('FIN.BANK', l_act, :old.tenant_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2412,9 +2415,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.bank_account_id <> :old.bank_account_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.bank_account_id <> :old.bank_account_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('FIN.BANK_ACCOUNT', l_act, :old.tenant_id, :old.company_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2469,7 +2472,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.document_type <> :old.document_type then saas_util.raise_error('SEC-012'); end if;
+      if :new.document_type <> :old.document_type then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('REF.COUNTRY');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2514,9 +2517,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.workflow_id <> :old.workflow_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.workflow_id <> :old.workflow_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('WF.WORKFLOW', l_act, :old.tenant_id, :old.company_id, :old.branch_id);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2568,9 +2571,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.level_id <> :old.level_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.level_id <> :old.level_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('WF.WORKFLOW', l_act, :old.tenant_id, :old.company_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2620,9 +2623,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.limit_id <> :old.limit_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.limit_id <> :old.limit_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('WF.LIMIT', l_act, :old.tenant_id, :old.company_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2671,9 +2674,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.assignment_id <> :old.assignment_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.assignment_id <> :old.assignment_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('WF.APPROVER', l_act, :old.tenant_id, :old.company_id, :old.branch_id);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2722,9 +2725,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.delegation_id <> :old.delegation_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.delegation_id <> :old.delegation_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('WF.DELEGATION', l_act, :old.tenant_id, :old.company_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2772,9 +2775,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.rule_id <> :old.rule_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.rule_id <> :old.rule_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('WF.FIN_RULE', l_act, :old.tenant_id, :old.company_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2824,7 +2827,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := 'EDIT';
-      if :new.module_code <> :old.module_code then saas_util.raise_error('SEC-012'); end if;
+      if :new.module_code <> :old.module_code then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.SETTINGS');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2871,8 +2874,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := 'EDIT';
-      if :new.module_setting_id <> :old.module_setting_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
+      if :new.module_setting_id <> :old.module_setting_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('SYS.MODULE', l_act, :old.tenant_id, null, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2915,9 +2918,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.sequence_id <> :old.sequence_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.sequence_id <> :old.sequence_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('SYS.NUMBERING', l_act, :old.tenant_id, :old.company_id, :old.branch_id);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -2926,7 +2929,7 @@ compound trigger
     else
       saas_authz.assert_write('SYS.NUMBERING', 'MANAGE', :old.tenant_id, :old.company_id, :old.branch_id);
     end if;
-    :new.branch_key := nvl(:new.branch_id, 0);
+    if inserting or updating then :new.branch_key := nvl(:new.branch_id, 0); end if;
   end before each row;
   after each row is
   begin
@@ -2969,9 +2972,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.pref_id <> :old.pref_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.pref_id <> :old.pref_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('SYS.REGIONAL', l_act, :old.tenant_id, :old.company_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -3022,9 +3025,9 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.doc_template_id <> :old.doc_template_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
-      if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;
+      if :new.doc_template_id <> :old.doc_template_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('SYS.DOC_TEMPLATE', l_act, :old.tenant_id, :old.company_id, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -3076,8 +3079,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.integration_id <> :old.integration_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
+      if :new.integration_id <> :old.integration_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('INT.INTEGRATION', l_act, :old.tenant_id, null, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -3129,8 +3132,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.api_client_id <> :old.api_client_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
+      if :new.api_client_id <> :old.api_client_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('INT.API', l_act, :old.tenant_id, null, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -3175,8 +3178,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.webhook_id <> :old.webhook_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
+      if :new.webhook_id <> :old.webhook_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('INT.WEBHOOK', l_act, :old.tenant_id, null, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -3221,7 +3224,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.task_code <> :old.task_code then saas_util.raise_error('SEC-012'); end if;
+      if :new.task_code <> :old.task_code then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.TASKS');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -3272,7 +3275,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.article_id <> :old.article_id then saas_util.raise_error('SEC-012'); end if;
+      if :new.article_id <> :old.article_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.CONTENT');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -3320,7 +3323,7 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.tutorial_id <> :old.tutorial_id then saas_util.raise_error('SEC-012'); end if;
+      if :new.tutorial_id <> :old.tutorial_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_platform_write('PLT.CONTENT');
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);
@@ -3364,8 +3367,8 @@ compound trigger
       :new.row_version := 1;
     elsif updating then
       l_act := case when :new.status <> :old.status and :new.status in ('INACTIVE','DISABLED','REVOKED','RETIRED','ARCHIVED','CANCELLED') then 'DEACTIVATE' else 'EDIT' end;
-      if :new.ai_setting_id <> :old.ai_setting_id then saas_util.raise_error('SEC-012'); end if;
-      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;
+      if :new.ai_setting_id <> :old.ai_setting_id then saas_util.raise_error('VAL-010'); end if;
+      if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;
       saas_authz.assert_write('HLP.AI', l_act, :old.tenant_id, null, null);
       :new.created_at := :old.created_at; :new.created_by := :old.created_by;
       :new.updated_at := sys_extract_utc(systimestamp);

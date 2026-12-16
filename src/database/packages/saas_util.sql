@@ -26,9 +26,15 @@ create or replace package saas_util authid definer as
   procedure assert_safe_webhook_url(p_url in varchar2);
   procedure assert_integration_allowed(p_type in varchar2);
   function render_placeholders(p_template in clob, p_params in json_object_t, p_html in boolean) return clob;
+  function install_done(p_component in varchar2) return boolean;
+  procedure mark_installed(p_component in varchar2, p_version in varchar2, p_notes in varchar2 default null);
+  procedure note_seed_error(p_component in varchar2, p_error in varchar2);
+  function seed_errors(p_component in varchar2) return pls_integer;
 end saas_util;
 /
 create or replace package body saas_util as
+  type t_err is table of pls_integer index by varchar2(100);
+  g_seed_err t_err;
 
   function msg(p_code in varchar2, p1 in varchar2 default null, p2 in varchar2 default null,
                p_lang in varchar2 default null) return varchar2 is
@@ -140,7 +146,8 @@ create or replace package body saas_util as
   function is_valid_email(p_email in varchar2) return boolean is
   begin
     return p_email is not null and length(p_email) <= 320
-       and regexp_like(p_email, '^[A-Za-z0-9.!#$%&''*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$')
+       and regexp_like(p_email, '^[A-Za-z0-9.!#$%&''*+/=?^_`{|}~-]+@[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$')
+       and substr(p_email, 1, 1) <> '.' and instr(p_email, '.@') = 0
        and instr(p_email, '..') = 0;
   end is_valid_email;
 
@@ -172,7 +179,7 @@ create or replace package body saas_util as
     loop
       execute immediate 'select ' || l_par || ' from ' || l_tab || ' where ' || l_pk || ' = :1' into l_next using l_cur;
       exit when l_next is null;
-      if l_next = p_id then raise_error('VAL-001'); end if;
+      if l_next = p_id then raise_error('VAL-011'); end if;
       -- a parent must belong to the same tenant (or be a platform row for extension tables)
       execute immediate 'select tenant_id from ' || l_tab || ' where ' || l_pk || ' = :1' into l_ptenant using l_next;
       if l_ptenant is not null and (l_tenant is null or l_ptenant <> l_tenant) then
@@ -180,7 +187,7 @@ create or replace package body saas_util as
       end if;
       l_cur := l_next;
       l_steps := l_steps + 1;
-      if l_steps > 100 then raise_error('VAL-001'); end if;
+      if l_steps > 100 then raise_error('VAL-011'); end if;
     end loop;
   exception when no_data_found then
     null; -- row deleted in the same statement
@@ -194,7 +201,7 @@ create or replace package body saas_util as
        or regexp_like(p_text, '(javascript|vbscript|data)\s*:', 'i')
        or regexp_like(p_text, '&[A-Z0-9_$]+\.', 'i')      -- APEX substitution syntax
        or regexp_like(p_text, '#(APP|APEX|THEME|WORKSPACE)_[A-Z_]*#', 'i') then
-      raise_error('VAL-003');
+      raise_error('VAL-013');
     end if;
   end assert_safe_template;
 
@@ -202,29 +209,29 @@ create or replace package body saas_util as
     l_host varchar2(400);
   begin
     if not regexp_like(p_url, '^https://[^/?#@\s]+(/[^\s]*)?$', 'i') then
-      raise_error('VAL-004', 'HTTPS URL without credentials required');
+      raise_error('VAL-012');
     end if;
     l_host := lower(regexp_substr(p_url, '^https://([^/:?#]+)', 1, 1, 'i', 1));
     if l_host in ('localhost', 'metadata.google.internal')
        or l_host like '%.local' or l_host like '%.internal' or l_host like '%.localhost'
        or regexp_like(l_host, '^[0-9.]+$')        -- raw IPv4 literals are not allowed
        or instr(l_host, '[') > 0 or instr(l_host, ':') > 0 then
-      raise_error('VAL-004', l_host);
+      raise_error('VAL-012');
     end if;
     if regexp_like(p_url, '^https://[^/]+:([0-9]+)') and
        to_number(regexp_substr(p_url, '^https://[^/]+:([0-9]+)', 1, 1, null, 1)) not in (443, 8443) then
-      raise_error('VAL-004', 'port');
+      raise_error('VAL-012');
     end if;
   end assert_safe_webhook_url;
 
   procedure assert_integration_allowed(p_type in varchar2) is
   begin
     if p_type = 'AI' and not setting_bool('AI_PAID_USAGE_ENABLED') then
-      raise_error('VAL-006');
+      raise_error('VAL-014');
     elsif p_type = 'PAYMENT' and not setting_bool('LIVE_PAYMENTS_ENABLED') then
-      raise_error('VAL-005');
+      raise_error('SUB-004');
     elsif p_type not in ('AI', 'PAYMENT') and not setting_bool('EXTERNAL_INTEGRATIONS_ENABLED') then
-      raise_error('VAL-005');
+      raise_error('VAL-014');
     end if;
   end assert_integration_allowed;
 
@@ -249,6 +256,30 @@ create or replace package body saas_util as
     end if;
     return l_out;
   end render_placeholders;
+
+  function install_done(p_component in varchar2) return boolean is
+    l_cnt pls_integer;
+  begin
+    select count(*) into l_cnt from saas_install_info where component_code = p_component;
+    return l_cnt > 0;
+  end install_done;
+
+  procedure note_seed_error(p_component in varchar2, p_error in varchar2) is
+  begin
+    g_seed_err(p_component) := case when g_seed_err.exists(p_component) then g_seed_err(p_component) else 0 end + 1;
+    dbms_output.put_line('SEED ERROR in ' || p_component || ': ' || substr(p_error, 1, 400));
+  end note_seed_error;
+
+  function seed_errors(p_component in varchar2) return pls_integer is
+  begin
+    return case when g_seed_err.exists(p_component) then g_seed_err(p_component) else 0 end;
+  end seed_errors;
+
+  procedure mark_installed(p_component in varchar2, p_version in varchar2, p_notes in varchar2 default null) is
+  begin
+    insert into saas_install_info (component_code, component_version, installed_at, installed_by, notes)
+    values (p_component, p_version, sys_extract_utc(systimestamp), sys_context('USERENV', 'SESSION_USER'), p_notes);
+  end mark_installed;
 
 end saas_util;
 /

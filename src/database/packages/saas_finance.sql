@@ -1,7 +1,8 @@
 create or replace package saas_finance authid definer as
   /* Financial-year and accounting-period governance (configuration only; no postings in Phase 01). */
   procedure assert_fy_no_overlap(p_fy_id in number);
-  procedure on_period_status_change(p_period_id in number, p_old in varchar2, p_new in varchar2);
+  procedure on_period_status_change(p_period_id in number, p_tenant_id in number, p_company_id in number,
+                                    p_old in varchar2, p_new in varchar2);
   function  generate_periods(p_fy_id in number) return pls_integer;     -- monthly periods; returns count created
   function  current_period_label(p_company_id in number default null) return varchar2;
   procedure assert_period_open(p_company_id in number, p_date in date);
@@ -25,23 +26,19 @@ create or replace package body saas_finance as
     null;   -- deleted in the same statement
   end assert_fy_no_overlap;
 
-  procedure on_period_status_change(p_period_id in number, p_old in varchar2, p_new in varchar2) is
-    pragma autonomous_transaction;   -- the trigger fires on the period row itself; history is written separately
-    l_tenant number;
-    l_company number;
+  procedure on_period_status_change(p_period_id in number, p_tenant_id in number, p_company_id in number,
+                                    p_old in varchar2, p_new in varchar2) is
   begin
     if p_old = 'LOCKED' and p_new <> 'LOCKED' and not saas_authz.can('FIN.PERIOD', 'ADMIN') then
-      rollback;
       saas_util.raise_error('FIN-004');
     end if;
     if p_new in ('CLOSED', 'LOCKED') and not saas_ctx.is_system and not saas_authz.can('FIN.PERIOD', 'APPROVE') then
-      rollback;
       saas_util.raise_error('SEC-003');
     end if;
-    select tenant_id, company_id into l_tenant, l_company from cfg_accounting_periods where period_id = p_period_id;
+    -- runs inside the caller's transaction (not autonomous): the history row has a foreign key to the
+    -- period, which may itself be uncommitted; tenant/company are passed in to avoid re-reading the mutating row
     insert into cfg_period_close_history (tenant_id, company_id, period_id, from_status, to_status, changed_by, changed_at)
-    values (l_tenant, l_company, p_period_id, p_old, p_new, saas_ctx.app_user, saas_util.utc_now);
-    commit;
+    values (p_tenant_id, p_company_id, p_period_id, p_old, p_new, saas_ctx.app_user, saas_util.utc_now);
   end on_period_status_change;
 
   function generate_periods(p_fy_id in number) return pls_integer is

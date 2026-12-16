@@ -83,7 +83,7 @@ ent("SAAS_PAGE_REGISTRY", PLATFORM, "page_id", natural_pk=True, pk_type="NUMBER(
 
 ent("SAAS_PAGE_RANGES", PLATFORM, "range_code", natural_pk=True, pk_type="VARCHAR2(30 CHAR)", group="Platform",
     resource="PLT.SETTINGS", status_values=None, comment="Reserved, non-overlapping page ID ranges per ERP module/phase.",
-    checks=[("RANGE", "page_to > page_from")],
+    checks=[("RANGE", "page_to >= page_from")],
     cols=[C("range_code", "VARCHAR2(30 CHAR)", req=True), C("module_name", "VARCHAR2(100 CHAR)", req=True),
           C("phase_no", "NUMBER(3)"), C("page_from", "NUMBER(10)", req=True), C("page_to", "NUMBER(10)", req=True),
           C("notes", "VARCHAR2(400 CHAR)")])
@@ -187,6 +187,7 @@ ent("SAAS_BRANCHES", COMPANY, "branch_id", group="Tenancy", label="Branch", plur
     hook_decl="type t_ids is table of number index by pls_integer; g_ten t_ids;",
     hook_collect="if inserting or (updating and :new.status = 'ACTIVE' and :old.status <> 'ACTIVE') then saas_subscription.lock_tenant(:new.tenant_id); g_ten(g_ten.count+1) := :new.tenant_id; end if;",
     hook_after_stmt="for i in 1 .. g_ten.count loop saas_subscription.assert_limit(g_ten(i), 'BRANCHES'); end loop; g_ten.delete;",
+    hook_before_row="if inserting and :new.country_code is null then select max(country_code) into :new.country_code from saas_companies where company_id = :new.company_id and tenant_id = :new.tenant_id; end if;",
 
     comment="Operating location of a company.",
     cols=[C("branch_code", "VARCHAR2(30 CHAR)", req=True, upper=True,
@@ -252,6 +253,7 @@ ent("SAAS_TENANT_USERS", TENANT, "membership_id", group="Identity", label="Membe
     hook_decl="type t_ids is table of number index by pls_integer; g_ten t_ids;",
     hook_collect="if inserting or (updating and :new.status = 'ACTIVE' and :old.status <> 'ACTIVE') then saas_subscription.lock_tenant(:new.tenant_id); g_ten(g_ten.count+1) := :new.tenant_id; end if;",
     hook_after_stmt="for i in 1 .. g_ten.count loop saas_subscription.assert_limit(g_ten(i), 'USERS'); end loop; g_ten.delete;",
+    hook_before_row="if (inserting and :new.is_owner = 'Y') or (updating and :new.is_owner <> :old.is_owner) then saas_authz.assert_owner_flag_change; end if;",
 
     comment="Membership of a global user in a tenant.",
     cols=[C("user_id", "NUMBER", req=True, fk="SAAS_USERS", lov="USERS"),
@@ -665,7 +667,7 @@ ent("SAAS_NOTIFICATION_SETTINGS", TENANT, "notif_setting_id", group="Communicati
           C("recipient_user_id", "NUMBER", fk="SAAS_USERS", lov="TENANT_USERS"),
           C("channel_code", "VARCHAR2(10 CHAR)", req=True, values=V("EMAIL", "IN_APP"), label="Delivery Channel"),
           C("template_code", "VARCHAR2(40 CHAR)", lov="EMAIL_TEMPLATES"),
-          C("frequency", "VARCHAR2(12 CHAR)", req=True, default="'IMMEDIATE'", values=V("IMMEDIATE", "DAILY_DIGEST", "WEEKLY_DIGEST"))])
+          C("frequency", "VARCHAR2(20 CHAR)", req=True, default="'IMMEDIATE'", values=V("IMMEDIATE", "DAILY_DIGEST", "WEEKLY_DIGEST"))])
 
 ent("SAAS_NOTIFICATIONS", SYSTEM, "notification_id", group="Communication", audit=False, status_values=None,
     indexes=[("user_id", "read_at")], comment="In-app notification center items.",
@@ -858,7 +860,8 @@ ent("CFG_TIME_ZONES", GLOBAL, "tz_name", natural_pk=True, pk_type="VARCHAR2(64 C
     label="Time Zone", resource="REF.LANGUAGE", comment="IANA time zone identifiers.",
     cols=[C("tz_name", "VARCHAR2(64 CHAR)", req=True, label="IANA Name"),
           C("country_code", "CHAR(2 CHAR)", fk="CFG_COUNTRIES"),
-          C("utc_offset", "VARCHAR2(10 CHAR)", label="Standard UTC Offset")])
+          C("utc_offset", "VARCHAR2(10 CHAR)", label="Standard UTC Offset"),
+          C("is_primary", "VARCHAR2(1 CHAR)", req=True, default="'N'", values=V("Y", "N"), label="Primary Zone of Country", ui="switch")])
 
 ent("CFG_UNITS", GLOBAL_EXT, "unit_id", group="Reference", label="Unit of Measurement", plural="Units of Measurement",
     resource="REF.UOM", global_uniques=[("tenant_id", "unit_code")],
@@ -897,7 +900,7 @@ ent("CFG_ACCOUNTING_PERIODS", COMPANY, "period_id", group="Financial", label="Ac
           C("period_name", "VARCHAR2(60 CHAR)", req=True),
           C("start_date", "DATE", req=True), C("end_date", "DATE", req=True),
           C("closed_at", "TIMESTAMP", ui="display"), C("closed_by", "VARCHAR2(255 CHAR)", ui="display")],
-    hook_before_row="if updating and :old.status <> :new.status then saas_finance.on_period_status_change(:new.period_id, :old.status, :new.status); if :new.status in ('CLOSED','LOCKED') then :new.closed_at := sys_extract_utc(systimestamp); :new.closed_by := saas_ctx.app_user; end if; end if;")
+    hook_before_row="if updating and :old.status <> :new.status then saas_finance.on_period_status_change(:new.period_id, :new.tenant_id, :new.company_id, :old.status, :new.status); if :new.status in ('CLOSED','LOCKED') then :new.closed_at := sys_extract_utc(systimestamp); :new.closed_by := saas_ctx.app_user; end if; end if;")
 
 ent("CFG_PERIOD_CLOSE_HISTORY", SYSTEM, "history_id", group="Financial", audit=False, status_values=None,
     comment="Period open/close history.",
@@ -1092,13 +1095,13 @@ ent("CFG_DOCUMENT_SEQUENCES", COMPANY, "sequence_id", group="System", label="Doc
           C("branch_key", "NUMBER", ui="none", report=False),
           C("document_type", "VARCHAR2(30 CHAR)", req=True, fk="CFG_DOCUMENT_TYPES", lov="DOCUMENT_TYPES"),
           C("prefix", "VARCHAR2(20 CHAR)"), C("suffix", "VARCHAR2(20 CHAR)"),
-          C("format_mask", "VARCHAR2(100 CHAR)", req=True, default="'{PREFIX}{YYYY}-{SEQ}{SUFFIX}'", label="Sequence Format",
-            check="instr(format_mask, '{SEQ}') > 0"),
+          C("format_mask", "VARCHAR2(100 CHAR)", req=True, default="'{PREFIX}{YYYY}-{NUM}{SUFFIX}'", label="Sequence Format",
+            check="instr(format_mask, '{NUM}') > 0"),
           C("padding", "NUMBER(2)", req=True, default="6"),
-          C("reset_rule", "VARCHAR2(12 CHAR)", req=True, default="'FISCAL_YEAR'", values=V("NEVER", "FISCAL_YEAR", "CALENDAR_YEAR", "MONTHLY"), label="Reset Rule"),
+          C("reset_rule", "VARCHAR2(20 CHAR)", req=True, default="'FISCAL_YEAR'", values=V("NEVER", "FISCAL_YEAR", "CALENDAR_YEAR", "MONTHLY"), label="Reset Rule"),
           C("current_value", "NUMBER(18)", req=True, default="0", label="Current Sequence"),
           C("current_period_key", "VARCHAR2(20 CHAR)", ui="display")],
-    hook_before_row=":new.branch_key := nvl(:new.branch_id, 0);")
+    hook_before_row="if inserting or updating then :new.branch_key := nvl(:new.branch_id, 0); end if;")
 
 ent("CFG_REGIONAL_PREFERENCES", COMPANY, "pref_id", group="System", label="Regional Preference", resource="SYS.REGIONAL",
     uniques=[("pref_scope",)],

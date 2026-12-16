@@ -254,15 +254,15 @@ def trigger_ddl(e: Entity) -> str:
         if e.scope in (COMPANY, BRANCH):
             ins.append(":new.company_id := saas_ctx.resolve_write_company(:new.company_id);")
         ins.append(f"saas_authz.assert_write('{res}', 'CREATE', :new.tenant_id, {comp_new}, {br_new});")
-        upd.append("if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('SEC-010'); end if;")
+        upd.append("if :new.tenant_id <> :old.tenant_id then saas_util.raise_error('VAL-010'); end if;")
         if e.scope in (COMPANY, BRANCH):
-            upd.append("if :new.company_id <> :old.company_id then saas_util.raise_error('SEC-011'); end if;")
+            upd.append("if :new.company_id <> :old.company_id then saas_util.raise_error('VAL-010'); end if;")
         upd.append(f"saas_authz.assert_write('{res}', l_act, :old.tenant_id, {comp_old}, {br_old});")
         dele.append(f"saas_authz.assert_write('{res}', 'MANAGE', :old.tenant_id, {comp_old}, {br_old});")
     elif ext_semantics(e):
         ins.append(":new.tenant_id := saas_ctx.resolve_ext_tenant(:new.tenant_id);")
         ins.append(f"saas_authz.assert_ext_write('{res}', 'CREATE', :new.tenant_id, {comp_new});")
-        upd.append("if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('SEC-010'); end if;")
+        upd.append("if nvl(:new.tenant_id, -1) <> nvl(:old.tenant_id, -1) then saas_util.raise_error('VAL-010'); end if;")
         upd.append(f"saas_authz.assert_ext_write('{res}', l_act, :old.tenant_id, {comp_old});")
         dele.append(f"saas_authz.assert_ext_write('{res}', 'MANAGE', :old.tenant_id, {comp_old});")
     else:  # GLOBAL / PLATFORM
@@ -271,7 +271,7 @@ def trigger_ddl(e: Entity) -> str:
         dele.append(f"saas_authz.assert_platform_write('{res}');")
 
     # primary key immutability
-    upd.insert(0, f"if {pk_new} <> {pk_old} then saas_util.raise_error('SEC-012'); end if;")
+    upd.insert(0, f"if {pk_new} <> {pk_old} then saas_util.raise_error('VAL-010'); end if;")
     # case normalization
     norm = []
     for c in e.cols:

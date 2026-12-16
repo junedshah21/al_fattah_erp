@@ -824,6 +824,7 @@ create or replace force view cfg_time_zones_v as
 select t.tz_name,
        t.country_code,
        t.utc_offset,
+       t.is_primary,
        t.status,
        t.created_at,
        t.created_by,

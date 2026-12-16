@@ -13,7 +13,24 @@ def write(path: pathlib.Path, text: str):
         path.write_text(text)
         print("wrote", path.relative_to(ROOT))
 
+def check_model():
+    """Fail the build when a column's allowed values do not fit the column."""
+    import re, model
+    bad = []
+    for e in model.ENTITIES:
+        for c in e.cols:
+            m = re.match(r"VARCHAR2\((\d+)", c.type or "")
+            if not (m and c.values):
+                continue
+            for v in c.values:
+                code = v[0] if isinstance(v, tuple) else v
+                if isinstance(code, str) and len(code) > int(m.group(1)):
+                    bad.append(f"{e.table}.{c.name}: '{code}' exceeds {c.type}")
+    if bad:
+        raise SystemExit("model check failed:\n  " + "\n  ".join(bad))
+
 def main():
+    check_model()
     for name, text in ddl.emit_all().items():
         write(ROOT / "src/database/generated" / name, text)
     try:

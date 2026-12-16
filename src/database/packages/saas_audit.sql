@@ -19,9 +19,20 @@ create or replace package saas_audit authid definer as
                         p_reason in varchar2 default null, p_tenant_id in number default null);
   procedure abuse_event(p_type in varchar2, p_subject in varchar2, p_detail in varchar2, p_score in number default 1);
   procedure log_activity(p_type in varchar2, p_description in varchar2 default null, p_page_id in number default null);
+  -- installation only: bulk reference-data loads are recorded once in SAAS_INSTALL_INFO instead of row by row
+  procedure suppress_for_install(p_on in boolean);
 end saas_audit;
 /
 create or replace package body saas_audit as
+  g_suppress boolean := false;
+
+  procedure suppress_for_install(p_on in boolean) is
+  begin
+    if saas_ctx.apex_session_id is not null then
+      raise_application_error(-20202, 'Not available inside an APEX request.');
+    end if;
+    g_suppress := p_on;
+  end suppress_for_install;
 
   function changed(p_old in varchar2, p_new in varchar2) return boolean is
   begin
@@ -74,14 +85,19 @@ create or replace package body saas_audit as
 
   procedure write_change(p_entity in varchar2, p_entity_id in varchar2, p_op in varchar2, p_tenant_id in number,
                          p_company_id in number, p_branch_id in number, p_chg in out nocopy json_object_t) is
+    l_doc clob;
   begin
+    if g_suppress and saas_ctx.is_system then
+      return;
+    end if;
     if p_op = 'U' and p_chg.get_size = 0 then
       return;   -- nothing meaningful changed
     end if;
+    l_doc := p_chg.to_clob;   -- object methods cannot be called inside SQL
     insert into saas_audit_log (tenant_id, company_id, branch_id, entity_name, entity_id, operation,
                                 changed_fields, performed_by, apex_session_id)
     values (p_tenant_id, p_company_id, p_branch_id, p_entity, p_entity_id, p_op,
-            p_chg.to_clob, saas_ctx.app_user, saas_ctx.apex_session_id);
+            l_doc, saas_ctx.app_user, saas_ctx.apex_session_id);
   end write_change;
 
   function client_ip return varchar2 is
