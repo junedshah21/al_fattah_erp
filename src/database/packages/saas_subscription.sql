@@ -261,6 +261,8 @@ create or replace package body saas_subscription as
     l_id number;
     l_system boolean := false;
     l_status saas_tenants.status%type;
+    l_pending number;
+    l_current saas_subscriptions%rowtype;
   begin
     if p_tenant_id is null or saas_ctx.user_id is null or saas_ctx.tenant_id is null
        or p_tenant_id<>saas_ctx.tenant_id or nvl(saas_authz.is_owner,'N')<>'Y' then
@@ -272,6 +274,14 @@ create or replace package body saas_subscription as
       raise_application_error(-20001,'This workspace is not eligible for a self-service downgrade.');
     end if;
     if current_plan_code(p_tenant_id)='FREE' then return; end if;
+    l_current:=current_row(p_tenant_id);
+    if current_plan_code(p_tenant_id)<>'TRIAL' or l_current.subscription_id is null
+       or (l_current.grace_end_date is not null and l_current.grace_end_date<trunc(sys_extract_utc(systimestamp))) then
+      raise_application_error(-20001,'Self-service downgrade is limited to eligible trial workspaces within the grace period.');
+    end if;
+    select count(*) into l_pending from saas_deletion_queue
+     where tenant_id=p_tenant_id and status not in ('CANCELLED','COMPLETED');
+    if l_pending>0 then raise_application_error(-20001,'Contact support to review pending retention actions before changing plans.'); end if;
     l_blockers := downgrade_blockers(p_tenant_id, 'FREE');
     if l_blockers is not null then saas_util.raise_error('SUB-003', l_blockers); end if;
     saas_ctx.begin_system; l_system:=true;
