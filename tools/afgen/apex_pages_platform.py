@@ -15,16 +15,16 @@ REPORTS = [
     (8020, "Customer Account Management", "saas_users", "user_id status email_verified_at last_login_at created_at", "Account lifecycle metadata; personal contact details are not exposed."),
     (8030, "Subscription Plans", "saas_plans", "plan_id plan_code plan_name plan_type tagline trial_days is_public status row_version", "Current subscription plan definitions."),
     (8040, "Pricing Management", "saas_plan_prices", "price_id plan_id version_no billing_period currency_code amount effective_from effective_to status", "Versioned prices and billing periods."),
-    (8050, "Plan Features", "saas_plan_features", "plan_feature_id plan_id feature_code included", "Plan entitlement mappings."),
+    (8050, "Plan Features", "saas_plan_features", "plan_feature_id plan_id feature_code included note row_version", "Plan entitlement mappings."),
     (8060, "Resource Limits", "saas_plan_limits", "plan_limit_id plan_id version_no limit_code limit_value", "Versioned plan quotas."),
-    (8070, "Trial Policies", "saas_retention_policy", "policy_step_id policy_code day_offset action_code template_code status", "Configured trial-expiry lifecycle steps."),
+    (8070, "Trial Policies", "saas_retention_policy", "policy_step_id policy_code day_offset action_code template_code status description row_version", "Configured trial-expiry lifecycle steps."),
     (8080, "Trial History", "saas_trial_history", "trial_id tenant_id activated_at expires_at converted_at data_deleted_at status", "Trial lifecycle without email fingerprints."),
-    (8090, "Inactivity Policies", "saas_retention_policy", "policy_step_id policy_code day_offset action_code status", "Configured retention lifecycle steps."),
+    (8090, "Inactivity Policies", "saas_retention_policy", "policy_step_id policy_code day_offset action_code status description row_version", "Configured retention lifecycle steps."),
     (8100, "Deletion Queue", "saas_deletion_queue", "deletion_id tenant_id reason_code eligible_at approved_at executed_at status", "Deletion queue status only; no execution action."),
     (8110, "Deletion Dry-Run Preview", "saas_deletion_queue", "deletion_id tenant_id dry_run_at eligible_at status", "Existing preview timestamps only; generating or approving previews is not available in this increment."),
     (8120, "Registration Abuse Monitoring", "saas_abuse_events", "abuse_id event_type score occurred_at status", "Abuse event metadata; identifiers and details are excluded."),
     (8130, "Email Queue", "saas_email_queue", "email_id tenant_id template_code provider_code attempts next_attempt_at handed_off_at status", "Delivery metadata only; no recipients, message contents or credentials."),
-    (8140, "Email Templates", "saas_email_templates", "template_id template_code language_code version_no category status", "Template catalog metadata."),
+    (8140, "Email Templates", "saas_email_templates", "template_id template_code language_code version_no category subject heading status", "Template catalog metadata."),
     (8150, "Support Requests", "saas_support_requests", "ticket_id tenant_id ticket_no category priority created_at resolved_at status", "Support queue metadata; request contents require separate scoped support access."),
     (8160, "System Settings", "saas_system_settings", "setting_code category data_type is_secret updated_at", "Setting definitions only; no setting values or secrets."),
     (8170, "Global Reference Data", "cfg_countries", "country_code iso3_code country_name default_currency status row_version", "Country reference catalog; other global master editors are outside this increment."),
@@ -75,6 +75,8 @@ COLUMN_TYPES = {
         "status": "varchar2"
     },
     "saas_plan_features": {
+        "note": "varchar2",
+        "row_version": "number",
         "plan_feature_id": "number",
         "plan_id": "number",
         "feature_code": "varchar2",
@@ -88,6 +90,8 @@ COLUMN_TYPES = {
         "limit_value": "number"
     },
     "saas_retention_policy": {
+        "description": "varchar2",
+        "row_version": "number",
         "policy_step_id": "number",
         "policy_code": "varchar2",
         "day_offset": "number",
@@ -132,6 +136,8 @@ COLUMN_TYPES = {
         "status": "varchar2"
     },
     "saas_email_templates": {
+        "subject": "varchar2",
+        "heading": "varchar2",
         "template_id": "number",
         "template_code": "varchar2",
         "language_code": "varchar2",
@@ -271,7 +277,7 @@ def report(pid, title, table, names, desc):
     if pid == 8090:
         q += " and policy_code = 'FREE_INACTIVITY'"
     p.add(X.ir_region("report", title, 20, q, columns, cols[0], export=False, page_id=pid,
-                      default_cols=cols if pid == 8030 else None))
+                      default_cols=cols if pid in (8030, 8050, 8070, 8090, 8140) else None))
     if pid == 8010:
         legal_hold_form(p)
     if pid == 8020:
@@ -280,6 +286,12 @@ def report(pid, title, table, names, desc):
         plan_copy(p)
     if pid == 8040:
         price_draft(p)
+    if pid == 8050:
+        feature_note(p)
+    if pid in (8070, 8090):
+        policy_description(p, pid)
+    if pid == 8140:
+        email_template_draft(p)
     if pid == 8120:
         review_event(p, 8120, 'abuse')
     if pid == 8180:
@@ -414,6 +426,59 @@ def revoke_session_form(p):
           A.process_code("revoke-sessions", "Revoke sessions", 30,
                          "saas_admin_ops.revoke_customer_sessions(:P8020_REVOKE_USER,:P8020_REVOKE_REASON);",
                          when_button="revoke-sessions", success="Active sessions revoked."))
+
+
+def feature_note(p):
+    p.add(A.region_static("feature-note", "Maintain entitlement documentation", 30,
+                          '<p>Edit the descriptive note only. Feature inclusion and module availability remain unchanged.</p>',
+                          template="@/standard", css="af-form-card"),
+          P.select("P8050_FEATURE", 10, "feature-note", "Plan feature",
+                   lov_sql="select p.plan_code || ' / ' || f.feature_code d, f.plan_feature_id r "
+                           "from saas_plan_features f join saas_plans p on p.plan_id=f.plan_id "
+                           "where (select saas_ctx.platform_role from dual)='SUPER_ADMIN' order by p.plan_code,f.feature_code"),
+          P.text("P8050_VERSION", 20, "feature-note", "Current record version", maxlen=10),
+          P.text("P8050_NOTE", 30, "feature-note", "Feature note", required=False, maxlen=200),
+          A.button("save-feature-note", "SAVE_FEATURE_NOTE", "Save feature note", 40, "feature-note", hot=True),
+          A.process_code("save-feature-note", "Update feature documentation", 30,
+                         "saas_admin_ops.update_feature_note(:P8050_FEATURE,:P8050_VERSION,:P8050_NOTE);",
+                         when_button="save-feature-note", success="Feature note saved."))
+
+
+def policy_description(p, pid):
+    code = "TRIAL_EXPIRY" if pid == 8070 else "FREE_INACTIVITY"
+    prefix = f"P{pid}_"
+    p.add(A.region_static("policy-copy", "Maintain policy description", 30,
+                          '<p>Update the explanation only. Approved offsets, actions, email templates and retention status remain unchanged.</p>',
+                          template="@/standard", css="af-form-card"),
+          P.select(prefix+"STEP", 10, "policy-copy", "Policy step",
+                   lov_sql="select 'Day ' || day_offset || ' / ' || action_code d,policy_step_id r "
+                           "from saas_retention_policy where policy_code='"+code+"' "
+                           "and (select saas_ctx.platform_role from dual)='SUPER_ADMIN' order by day_offset,action_code"),
+          P.text(prefix+"VERSION", 20, "policy-copy", "Current record version", maxlen=10),
+          P.text(prefix+"DESCRIPTION", 30, "policy-copy", "Policy description", maxlen=400),
+          A.button("save-policy-copy", "SAVE_POLICY_COPY", "Save description", 40, "policy-copy", hot=True),
+          A.process_code("save-policy-copy", "Update policy description", 30,
+                         f"saas_admin_ops.update_policy_description(:{prefix}STEP,:{prefix}VERSION,:{prefix}DESCRIPTION);",
+                         when_button="save-policy-copy", success="Policy description saved."))
+
+
+def email_template_draft(p):
+    p.add(A.region_static("template-draft", "Prepare a versioned email draft", 30,
+                          '<p>Copy the latest active template, preserving its language, body, placeholders and security classification. '
+                          'Only the subject and heading are revised. Saving a draft never sends an email or replaces an active template.</p>',
+                          template="@/standard", css="af-form-card"),
+          P.select("P8140_SOURCE", 10, "template-draft", "Active source template",
+                   lov_sql="select t.template_code || ' / ' || t.language_code || ' / v' || t.version_no d,t.template_id r "
+                           "from saas_email_templates t where t.status='ACTIVE' and t.version_no=(select max(x.version_no) "
+                           "from saas_email_templates x where x.template_code=t.template_code and x.language_code=t.language_code "
+                           "and x.status='ACTIVE') and (select saas_ctx.platform_role from dual)='SUPER_ADMIN' "
+                           "order by t.template_code,t.language_code"),
+          P.text("P8140_SUBJECT", 20, "template-draft", "Draft subject", maxlen=300),
+          P.text("P8140_HEADING", 30, "template-draft", "Draft heading", required=False, maxlen=300),
+          A.button("save-template-draft", "SAVE_TEMPLATE_DRAFT", "Create draft", 40, "template-draft", hot=True),
+          A.process_code("save-template-draft", "Create versioned email draft", 30,
+                         "saas_admin_ops.create_email_template_draft(:P8140_SOURCE,:P8140_SUBJECT,:P8140_HEADING);",
+                         when_button="save-template-draft", success="Email draft created. Active delivery template unchanged."))
 
 
 def plan_copy(p):
