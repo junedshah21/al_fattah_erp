@@ -23,7 +23,9 @@ A.scaffold()
 app=A.application()
 drop={"databaseSession","authentication","authorization","errorHandling","progressiveWebApp","javaScript"}
 app.members=[m for m in app.members if getattr(m,"name",None) not in drop]
-app.props["version"]="Development 1.0 - Native APEX, persistent masters"
+app.props["version"]="Development 1.1 - Theme correction, persistent masters"
+app.members=[m for m in app.members if getattr(m,"name",None)!="css"]
+app.add(g("css",fileUrls="#APP_FILES#css/aferp#MIN#.css?v=dev11"))
 app.add(g("authentication",scheme="@evaluation-accounts"),
         g("authorization",scheme="@evaluation-owner",runOnPublicPages=False),
         g("javaScript",fileUrls="#APP_FILES#js/aferp#MIN#.js?v=dev1"),
@@ -67,6 +69,10 @@ html.af-dark .af-module-card,html.af-dark .af-field-card{background:#16263a;colo
 @media(max-width:767px){.af-module-grid,.af-field-grid{grid-template-columns:minmax(0,1fr);gap:10px}.af-module-card,.af-field-card{padding:14px}.af-related{padding:8px}.af-form-card .t-Button{white-space:normal;max-width:100%}}
 @media(prefers-reduced-motion:reduce){.af-module-card,.af-field-card,.af-mobile-tab{animation:none!important;transition:none!important}}
 """)
+# Keep hosted theme correction in both normal and debug CSS bundles.
+for n in ["aferp.css","aferp.min.css"]:
+    f=A.APP/"shared-components"/"static-files"/"css"/n
+    f.write_text(f.read_text()+"\n"+(ROOT/"src/ui/css/aferp-theme-fix.css").read_text())
 # Global page is intentionally empty, no SaaS database session processes.
 global_page=c("page",0,name="Global Page")
 global_page.add(A.region_static("eval-ribbon","Evaluation environment",1,
