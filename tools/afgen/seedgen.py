@@ -91,6 +91,7 @@ MESSAGES = [
     ("SEC-013", "ERROR", "The selected reference record is not available to your workspace."),
     ("SEC-014", "ERROR", "You cannot change your own access level."),
     ("SEC-015", "ERROR", "Only the workspace owner can assign the owner role."),
+    ("SEC-016", "ERROR", "The access of the workspace owner cannot be changed here."),
     # authentication
     ("AUTH-001", "ERROR", "The email address or password is incorrect."),
     ("AUTH-010", "ERROR", "Too many verification images were requested. Please wait a few minutes and try again."),

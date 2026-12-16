@@ -20,6 +20,7 @@ begin
   insert into saas_messages (message_code, language_code, message_text, severity) values ('SEC-013', 'en', 'The selected reference record is not available to your workspace.', 'ERROR');
   insert into saas_messages (message_code, language_code, message_text, severity) values ('SEC-014', 'en', 'You cannot change your own access level.', 'ERROR');
   insert into saas_messages (message_code, language_code, message_text, severity) values ('SEC-015', 'en', 'Only the workspace owner can assign the owner role.', 'ERROR');
+  insert into saas_messages (message_code, language_code, message_text, severity) values ('SEC-016', 'en', 'The access of the workspace owner cannot be changed here.', 'ERROR');
   insert into saas_messages (message_code, language_code, message_text, severity) values ('AUTH-001', 'en', 'The email address or password is incorrect.', 'ERROR');
   insert into saas_messages (message_code, language_code, message_text, severity) values ('AUTH-010', 'en', 'Too many verification images were requested. Please wait a few minutes and try again.', 'ERROR');
   insert into saas_messages (message_code, language_code, message_text, severity) values ('AUTH-011', 'en', 'Please wait %1 seconds before requesting a new code.', 'WARNING');
@@ -154,12 +155,12 @@ begin
   insert into saas_features (feature_code, feature_name, module_code, release_status, description, display_order) values ('INVENTORY', 'Inventory', 'INVENTORY', 'PLANNED', 'Planned for Phase 02.', 110);
   insert into saas_features (feature_code, feature_name, module_code, release_status, description, display_order) values ('PURCHASE', 'Purchase', 'PURCHASE', 'PLANNED', 'Planned for Phase 03.', 120);
   insert into saas_features (feature_code, feature_name, module_code, release_status, description, display_order) values ('SALES', 'Sales', 'SALES', 'PLANNED', 'Planned for Phase 04.', 130);
-  insert into saas_features (feature_code, feature_name, module_code, release_status, description, display_order) values ('FINANCE', 'Finance and accounting', 'FINANCE', 'PLANNED', 'Planned for Phase 05.', 140);
 exception when others then saas_util.note_seed_error('SEED_PLATFORM_CORE', sqlerrm); raise;
 end;
 /
 begin
   if saas_util.install_done('SEED_PLATFORM_CORE') then return; end if;
+  insert into saas_features (feature_code, feature_name, module_code, release_status, description, display_order) values ('FINANCE', 'Finance and accounting', 'FINANCE', 'PLANNED', 'Planned for Phase 05.', 140);
   update saas_modules set required_feature = 'CONFIG_MODULE' where module_code = 'CONFIG';
   update saas_modules set required_feature = 'INVENTORY' where module_code = 'INVENTORY';
   update saas_modules set required_feature = 'PURCHASE' where module_code = 'PURCHASE';

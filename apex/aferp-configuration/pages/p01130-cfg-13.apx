@@ -1,0 +1,331 @@
+page 1130 (
+    name: User Management
+    alias: CFG-13
+    title: User Management
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-users" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Users &amp; Access Management</span></nav><h1>User Management</h1><p>People in your workspace, their status and last sign-in.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region report (
+        name: User Management
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select d.user_id, d.full_name, d.email, d.is_owner,
+                       (select listagg(distinct a.role_name, ', ') within group (order by a.role_name)
+                          from saas_user_access_v a where a.email = d.email and a.role_status = 'ACTIVE') roles,
+                       d.membership_status, to_char(d.last_login_at, 'YYYY-MM-DD HH24:MI') last_login_at,
+                       to_char(d.joined_at, 'YYYY-MM-DD') joined_at
+                  from saas_tenant_user_directory_v d
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
+            cssClasses: af-report
+        }
+        link {
+            linkColumn: customTarget
+            target: {
+                page: 1131
+                items: {
+                    P1131_USER_ID: \#USER_ID#\
+                }
+            }
+            linkIcon: <span class="fa fa-pencil-square-o" aria-hidden="true" title="Open"></span><span class="u-vh">Open</span>
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: No members yet.
+            whenMoreDataFound: More than #MAX_ROW_COUNT# rows. Please filter the report.
+        }
+        actionsMenu {
+            subscription: false
+            flashback: false
+            savePublicReport: false
+            download: true
+        }
+        advanced {
+            savedReportMappingIdentifier: 10469803203
+        }
+        download {
+            formats: [
+                csv
+                html
+                excel
+                pdf
+            ]
+            authorization: @page-export
+            filename: user_management
+            sendAsEmail: false
+        }
+
+        column USER_ID (
+            type: hidden
+            heading {
+                heading: User Id
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: number
+                primaryKey: true
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column FULL_NAME (
+            type: plainText
+            heading {
+                heading: Name
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column EMAIL (
+            type: plainText
+            heading {
+                heading: Email
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column IS_OWNER (
+            type: plainText
+            heading {
+                heading: Owner
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-yn af-yn--#IS_OWNER#">#IS_OWNER#</span>
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column ROLES (
+            type: plainText
+            heading {
+                heading: Roles
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column MEMBERSHIP_STATUS (
+            type: plainText
+            heading {
+                heading: Status
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-badge af-badge--#MEMBERSHIP_STATUS#">#MEMBERSHIP_STATUS#</span>
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column LAST_LOGIN_AT (
+            type: plainText
+            heading {
+                heading: Last sign-in (UTC)
+            }
+            layout {
+                sequence: 7
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column JOINED_AT (
+            type: plainText
+            heading {
+                heading: Joined (UTC)
+            }
+            layout {
+                sequence: 8
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        savedReport 11916883388 (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn FULL_NAME (
+                sequence: 1
+            )
+
+            displayColumn EMAIL (
+                sequence: 2
+            )
+
+            displayColumn IS_OWNER (
+                sequence: 3
+            )
+
+            displayColumn ROLES (
+                sequence: 4
+            )
+
+            displayColumn MEMBERSHIP_STATUS (
+                sequence: 5
+            )
+
+            displayColumn LAST_LOGIN_AT (
+                sequence: 6
+            )
+
+            displayColumn JOINED_AT (
+                sequence: 7
+            )
+
+        )
+
+    )
+
+    button invite (
+        buttonName: INVITE
+        label: Invite people
+        layout {
+            sequence: 10
+            region: @report
+            slot: rightOfInteractiveReportSearchBar
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            icon: fa-user-plus
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            action: redirectThisApp
+            target: {
+                page: 1141
+                clearCache: 1141
+            }
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: saas_authz.can_y('USR.INVITATION', 'CREATE') = 'Y'
+        }
+    )
+
+    dynamicAction dialog-closed (
+        name: Refresh after dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: apexafterclosedialog
+            selectionType: region
+            region: @report
+        }
+
+        action refresh (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @report
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+)

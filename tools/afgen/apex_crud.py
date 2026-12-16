@@ -77,7 +77,7 @@ def ir_region(ident, name, seq, sql_query, columns, pk, link_page=None, link_ite
     r.add(g("pagination", type="rowRangesXToYOfZ"),
           g("messages", whenNoDataFound=no_data,
             whenMoreDataFound="More than #MAX_ROW_COUNT# rows. Please filter the report."),
-          g("actionsMenu", subscription=False, flashback=False, savePublicReport=False,
+          g("actionsMenu", subscription=False if export else None, flashback=False, savePublicReport=False,
             download=bool(export)),
           g("advanced", savedReportMappingIdentifier=num_id(page_id, ident, "saved"), staticId=region_static_id))
     if export:

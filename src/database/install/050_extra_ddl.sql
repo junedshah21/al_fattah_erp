@@ -167,3 +167,20 @@ select a.page_id, a.page_name, count(*) page_views, round(avg(a.elapsed_time), 3
    and a.application_id = (select to_number(sys_context('APEX$SESSION', 'APP_ID')) from dual)
    and a.view_date > sysdate - 30
  group by a.page_id, a.page_name;
+
+-- tenant email log: messages sent to or about this workspace; recipient masked, no bodies,
+-- and the subject of messages that carried a one-time secret is withheld
+create or replace force view saas_tenant_email_log_v as
+select q.email_id, q.template_code, q.language_code, q.user_id,
+       regexp_replace(q.to_address, '^(.{2}).*(@.*)$', '\1***\2') to_address_masked,
+       case when q.contains_secret = 'Y' then '(security message)' else q.subject end subject,
+       q.status, q.attempts, q.provider_code, q.created_at, q.handed_off_at
+  from saas_email_queue q
+ where q.tenant_id = (select saas_ctx.tenant_id from dual);
+
+-- platform maintenance tasks as visible to a workspace: schedule and outcome only (no program text)
+create or replace force view saas_tenant_tasks_v as
+select t.task_code, t.task_name, t.repeat_interval, t.is_destructive, t.last_run_at, t.last_status, t.next_run_at,
+       t.status
+  from saas_scheduled_tasks t
+ where (select saas_ctx.tenant_id from dual) is not null;

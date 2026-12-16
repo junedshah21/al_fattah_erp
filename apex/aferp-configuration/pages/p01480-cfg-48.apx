@@ -1,0 +1,309 @@
+page 1480 (
+    name: Current Subscription
+    alias: CFG-48
+    title: Current Subscription
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-credit-card" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Subscription &amp; Billing</span></nav><h1>Current Subscription</h1><p>Your plan, its status and important dates.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region current (
+        name: Current plan
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l_sub saas_subscriptions_v%rowtype; l_plan saas_plans%rowtype; l_days number;
+                begin
+                  select * into l_sub from saas_subscriptions_v where is_current = 'Y';
+                  select * into l_plan from saas_plans where plan_id = l_sub.plan_id;
+                  l_days := saas_subscription.days_remaining(saas_ctx.tenant_id);
+                  return '<div class="af-kpis">'
+                    || '<div class="af-kpi"><span class="af-kpi__icon fa fa-credit-card" aria-hidden="true"></span><div><span class="af-kpi__label">Plan</span>'
+                    || '<strong class="af-kpi__value">' || apex_escape.html(l_plan.plan_name) || '</strong><span class="af-kpi__hint">'
+                    || apex_escape.html(l_plan.tagline) || '</span></div></div>'
+                    || '<div class="af-kpi"><span class="af-kpi__icon fa fa-check-circle-o" aria-hidden="true"></span><div><span class="af-kpi__label">Status</span>'
+                    || '<strong class="af-kpi__value"><span class="af-badge af-badge--' || l_sub.status || '">' || l_sub.status || '</span></strong>'
+                    || '<span class="af-kpi__hint">' || initcap(l_sub.billing_period) || ' billing</span></div></div>'
+                    || '<div class="af-kpi"><span class="af-kpi__icon fa fa-calendar" aria-hidden="true"></span><div><span class="af-kpi__label">'
+                    || case when l_sub.end_date is null then 'Valid' else 'Ends on' end || '</span><strong class="af-kpi__value">'
+                    || nvl(to_char(l_sub.end_date, 'YYYY-MM-DD'), 'No end date') || '</strong><span class="af-kpi__hint">'
+                    || case when l_days is not null then l_days || ' days remaining' else 'Started ' || to_char(l_sub.start_date, 'YYYY-MM-DD') end
+                    || '</span></div></div></div>'
+                    || case when l_plan.plan_type = 'TRIAL' or l_sub.status = 'TRIAL' then
+                         '<div class="af-callout af-callout--info"><div><strong>90-day premium trial.</strong> When the trial ends your '
+                         || 'workspace can continue on Free Forever, or you can ask us to move you to a paid plan. You are never charged '
+                         || 'automatically.</div></div>' end
+                    || '<p><a class="af-btn af-btn--primary" href="' || apex_page.get_url(p_page => 1490) || '">Compare plans</a> '
+                    || '<a class="af-btn" href="' || apex_page.get_url(p_page => 1500) || '">Usage &amp; limits</a></p>';
+                exception when no_data_found then
+                  return '<div class="af-callout af-callout--warning"><div>No active subscription was found for this workspace. Please contact support.</div></div>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 8
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region report (
+        name: Subscription history
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select subscription_id, plan_id, initcap(billing_period) billing_period, to_char(start_date, 'YYYY-MM-DD') start_date,
+                       to_char(end_date, 'YYYY-MM-DD') end_date, initcap(source) source, status, is_current
+                  from saas_subscriptions_v
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
+            cssClasses: af-report
+        }
+        link {
+            linkColumn: exclude
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: No subscription history.
+            whenMoreDataFound: More than #MAX_ROW_COUNT# rows. Please filter the report.
+        }
+        actionsMenu {
+            subscription: false
+            flashback: false
+            savePublicReport: false
+            download: true
+        }
+        advanced {
+            savedReportMappingIdentifier: 13080406827
+        }
+        download {
+            formats: [
+                csv
+                html
+                excel
+                pdf
+            ]
+            authorization: @page-export
+            filename: subscription_history
+            sendAsEmail: false
+        }
+
+        column SUBSCRIPTION_ID (
+            type: hidden
+            heading {
+                heading: Subscription Id
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: number
+                primaryKey: true
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column PLAN_ID (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Plan
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: number
+            }
+            lov {
+                lov: @m-plans
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column BILLING_PERIOD (
+            type: plainText
+            heading {
+                heading: Billing
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column START_DATE (
+            type: plainText
+            heading {
+                heading: Start
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column END_DATE (
+            type: plainText
+            heading {
+                heading: End
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column SOURCE (
+            type: plainText
+            heading {
+                heading: Source
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column STATUS (
+            type: plainText
+            heading {
+                heading: Status
+            }
+            layout {
+                sequence: 7
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-badge af-badge--#STATUS#">#STATUS#</span>
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column IS_CURRENT (
+            type: plainText
+            heading {
+                heading: Current
+            }
+            layout {
+                sequence: 8
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        savedReport 13239158849 (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn PLAN_ID (
+                sequence: 1
+            )
+
+            displayColumn BILLING_PERIOD (
+                sequence: 2
+            )
+
+            displayColumn START_DATE (
+                sequence: 3
+            )
+
+            displayColumn END_DATE (
+                sequence: 4
+            )
+
+            displayColumn SOURCE (
+                sequence: 5
+            )
+
+            displayColumn STATUS (
+                sequence: 6
+            )
+
+            displayColumn IS_CURRENT (
+                sequence: 7
+            )
+
+        )
+
+    )
+
+)

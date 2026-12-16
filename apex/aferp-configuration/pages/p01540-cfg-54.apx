@@ -1,0 +1,72 @@
+page 1540 (
+    name: Tutorial Videos
+    alias: CFG-54
+    title: Tutorial Videos
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-life-ring" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Help &amp; Support</span></nav><h1>Tutorial Videos</h1><p>Short videos that explain each area.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region videos (
+        name: Videos
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l_out clob; l_n number := 0;
+                  procedure add(p in varchar2) is begin l_out := l_out || p; end;
+                begin
+                  add('<div class="af-cfg-grid">');
+                  for v in (select * from saas_tutorials_v where status = 'AVAILABLE' and video_url like 'https://%' order by display_order) loop
+                    l_n := l_n + 1;
+                    add('<a class="af-cfg-card" href="' || apex_escape.html_attribute(v.video_url) || '" target="_blank" rel="noopener noreferrer">'
+                     || '<span class="af-cfg-card__icon"><span class="fa fa-play-circle-o" aria-hidden="true"></span></span><span class="af-cfg-card__body">'
+                     || '<span class="af-cfg-card__eyebrow">' || apex_escape.html(v.category) || nvl2(v.duration_minutes, ' - ' || v.duration_minutes || ' min', null)
+                     || '</span><strong>' || apex_escape.html(v.title) || '</strong><span>' || apex_escape.html(v.description) || '</span></span></a>');
+                  end loop;
+                  add('</div>');
+                  if l_n = 0 then
+                    return '<div class="af-empty"><span class="fa fa-film" aria-hidden="true"></span><h2>Tutorial videos are being prepared</h2>'
+                        || '<p>No videos are published yet. Until then, the Getting Started checklist and the Knowledge Base explain each step.</p>'
+                        || '<p><a class="af-btn" href="' || apex_page.get_url(p_page => 1550) || '">Open the Knowledge Base</a></p></div>';
+                  end if;
+                  return l_out;
+                end;
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+)

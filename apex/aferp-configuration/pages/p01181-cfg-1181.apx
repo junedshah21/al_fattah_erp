@@ -1,0 +1,391 @@
+page 1181 (
+    name: Setting
+    alias: CFG-1181
+    title: Setting
+    pageGroup: @configuration
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+        width: 560
+        maxWidth: 960
+        resizable: true
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region info (
+        name: About this setting
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l saas_tenant_settings_ui_v%rowtype;
+                begin
+                  select * into l from saas_tenant_settings_ui_v where setting_code = :P1181_CODE and category = 'Security';
+                  return '<p class="af-muted">' || apex_escape.html(l.description) || '</p><dl class="af-dl"><dt>Default</dt><dd>'
+                      || apex_escape.html(nvl(l.default_value, '-')) || '</dd><dt>Current</dt><dd>' || apex_escape.html(nvl(l.effective_value, '-'))
+                      || '</dd></dl>';
+                exception when no_data_found then return '<p>This setting is not available here.</p>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region value (
+        name: Value
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-form
+        }
+    )
+
+    region buttons (
+        name: Buttons
+        type: staticContent
+        layout {
+            sequence: 90
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1181_CODE (
+        type: hidden
+        layout {
+            sequence: 1
+            region: @value
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P1181_TYPE (
+        type: hidden
+        layout {
+            sequence: 2
+            region: @value
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P1181_VALUE (
+        type: hidden
+        layout {
+            sequence: 3
+            region: @value
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+    )
+
+    pageItem P1181_LABEL (
+        type: displayOnly
+        label {
+            label: Setting
+            alignment: right
+        }
+        layout {
+            sequence: 5
+            region: @value
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1181_BOOL (
+        type: switch
+        label {
+            label: Enabled
+            alignment: right
+        }
+        layout {
+            sequence: 10
+            region: @value
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        settings {
+            useDefaults: false
+            onValue: Y
+            onLabel: Yes
+            offValue: N
+            offLabel: No
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression:
+                ```plsql
+                :P1181_TYPE = 'BOOLEAN'
+                ```
+        }
+    )
+
+    pageItem P1181_LIST (
+        type: selectList
+        label {
+            label: Value
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @value
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select initcap(replace(s.column_value, '_', ' ')) d, s.column_value r
+                  from saas_setting_definitions d, table(apex_string.split(d.allowed_values, ',')) s
+                 where d.setting_code = :P1181_CODE
+                ```
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression:
+                ```plsql
+                :P1181_TYPE = 'LIST'
+                ```
+        }
+    )
+
+    pageItem P1181_NUM (
+        type: numberField
+        label {
+            label: Value
+            alignment: right
+        }
+        layout {
+            sequence: 30
+            region: @value
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression:
+                ```plsql
+                :P1181_TYPE = 'NUMBER'
+                ```
+        }
+    )
+
+    pageItem P1181_TEXT (
+        type: textField
+        label {
+            label: Value
+            alignment: right
+        }
+        layout {
+            sequence: 40
+            region: @value
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 400
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression:
+                ```plsql
+                :P1181_TYPE not in ('BOOLEAN', 'LIST', 'NUMBER')
+                ```
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Cancel
+        layout {
+            sequence: 10
+            region: @buttons
+            slot: close
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel Dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    button save (
+        buttonName: SAVE
+        label: Save
+        layout {
+            sequence: 30
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1181_TYPE is not null and saas_authz.page_perm_y(:APP_PAGE_ID, 'EDIT') = 'Y'
+        }
+    )
+
+    process load (
+        name: Load setting
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                begin
+                  select data_type, label, effective_value into :P1181_TYPE, :P1181_LABEL, :P1181_VALUE
+                    from saas_tenant_settings_ui_v where setting_code = :P1181_CODE and category = 'Security';
+                  :P1181_BOOL := :P1181_VALUE; :P1181_LIST := :P1181_VALUE; :P1181_NUM := :P1181_VALUE; :P1181_TEXT := :P1181_VALUE;
+                exception when no_data_found then
+                  :P1181_TYPE := null;
+                end;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100004209941038009
+        }
+    )
+
+    process save (
+        name: Save setting
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                saas_config.set_tenant_setting(:P1181_CODE,
+                  case :P1181_TYPE when 'BOOLEAN' then :P1181_BOOL when 'LIST' then :P1181_LIST when 'NUMBER' then :P1181_NUM else :P1181_TEXT end);
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100002324579565009
+        }
+        successMessage {
+            successMessage: Setting saved.
+        }
+        serverSideCondition {
+            whenButtonPressed: @save
+        }
+    )
+
+    process close (
+        name: Close dialog
+        type: closeDialog
+        settings {
+            showSuccessMessages: true
+        }
+        execution {
+            sequence: 90
+        }
+        advanced {
+            executionMappingIdentifier: 9100002886600876010
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: SAVE
+        }
+    )
+
+)

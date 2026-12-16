@@ -4,6 +4,7 @@ create or replace package saas_authz authid definer as
   function has_perm(p_resource in varchar2, p_action in varchar2,
                     p_company_id in number default null, p_branch_id in number default null) return varchar2;
   function can(p_resource in varchar2, p_action in varchar2) return boolean;          -- current company context
+  function can_y(p_resource in varchar2, p_action in varchar2) return varchar2;       -- 'Y' / 'N' form of can (SQL, conditions)
   function is_owner(p_user_id in number default null) return varchar2;
   function tenant_wide_access return varchar2;
   function company_access(p_company_id in number) return varchar2;
@@ -121,6 +122,11 @@ create or replace package body saas_authz as
     return has_perm(p_resource, p_action, saas_ctx.company_id, saas_ctx.branch_id) = 'Y'
         or has_perm(p_resource, p_action, saas_ctx.company_id, null) = 'Y';
   end can;
+
+  function can_y(p_resource in varchar2, p_action in varchar2) return varchar2 is
+  begin
+    return case when can(p_resource, p_action) then 'Y' else 'N' end;
+  end can_y;
 
   function tenant_wide_access return varchar2 is
     l_cnt pls_integer;

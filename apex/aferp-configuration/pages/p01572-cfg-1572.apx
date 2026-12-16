@@ -1,0 +1,347 @@
+page 1572 (
+    name: Support request
+    alias: CFG-1572
+    title: Support request
+    pageGroup: @configuration
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+        width: 720
+        maxWidth: 960
+        resizable: true
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region thread (
+        name: Conversation
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l saas_support_requests_v%rowtype; l_out clob;
+                  procedure add(p in varchar2) is begin l_out := l_out || p; end;
+                begin
+                  select * into l from saas_support_requests_v where ticket_id = :P1572_ID;
+                  :P1572_STATUS := l.status;
+                  add('<div class="af-ticket-head"><strong>' || apex_escape.html(l.ticket_no) || '</strong> <span class="af-badge af-badge--'
+                   || l.status || '">' || l.status || '</span> <span class="af-badge">' || apex_escape.html(l.priority) || '</span></div>'
+                   || '<h2 class="af-section-title">' || apex_escape.html(l.subject) || '</h2><ol class="af-thread">'
+                   || '<li><div class="af-thread__meta">You - ' || to_char(l.created_at, 'YYYY-MM-DD HH24:MI') || ' UTC</div><div class="af-thread__body">'
+                   || replace(apex_escape.html(dbms_lob.substr(l.description, 8000, 1)), chr(10), '<br>') || '</div></li>');
+                  for r in (select * from saas_support_replies_v where ticket_id = l.ticket_id and is_internal = 'N' order by created_at) loop
+                    add('<li class="' || case when r.is_staff = 'Y' then 'is-staff' end || '"><div class="af-thread__meta">'
+                     || case when r.is_staff = 'Y' then 'Support team' else 'Your workspace' end || ' - ' || to_char(r.created_at, 'YYYY-MM-DD HH24:MI')
+                     || ' UTC</div><div class="af-thread__body">' || replace(apex_escape.html(dbms_lob.substr(r.body, 8000, 1)), chr(10), '<br>')
+                     || '</div></li>');
+                  end loop;
+                  add('</ol>');
+                  if l.resolution is not null then
+                    add('<div class="af-callout af-callout--success"><div><strong>Resolution:</strong> ' || apex_escape.html(l.resolution) || '</div></div>');
+                  end if;
+                  return l_out;
+                exception when no_data_found then return '<p>This request is not available.</p>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region form (
+        name: Reply
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-form
+        }
+    )
+
+    region buttons (
+        name: Buttons
+        type: staticContent
+        layout {
+            sequence: 90
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1572_ID (
+        type: hidden
+        layout {
+            sequence: 1
+            region: @form
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P1572_STATUS (
+        type: hidden
+        layout {
+            sequence: 2
+            region: @form
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P1572_REPLY (
+        type: textarea
+        label {
+            label: Your reply
+            alignment: right
+        }
+        layout {
+            sequence: 10
+            region: @form
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 4
+        }
+        settings {
+            autoHeight: true
+            resizable: true
+        }
+        validation {
+            maxLength: 8000
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression:
+                ```plsql
+                :P1572_STATUS <> 'CLOSED' and saas_authz.page_perm_y(:APP_PAGE_ID, 'CREATE') = 'Y'
+                ```
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Close
+        layout {
+            sequence: 10
+            region: @buttons
+            slot: close
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel Dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    button close-req (
+        buttonName: CLOSE_REQUEST
+        label: Close request
+        layout {
+            sequence: 20
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Close this request? You can open a new one at any time.
+            style: danger
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1572_STATUS <> 'CLOSED' and saas_authz.page_perm_y(:APP_PAGE_ID, 'EDIT') = 'Y'
+        }
+    )
+
+    button reply (
+        buttonName: REPLY
+        label: Send reply
+        layout {
+            sequence: 30
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1572_STATUS <> 'CLOSED' and saas_authz.page_perm_y(:APP_PAGE_ID, 'CREATE') = 'Y'
+        }
+    )
+
+    process load (
+        name: Load request
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                select status into :P1572_STATUS from saas_support_requests_v where ticket_id = :P1572_ID;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100000242783891009
+        }
+    )
+
+    validation reply-required (
+        name: Reply required
+        execution {
+            sequence: 10
+        }
+        validation {
+            type: functionBodyReturningBoolean
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                return :P1572_REPLY is not null;
+                ```
+        }
+        error {
+            errorMessage: Write a reply first.
+            displayLocation: inlineWithField
+            associatedItem: @P1572_REPLY
+        }
+        serverSideCondition {
+            whenButtonPressed: @reply
+        }
+    )
+
+    process reply (
+        name: Send reply
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                saas_config.add_support_reply(:P1572_ID, :P1572_REPLY);
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100004152563381010
+        }
+        successMessage {
+            successMessage: Reply sent.
+        }
+        serverSideCondition {
+            whenButtonPressed: @reply
+        }
+    )
+
+    process close-req (
+        name: Close request
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                saas_config.close_support_request(:P1572_ID);
+                ```
+        }
+        execution {
+            sequence: 20
+        }
+        advanced {
+            executionMappingIdentifier: 9100002019781671014
+        }
+        successMessage {
+            successMessage: Request closed.
+        }
+        serverSideCondition {
+            whenButtonPressed: @close-req
+        }
+    )
+
+    process close (
+        name: Close dialog
+        type: closeDialog
+        settings {
+            showSuccessMessages: true
+        }
+        execution {
+            sequence: 90
+        }
+        advanced {
+            executionMappingIdentifier: 9100000422203793010
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: REPLY,CLOSE_REQUEST
+        }
+    )
+
+)

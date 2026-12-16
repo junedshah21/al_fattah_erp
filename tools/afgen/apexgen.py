@@ -102,6 +102,8 @@ def layout(seq, slot="regionBody", region=None, **kw):
 
 def region_static(ident, name, seq, html_text, slot="body", template="@/blank-with-attributes-no-grid",
                   css=None, parent=None, layout_kw=None, **extra_groups):
+    if parent and slot == "body":
+        slot = "subRegions"
     members = [g("source", htmlCode=html(html_text)) if html_text else None,
                g("layout", sequence=seq, slot=slot, parentRegion=f"@{parent}" if parent else None, **(layout_kw or {})),
                g("appearance", template=template, templateOptions="#DEFAULT#", cssClasses=css)]
@@ -116,6 +118,8 @@ def region_plsql(ident, name, seq, body, slot="body", template="@/blank-with-att
                  parent=None, items_to_submit=None, static_id=None):
     """Dynamic Content region: PL/SQL function body returning HTML (escaping is done in the PL/SQL)."""
     r = c("region", ident, name=name, type="dynamicContent")
+    if parent and slot == "body":
+        slot = "subRegions"
     r.add(g("source", language="plsql", plsqlFunctionBody=plsql(body), pageItemsToSubmit=items_to_submit),
           g("layout", sequence=seq, slot=slot, parentRegion=f"@{parent}" if parent else None),
           g("appearance", template=template, templateOptions="#DEFAULT#", cssClasses=css),
@@ -244,11 +248,11 @@ def da_click_js(ident, name, seq, button_ident, code):
 
 
 def public_page(page_id, name, alias, title, template="@/minimal-no-navigation", css_classes=None, members=(),
-                inline_css=None, onload=None, help_text=None, focus=True):
+                inline_css=None, onload=None, help_text=None, focus=True, access_protection="argumentsMustHaveChecksum"):
     p = c("page", page_id, name=name, alias=alias, title=title)
     p.add(g("appearance", pageTemplate=template, templateOptions="#DEFAULT#", cssClasses=css_classes),
           g("navigation", cursorFocus="firstItemOnPage" if focus else "doNotFocusCursor", warnOnUnsavedChanges=False),
-          g("security", authentication="public", pageAccessProtection="argumentsMustHaveChecksum",
+          g("security", authentication="public", pageAccessProtection=access_protection,
             formAutoComplete=False),
           g("css", inline=ML(inline_css, "css") if inline_css else None),
           g("javaScript", executeWhenPageLoads=js(onload) if onload else None),
@@ -259,11 +263,12 @@ def public_page(page_id, name, alias, title, template="@/minimal-no-navigation",
 
 
 def app_page(page_id, name, alias, title, access, permission=None, area="APP", module="CORE", screen_no=None,
-             members=(), modal=False, template=None, onload=None, inline_css=None, help_text=None, group=None):
+             members=(), modal=False, template=None, onload=None, inline_css=None, help_text=None, group=None,
+             dialog_width="720"):
     p = c("page", page_id, name=name, alias=alias, title=title)
     if modal:
         p.add(g("appearance", pageMode="modalDialog", dialogTemplate="@/modal-dialog", templateOptions="#DEFAULT#"),
-              g("dialog", chained=False, width="720", maxWidth="960", resizable=True))
+              g("dialog", chained=False, width=dialog_width, maxWidth="960", resizable=True))
     else:
         p.add(g("appearance", pageTemplate=template or "@/standard", templateOptions="#DEFAULT#"))
     p.add(g("navigation", warnOnUnsavedChanges=None),

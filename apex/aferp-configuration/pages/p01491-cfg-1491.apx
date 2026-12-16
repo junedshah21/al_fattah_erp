@@ -1,0 +1,249 @@
+page 1491 (
+    name: Request a plan change
+    alias: CFG-1491
+    title: Request a plan change
+    pageGroup: @configuration
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+        width: 560
+        maxWidth: 960
+        resizable: true
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region info (
+        name: Plan
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l saas_plans%rowtype;
+                begin
+                  select * into l from saas_plans where plan_code = :P1491_PLAN and status = 'ACTIVE' and is_public = 'Y';
+                  return '<p>You are asking to move to <strong>' || apex_escape.html(l.plan_name) || '</strong>. Our team will contact '
+                      || 'you to confirm the details. Your current plan stays active until the change is made.</p>';
+                exception when no_data_found then return '<p>This plan is not available.</p>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region form (
+        name: Request
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-form
+        }
+    )
+
+    region buttons (
+        name: Buttons
+        type: staticContent
+        layout {
+            sequence: 90
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1491_PLAN (
+        type: hidden
+        layout {
+            sequence: 1
+            region: @form
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P1491_PERIOD (
+        type: selectList
+        label {
+            label: Billing period
+            alignment: right
+        }
+        layout {
+            sequence: 10
+            region: @form
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Monthly;MONTHLY,Yearly;YEARLY,Not applicable;NONE
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+    )
+
+    pageItem P1491_NOTE (
+        type: textarea
+        label {
+            label: Note for our team
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @form
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 4
+        }
+        settings {
+            autoHeight: true
+            resizable: true
+        }
+        validation {
+            valueRequired: false
+            maxLength: 2000
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Cancel
+        layout {
+            sequence: 10
+            region: @buttons
+            slot: close
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel Dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    button send (
+        buttonName: SEND
+        label: Send request
+        layout {
+            sequence: 30
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: saas_authz.can_y('SUB.SUBSCRIPTION', 'MANAGE') = 'Y'
+        }
+    )
+
+    process send (
+        name: Send request
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare l number;
+                begin
+                  l := saas_config.request_plan_change(:P1491_PLAN, nvl(:P1491_PERIOD, 'NONE'), :P1491_NOTE);
+                end;
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100002517385518009
+        }
+        successMessage {
+            successMessage: Request sent. You can follow it under Support Requests.
+        }
+        serverSideCondition {
+            whenButtonPressed: @send
+        }
+    )
+
+    process close (
+        name: Close dialog
+        type: closeDialog
+        settings {
+            showSuccessMessages: true
+        }
+        execution {
+            sequence: 90
+        }
+        advanced {
+            executionMappingIdentifier: 9100000708005245010
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: SEND
+        }
+    )
+
+)

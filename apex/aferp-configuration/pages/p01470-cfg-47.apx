@@ -1,0 +1,312 @@
+page 1470 (
+    name: Performance Monitoring
+    alias: CFG-47
+    title: Performance Monitoring
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-history" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Audit &amp; Monitoring</span></nav><h1>Performance Monitoring</h1><p>Page response times of your workspace over the last 30 days.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region kpis (
+        name: Summary
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l_views number; l_avg number; l_err number;
+                begin
+                  select nvl(sum(page_views), 0), round(sum(avg_seconds * page_views) / nullif(sum(page_views), 0), 3), nvl(sum(errors), 0)
+                    into l_views, l_avg, l_err from saas_tenant_performance_v;
+                  return '<div class="af-kpis">'
+                    || '<div class="af-kpi"><span class="af-kpi__icon fa fa-eye" aria-hidden="true"></span><div><span class="af-kpi__label">Page views</span>'
+                    || '<strong class="af-kpi__value">' || to_char(l_views, 'FM999G999G990') || '</strong><span class="af-kpi__hint">last 30 days</span></div></div>'
+                    || '<div class="af-kpi"><span class="af-kpi__icon fa fa-tachometer" aria-hidden="true"></span><div><span class="af-kpi__label">Average response</span>'
+                    || '<strong class="af-kpi__value">' || nvl(to_char(l_avg, 'FM990.000'), '-') || ' s</strong><span class="af-kpi__hint">server time per page</span></div></div>'
+                    || '<div class="af-kpi"><span class="af-kpi__icon fa fa-exclamation-circle" aria-hidden="true"></span><div><span class="af-kpi__label">Page errors</span>'
+                    || '<strong class="af-kpi__value">' || l_err || '</strong><span class="af-kpi__hint">last 30 days</span></div></div></div>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 8
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region report (
+        name: Pages
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select page_id, page_name, page_views, round(avg_seconds, 3) avg_seconds, round(p95_seconds, 3) p95_seconds,
+                       round(max_seconds, 3) max_seconds, errors, to_char(last_view, 'YYYY-MM-DD HH24:MI') last_view
+                  from saas_tenant_performance_v
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
+            cssClasses: af-report
+        }
+        link {
+            linkColumn: exclude
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: No page activity has been recorded for your workspace yet.
+            whenMoreDataFound: More than #MAX_ROW_COUNT# rows. Please filter the report.
+        }
+        actionsMenu {
+            subscription: false
+            flashback: false
+            savePublicReport: false
+            download: true
+        }
+        advanced {
+            savedReportMappingIdentifier: 11814300854
+        }
+        download {
+            formats: [
+                csv
+                html
+                excel
+                pdf
+            ]
+            authorization: @page-export
+            filename: pages
+            sendAsEmail: false
+        }
+
+        column PAGE_ID (
+            type: plainText
+            heading {
+                heading: Page
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: number
+                primaryKey: true
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column PAGE_NAME (
+            type: plainText
+            heading {
+                heading: Page name
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column PAGE_VIEWS (
+            type: plainText
+            heading {
+                heading: Views
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column AVG_SECONDS (
+            type: plainText
+            heading {
+                heading: Average (s)
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column P95_SECONDS (
+            type: plainText
+            heading {
+                heading: 95th percentile (s)
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column MAX_SECONDS (
+            type: plainText
+            heading {
+                heading: Slowest (s)
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column ERRORS (
+            type: plainText
+            heading {
+                heading: Errors
+            }
+            layout {
+                sequence: 7
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column LAST_VIEW (
+            type: plainText
+            heading {
+                heading: Last view (UTC)
+            }
+            layout {
+                sequence: 8
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        savedReport 9976117140 (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn PAGE_ID (
+                sequence: 1
+            )
+
+            displayColumn PAGE_NAME (
+                sequence: 2
+            )
+
+            displayColumn PAGE_VIEWS (
+                sequence: 3
+            )
+
+            displayColumn AVG_SECONDS (
+                sequence: 4
+            )
+
+            displayColumn P95_SECONDS (
+                sequence: 5
+            )
+
+            displayColumn MAX_SECONDS (
+                sequence: 6
+            )
+
+            displayColumn ERRORS (
+                sequence: 7
+            )
+
+            displayColumn LAST_VIEW (
+                sequence: 8
+            )
+
+        )
+
+    )
+
+    region src (
+        name: Note
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-callout af-callout--info"><div>Measured by Oracle APEX for requests made in your workspace sessions. Only your own workspace is included.</div></div>
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+)

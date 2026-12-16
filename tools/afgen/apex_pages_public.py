@@ -17,7 +17,7 @@ ASIDE = """<div class="af-auth-aside-inner">
 
 
 def auth_shell(page_id, name, alias, title, heading, sub, form_members, extra_regions=(), onload=None, steps=None,
-               css_extra=None):
+               css_extra=None, access_protection="argumentsMustHaveChecksum"):
     """Split-screen authentication page: brand panel + form panel (stacks on small screens)."""
     aside = A.region_static("brand-panel", "Brand Panel", 10, ASIDE.format(logo=A.mark_svg("afAsideG") + "<span>Al Fattah <b>ERP</b></span>"),
                             css="af-auth-aside", layout_kw={"columnSpan": 6})
@@ -29,7 +29,7 @@ def auth_shell(page_id, name, alias, title, heading, sub, form_members, extra_re
              A.g("appearance", template="@/blank-with-attributes", templateOptions="#DEFAULT#",
                  cssClasses="af-auth-main af-auth-panel"))
     p = A.public_page(page_id, name, alias, title, css_classes="af-auth-page", onload=onload,
-                      members=[aside, main, *extra_regions, *form_members])
+                      members=[aside, main, *extra_regions, *form_members], access_protection=access_protection)
     return p
 
 
@@ -426,7 +426,8 @@ end;"""
 
 
 # ------------------------------------------------------------------------------------------------ pricing
-def pricing():
+def plans_body(mode="public"):
+    """PL/SQL that renders the plan cards from the database (public pricing page or workspace plan screen)."""
     body = """declare
   l_out clob;
   procedure add(p in varchar2) is begin l_out := l_out || p; end;
@@ -505,6 +506,37 @@ begin
    || 'Only modules that are released today are included; future modules are announced when they are available.</p>');
   return l_out;
 end;"""
+    if mode == "workspace":
+        hero_start = body.index("  add('<div class=\"af-hero\">")
+        hero_end = body.index("  add('<div id=\"af-plans\"")
+        body = body[:hero_start] + WS_TOGGLE + body[hero_end:]
+        cta_start = body.index("    if p.plan_type = 'FREE' then\n      add('<a class")
+        cta_end = body.index("    add('</section>');")
+        body = body[:cta_start] + WS_CTA + body[cta_end:]
+        foot_start = body.index("  add('</div><p class=\"af-muted\"")
+        foot_end = body.index("  return l_out;", foot_start)
+        body = body[:foot_start] + "  add('</div>');\n" + body[foot_end:]
+        body = body.replace("begin\n  add(", "begin\n  l_cur := saas_subscription.current_plan_code(saas_ctx.tenant_id);\n  add(", 1)
+        body = body.replace("  l_out clob;", "  l_out clob;\n  l_cur varchar2(30);", 1)
+    return body
+
+
+WS_TOGGLE = """  add('<div class="af-billing-toggle af-billing-toggle--inline" role="group" aria-label="Billing period" data-af-billing-toggle="#af-plans">'
+   || '<button type="button" data-billing="monthly" aria-pressed="true">Monthly</button>'
+   || '<button type="button" data-billing="yearly" aria-pressed="false">Yearly</button></div>');
+"""
+WS_CTA = """    if p.plan_code = l_cur then
+      add('<span class="af-btn" aria-disabled="true"><span class="fa fa-check" aria-hidden="true"></span> Your current plan</span>');
+    elsif saas_authz.can_y('SUB.SUBSCRIPTION', 'MANAGE') = 'Y' then
+      add('<a class="af-btn' || case when p.highlight_label is not null then ' af-btn--primary' end || '" href="'
+       || apex_page.get_url(p_page => 1491, p_items => 'P1491_PLAN', p_values => p.plan_code) || '">'
+       || case when p.plan_type = 'CUSTOM' then 'Talk to our team' else 'Request this plan' end || '</a>');
+    end if;
+"""
+
+
+def pricing():
+    body = plans_body("public")
     top = A.region_static("top", "Top Bar", 5,
                           '<header class="af-public-top"><a class="af-logo" href="f?p=&APP_ID.:LOGIN:&SESSION.">'
                           + A.mark_svg("afPriceG") + '<span>Al Fattah <b>ERP</b></span></a><nav>'

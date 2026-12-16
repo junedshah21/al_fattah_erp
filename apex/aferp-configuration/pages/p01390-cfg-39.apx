@@ -1,0 +1,322 @@
+page 1390 (
+    name: Email Configuration
+    alias: CFG-39
+    title: Email Configuration
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-plug" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Integrations &amp; Automation</span></nav><h1>Email Configuration</h1><p>How the platform sends email for your workspace, and the messages sent recently.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region summary (
+        name: Delivery
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare
+                  l_provider varchar2(100) := saas_util.setting('EMAIL_PROVIDER', 'LOG_ONLY');
+                  l_from     varchar2(320) := saas_util.setting('EMAIL_FROM_ADDRESS', null);
+                  function n(p_status in varchar2) return number is l number;
+                  begin select count(*) into l from saas_tenant_email_log_v where status = p_status
+                          and created_at > sys_extract_utc(systimestamp) - interval '30' day; return l; end;
+                begin
+                  return case when l_provider = 'LOG_ONLY' then
+                      '<div class="af-callout af-callout--warning"><div><strong>Email delivery is not connected yet.</strong> Messages are '
+                      || 'recorded in the queue below but are not delivered to mailboxes until the platform operator configures an email '
+                      || 'service. Nothing below claims that a message was delivered.</div></div>' end
+                    || '<div class="af-kpis">'
+                    || '<div class="af-kpi"><span class="af-kpi__icon fa fa-paper-plane-o" aria-hidden="true"></span><div><span class="af-kpi__label">Delivery</span>'
+                    || '<strong class="af-kpi__value">' || apex_escape.html(case l_provider when 'LOG_ONLY' then 'Not connected' else 'Platform email' end)
+                    || '</strong><span class="af-kpi__hint">' || apex_escape.html(nvl(l_from, '-')) || '</span></div></div>'
+                    || '<div class="af-kpi"><span class="af-kpi__icon fa fa-clock-o" aria-hidden="true"></span><div><span class="af-kpi__label">Queued</span>'
+                    || '<strong class="af-kpi__value">' || n('QUEUED') || '</strong><span class="af-kpi__hint">last 30 days</span></div></div>'
+                    || '<div class="af-kpi"><span class="af-kpi__icon fa fa-check" aria-hidden="true"></span><div><span class="af-kpi__label">Handed to provider</span>'
+                    || '<strong class="af-kpi__value">' || (n('HANDED_OFF') + n('SENT')) || '</strong><span class="af-kpi__hint">accepted for delivery</span></div></div>'
+                    || '<div class="af-kpi"><span class="af-kpi__icon fa fa-exclamation-triangle" aria-hidden="true"></span><div><span class="af-kpi__label">Failed</span>'
+                    || '<strong class="af-kpi__value">' || n('FAILED') || '</strong><span class="af-kpi__hint">last 30 days</span></div></div>'
+                    || '</div>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 8
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region report (
+        name: Recent messages
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select email_id, to_char(created_at, 'YYYY-MM-DD HH24:MI') created_at, initcap(replace(template_code, '_', ' ')) template_code,
+                       to_address_masked, subject, status, attempts, to_char(handed_off_at, 'YYYY-MM-DD HH24:MI') handed_off_at
+                  from saas_tenant_email_log_v
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
+            cssClasses: af-report
+        }
+        link {
+            linkColumn: exclude
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: No messages for this workspace yet.
+            whenMoreDataFound: More than #MAX_ROW_COUNT# rows. Please filter the report.
+        }
+        actionsMenu {
+            subscription: false
+            flashback: false
+            savePublicReport: false
+            download: true
+        }
+        advanced {
+            savedReportMappingIdentifier: 12073651382
+        }
+        download {
+            formats: [
+                csv
+                html
+                excel
+                pdf
+            ]
+            authorization: @page-export
+            filename: recent_messages
+            sendAsEmail: false
+        }
+
+        column EMAIL_ID (
+            type: hidden
+            heading {
+                heading: Email Id
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: number
+                primaryKey: true
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column CREATED_AT (
+            type: plainText
+            heading {
+                heading: Queued (UTC)
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column TEMPLATE_CODE (
+            type: plainText
+            heading {
+                heading: Message type
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column TO_ADDRESS_MASKED (
+            type: plainText
+            heading {
+                heading: Recipient (masked)
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column SUBJECT (
+            type: plainText
+            heading {
+                heading: Subject
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column STATUS (
+            type: plainText
+            heading {
+                heading: Status
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-badge af-badge--#STATUS#">#STATUS#</span>
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column ATTEMPTS (
+            type: plainText
+            heading {
+                heading: Attempts
+            }
+            layout {
+                sequence: 7
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column HANDED_OFF_AT (
+            type: plainText
+            heading {
+                heading: Handed off (UTC)
+            }
+            layout {
+                sequence: 8
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        savedReport 11586095462 (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn CREATED_AT (
+                sequence: 1
+            )
+
+            displayColumn TEMPLATE_CODE (
+                sequence: 2
+            )
+
+            displayColumn TO_ADDRESS_MASKED (
+                sequence: 3
+            )
+
+            displayColumn SUBJECT (
+                sequence: 4
+            )
+
+            displayColumn STATUS (
+                sequence: 5
+            )
+
+            displayColumn ATTEMPTS (
+                sequence: 6
+            )
+
+            displayColumn HANDED_OFF_AT (
+                sequence: 7
+            )
+
+        )
+
+    )
+
+    region privacy (
+        name: Note
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-callout af-callout--info"><div>Message bodies are never shown here, and the subject of security messages (verification and reset codes) is withheld. Recipients are masked.</div></div>
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+)

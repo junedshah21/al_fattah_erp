@@ -1,0 +1,53 @@
+page 1520 (
+    name: Payment Methods
+    alias: CFG-52
+    title: Payment Methods
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-credit-card" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Subscription &amp; Billing</span></nav><h1>Payment Methods</h1><p>How paid plans are paid for.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region status (
+        name: Payment status
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-card"><h2 class="af-section-title" style="margin-top:0">No payment method is stored</h2><p>Online payment is not enabled on Al Fattah ERP yet, so no card or bank details are collected or kept. Free Forever and the 90-day trial never require a payment method, and nothing is ever charged automatically.</p><p>To move to a paid plan, send a request from <a href="f?p=&APP_ID.:1490:&SESSION.">Available Plans</a>; our team arranges the payment with you directly.</p></div>
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+)

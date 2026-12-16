@@ -1,0 +1,234 @@
+page 1372 (
+    name: API key
+    alias: CFG-1372
+    title: API key
+    pageGroup: @configuration
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+        width: 560
+        maxWidth: 960
+        resizable: true
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region info (
+        name: API key
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l cfg_api_clients_v%rowtype;
+                begin
+                  select * into l from cfg_api_clients_v where api_client_id = :P1372_ID;
+                  return '<dl class="af-dl"><dt>Name</dt><dd>' || apex_escape.html(l.client_name) || '</dd><dt>Key prefix</dt><dd><code>'
+                      || apex_escape.html(l.client_key_prefix) || '</code></dd><dt>Scopes</dt><dd>' || apex_escape.html(replace(l.scopes, ',', ', '))
+                      || '</dd><dt>Status</dt><dd><span class="af-badge af-badge--' || l.status || '">' || l.status || '</span></dd>'
+                      || '<dt>Expires</dt><dd>' || to_char(l.expires_at, 'YYYY-MM-DD') || '</dd><dt>Last used</dt><dd>'
+                      || case when l.last_used_at is null then 'Never' else to_char(l.last_used_at, 'YYYY-MM-DD HH24:MI') || ' UTC' end || '</dd></dl>'
+                      || '<p class="af-muted">The full key cannot be shown again. If it was lost, revoke it and create a new one.</p>';
+                exception when no_data_found then return '<p>This key is not available.</p>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region hold (
+        name: Hidden
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region buttons (
+        name: Buttons
+        type: staticContent
+        layout {
+            sequence: 90
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1372_ID (
+        type: hidden
+        layout {
+            sequence: 1
+            region: @hold
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P1372_STATUS (
+        type: hidden
+        layout {
+            sequence: 2
+            region: @hold
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Close
+        layout {
+            sequence: 10
+            region: @buttons
+            slot: close
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel Dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    button revoke (
+        buttonName: REVOKE
+        label: Revoke key
+        layout {
+            sequence: 20
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: [
+                #DEFAULT#
+                t-Button--danger
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Revoke this key? Integrations that use it stop working immediately.
+            style: danger
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1372_STATUS = 'ACTIVE' and saas_authz.page_perm_y(:APP_PAGE_ID, 'DEACTIVATE') = 'Y'
+        }
+    )
+
+    process load (
+        name: Load key
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                select status into :P1372_STATUS from cfg_api_clients_v where api_client_id = :P1372_ID;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100003356991252009
+        }
+    )
+
+    process revoke (
+        name: Revoke
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                saas_config.revoke_api_client(:P1372_ID);
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100000115433310011
+        }
+        successMessage {
+            successMessage: API key revoked.
+        }
+        serverSideCondition {
+            whenButtonPressed: @revoke
+        }
+    )
+
+    process close (
+        name: Close dialog
+        type: closeDialog
+        settings {
+            showSuccessMessages: true
+        }
+        execution {
+            sequence: 90
+        }
+        advanced {
+            executionMappingIdentifier: 9100001781540891010
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: REVOKE
+        }
+    )
+
+)

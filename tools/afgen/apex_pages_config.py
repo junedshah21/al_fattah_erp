@@ -229,7 +229,9 @@ end;"""
 
 
 def build():
+    import apex_pages_custom as CU
     dashboard()
+    CU.build(SEC)
     for no, sec, title, kind, src, res, desc, opts in SCREENS:
         if kind == "crud":
             crud_screen(no, sec, title, src, res, desc, opts)

@@ -41,6 +41,11 @@ create or replace package saas_config authid definer as
                                    p_priority in varchar2) return number;
   procedure add_support_reply(p_request_id in number, p_body in clob);
   procedure close_support_request(p_request_id in number);
+  -- C. membership status (owner and own account are protected)
+  procedure set_member_status(p_user_id in number, p_status in varchar2);
+
+  -- I. plan change: recorded as a billing request for the platform team (no online payment in this release)
+  function  request_plan_change(p_plan_code in varchar2, p_period in varchar2, p_note in varchar2) return number;
 end saas_config;
 /
 create or replace package body saas_config as
@@ -159,7 +164,7 @@ create or replace package body saas_config as
     l_params.put('ORG_NAME', l_org);
     l_params.put('EXPIRY_DATE', to_char(p_inv.expires_at, 'DD Mon YYYY HH24:MI') || ' UTC');
     l_params.put('ACTION_URL', rtrim(saas_util.setting('APP_BASE_URL', 'https://example.invalid/'), '/')
-                               || '/accept-invitation?token=' || p_token);
+                               || '/accept-invitation?p9130_token=' || p_token);
     l_id := saas_email.enqueue('USER_INVITATION', p_inv.email, l_params, 'en', p_inv.tenant_id, null,
                                'INV-' || p_inv.invitation_id || '-' || p_inv.send_count, 3, 60 * 24 * 30);
   end send_invitation;
@@ -443,5 +448,45 @@ create or replace package body saas_config as
     if sql%rowcount = 0 then saas_util.raise_error('VAL-003'); end if;
   end close_support_request;
 
+  -- ------------------------------------------------------------------ membership status
+  procedure set_member_status(p_user_id in number, p_status in varchar2) is
+    l_tu saas_tenant_users%rowtype;
+  begin
+    saas_authz.assert_perm('USR.USER', 'DEACTIVATE');
+    if p_status not in ('ACTIVE', 'SUSPENDED') then saas_util.raise_error('VAL-015', 'Status'); end if;
+    select * into l_tu from saas_tenant_users
+     where tenant_id = saas_ctx.tenant_id and user_id = p_user_id for update;
+    if p_user_id = saas_ctx.user_id then saas_util.raise_error('SEC-014'); end if;
+    if l_tu.is_owner = 'Y' then saas_util.raise_error('SEC-016'); end if;
+    if l_tu.status not in ('ACTIVE', 'SUSPENDED') then saas_util.raise_error('VAL-003'); end if;
+    if l_tu.status = p_status then return; end if;
+    update saas_tenant_users set status = p_status where membership_id = l_tu.membership_id;
+    if p_status = 'SUSPENDED' then
+      -- end the member's sessions in this workspace; sessions bound to other workspaces are not affected
+      update saas_user_sessions set status = 'REVOKED', revoked_at = saas_util.utc_now, revoke_reason = 'MEMBERSHIP_SUSPENDED'
+       where user_id = p_user_id and tenant_id = saas_ctx.tenant_id and status = 'ACTIVE';
+    end if;
+    saas_audit.security_event(case p_status when 'SUSPENDED' then 'MEMBER_SUSPENDED' else 'MEMBER_REACTIVATED' end,
+                              'INFO', 'Membership ' || l_tu.membership_id || ' set to ' || p_status,
+                              saas_ctx.tenant_id, p_user_id);
+  exception when no_data_found then
+    saas_util.raise_error('VAL-003');
+  end set_member_status;
+
+  -- ------------------------------------------------------------------ plan change request
+  function request_plan_change(p_plan_code in varchar2, p_period in varchar2, p_note in varchar2) return number is
+    l_name saas_plans.plan_name%type;
+  begin
+    saas_authz.assert_perm('SUB.SUBSCRIPTION', 'MANAGE');
+    select plan_name into l_name from saas_plans where plan_code = p_plan_code and status = 'ACTIVE' and is_public = 'Y';
+    if p_period not in ('MONTHLY', 'YEARLY', 'NONE') then saas_util.raise_error('VAL-015', 'Billing period'); end if;
+    return create_support_request('BILLING', 'Plan change request: ' || l_name
+                                  || case p_period when 'NONE' then null else ' (' || initcap(p_period) || ')' end,
+                                  'Requested plan: ' || p_plan_code || chr(10) || 'Billing period: ' || p_period
+                                  || chr(10) || 'Current plan: ' || saas_subscription.current_plan_code(saas_ctx.tenant_id)
+                                  || chr(10) || chr(10) || nvl(trim(p_note), '(no note)'), 'NORMAL');
+  exception when no_data_found then
+    saas_util.raise_error('VAL-015', 'Plan');
+  end request_plan_change;
 end saas_config;
 /

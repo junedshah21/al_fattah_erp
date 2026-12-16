@@ -1,0 +1,285 @@
+page 1142 (
+    name: Invitation
+    alias: CFG-1142
+    title: Invitation
+    pageGroup: @configuration
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+        width: 560
+        maxWidth: 960
+        resizable: true
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region info (
+        name: Invitation
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l saas_user_invitations_v%rowtype; l_role varchar2(200);
+                begin
+                  select * into l from saas_user_invitations_v where invitation_id = :P1142_ID;
+                  select max(role_name) into l_role from saas_roles_v where role_id = l.role_id;
+                  return '<dl class="af-dl"><dt>Email</dt><dd>' || apex_escape.html(l.email) || '</dd><dt>Name</dt><dd>'
+                      || apex_escape.html(nvl(l.full_name, '-')) || '</dd><dt>Role</dt><dd>' || apex_escape.html(nvl(l_role, '-'))
+                      || '</dd><dt>Status</dt><dd><span class="af-badge af-badge--' || :P1142_STATUS || '">' || :P1142_STATUS || '</span></dd>'
+                      || '<dt>Expires</dt><dd>' || to_char(l.expires_at, 'YYYY-MM-DD HH24:MI') || ' UTC</dd><dt>Times sent</dt><dd>'
+                      || l.send_count || '</dd></dl>';
+                exception when no_data_found then return '<p>This invitation is not available.</p>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region hold (
+        name: Hidden
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region buttons (
+        name: Buttons
+        type: staticContent
+        layout {
+            sequence: 90
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1142_ID (
+        type: hidden
+        layout {
+            sequence: 1
+            region: @hold
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P1142_STATUS (
+        type: hidden
+        layout {
+            sequence: 2
+            region: @hold
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Close
+        layout {
+            sequence: 10
+            region: @buttons
+            slot: close
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel Dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    button revoke (
+        buttonName: CANCEL_INVITE
+        label: Cancel invitation
+        layout {
+            sequence: 20
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: [
+                #DEFAULT#
+                t-Button--danger
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Cancel this invitation? The link in the email stops working.
+            style: danger
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1142_STATUS in ('PENDING', 'EXPIRED') and saas_authz.page_perm_y(:APP_PAGE_ID, 'DEACTIVATE') = 'Y'
+        }
+    )
+
+    button resend (
+        buttonName: RESEND
+        label: Resend
+        layout {
+            sequence: 30
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            icon: fa-refresh
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1142_STATUS in ('PENDING', 'EXPIRED') and saas_authz.page_perm_y(:APP_PAGE_ID, 'EDIT') = 'Y'
+        }
+    )
+
+    process load (
+        name: Load invitation
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                select case when status = 'PENDING' and expires_at < sys_extract_utc(systimestamp) then 'EXPIRED' else status end
+                  into :P1142_STATUS from saas_user_invitations_v where invitation_id = :P1142_ID;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100003151659764009
+        }
+    )
+
+    process resend (
+        name: Resend
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                saas_config.resend_invitation(:P1142_ID);
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100000195035793011
+        }
+        successMessage {
+            successMessage: Invitation sent again with a new link.
+        }
+        serverSideCondition {
+            whenButtonPressed: @resend
+        }
+    )
+
+    process cancel (
+        name: Cancel
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                saas_config.cancel_invitation(:P1142_ID);
+                ```
+        }
+        execution {
+            sequence: 20
+        }
+        advanced {
+            executionMappingIdentifier: 9100002105268070011
+        }
+        successMessage {
+            successMessage: Invitation cancelled.
+        }
+        serverSideCondition {
+            whenButtonPressed: @revoke
+        }
+    )
+
+    process close (
+        name: Close dialog
+        type: closeDialog
+        settings {
+            showSuccessMessages: true
+        }
+        execution {
+            sequence: 90
+        }
+        advanced {
+            executionMappingIdentifier: 9100003393783678010
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: RESEND,CANCEL_INVITE
+        }
+    )
+
+)

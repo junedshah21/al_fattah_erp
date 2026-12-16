@@ -1,0 +1,73 @@
+page 1530 (
+    name: Getting Started
+    alias: CFG-53
+    title: Getting Started
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-life-ring" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Help &amp; Support</span></nav><h1>Getting Started</h1><p>Your setup checklist and what to do next.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region steps (
+        name: Steps
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l_out clob; l_pct number := saas_onboard.progress_pct;
+                  procedure add(p in varchar2) is begin l_out := l_out || p; end;
+                begin
+                  add('<div class="af-card"><div class="af-usage-row"><span>Setup progress</span><strong>' || l_pct || '%</strong>'
+                   || '<div class="af-progress" role="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'
+                   || l_pct || '" style="grid-column:1/-1"><span style="width:' || l_pct || '%"></span></div></div></div>');
+                  add('<ol class="af-steps-list">');
+                  for s in (select * from json_table(saas_onboard.steps_json, '$[*]' columns (no number path '$.no', title varchar2(100) path '$.title',
+                                    hint varchar2(200) path '$.hint', page_id number path '$.page', done varchar2(5) path '$.done'))) loop
+                    add('<li class="' || case when s.done = 'true' then 'is-done' end || '"><span class="af-step-mark" aria-hidden="true">'
+                     || case when s.done = 'true' then '<span class="fa fa-check"></span>' else to_char(s.no) end || '</span><div><strong>'
+                     || apex_escape.html(s.title) || '</strong><span>' || apex_escape.html(s.hint) || '</span></div>'
+                     || case when s.done = 'true' then '<span class="af-badge af-badge--COMPLETED">Done</span>'
+                             when saas_authz.page_access_y(s.page_id) = 'Y' then
+                               '<a class="af-btn" href="' || apex_page.get_url(p_page => s.page_id) || '">Open<span class="u-vh"> '
+                               || apex_escape.html(s.title) || '</span></a>' end || '</li>');
+                  end loop;
+                  add('</ol>');
+                  return l_out;
+                end;
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+)

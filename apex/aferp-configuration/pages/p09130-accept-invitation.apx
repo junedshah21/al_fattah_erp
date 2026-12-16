@@ -1,0 +1,408 @@
+page 9130 (
+    name: Accept Invitation
+    alias: ACCEPT-INVITATION
+    title: Join a workspace
+    appearance {
+        pageTemplate: @/minimal-no-navigation
+        templateOptions: #DEFAULT#
+        cssClasses: af-auth-page
+    }
+    navigation {
+        cursorFocus: firstItemOnPage
+        warnOnUnsavedChanges: false
+    }
+    security {
+        authentication: public
+        pageAccessProtection: unrestricted
+        formAutoComplete: false
+    }
+
+    region brand-panel (
+        name: Brand Panel
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-auth-aside-inner">
+                  <div class="af-logo"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#101B2D"/><defs><linearGradient id="afAsideG" gradientUnits="userSpaceOnUse" x1="13" y1="49" x2="50" y2="15"><stop offset="0" stop-color="#167E70"/><stop offset="1" stop-color="#32C7AF"/></linearGradient></defs><g fill="none" stroke="url(#afAsideG)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 49 L31 15 L50 15"/><path d="M31 15 L31 49"/><path d="M20.4 35 L45 35"/></g><circle cx="48.5" cy="47.5" r="3.6" fill="#D1AB70"/></svg><span>Al Fattah <b>ERP</b></span></div>
+                  <h2>One Platform. <em>Limitless Possibilities.</em></h2>
+                  <p>Set up your organization, companies and branches once, then grow into every module as it is released.</p>
+                  <ul class="af-auth-points">
+                    <li>Free Forever plan &mdash; no credit card required</li>
+                    <li>90 days of Premium features for new workspaces</li>
+                    <li>Your data is isolated per workspace and encrypted where it matters</li>
+                    <li>Built for international businesses: any country, currency and time zone</li>
+                  </ul>
+                  <div class="af-auth-foot">&copy; Al Fattah ERP</div>
+                </div>
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+            columnSpan: 6
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-auth-aside
+        }
+    )
+
+    region form-panel (
+        name: Form Panel
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-logo af-auth-mobile-logo"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#101B2D"/><defs><linearGradient id="afMobG" gradientUnits="userSpaceOnUse" x1="13" y1="49" x2="50" y2="15"><stop offset="0" stop-color="#167E70"/><stop offset="1" stop-color="#32C7AF"/></linearGradient></defs><g fill="none" stroke="url(#afMobG)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 49 L31 15 L50 15"/><path d="M31 15 L31 49"/><path d="M20.4 35 L45 35"/></g><circle cx="48.5" cy="47.5" r="3.6" fill="#D1AB70"/></svg><span>Al Fattah <b>ERP</b></span></div><h1>Accept your invitation</h1><p class="af-sub">Al Fattah ERP workspace invitation</p>
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+            startNewRow: false
+            columnSpan: 6
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-auth-main af-auth-panel
+        }
+    )
+
+    region intro (
+        name: Invitation
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                begin
+                  if :P9130_DONE = 'Y' then
+                    return '<div class="af-callout af-callout--success"><div>You have joined the workspace. Sign in to start working.</div></div>'
+                        || '<p><a class="af-btn af-btn--primary" href="' || apex_page.get_url(p_page => 'LOGIN') || '">Sign in</a></p>';
+                  elsif nvl(:P9130_VALID, 'N') = 'N' then
+                    return '<div class="af-callout af-callout--warning"><div>This invitation link is not valid. It may have expired, been '
+                        || 'cancelled or already been used. Ask the person who invited you to send a new invitation.</div></div>'
+                        || '<p><a class="af-btn" href="' || apex_page.get_url(p_page => 'LOGIN') || '">Go to sign in</a></p>';
+                  end if;
+                  return '<p>You were invited to join <strong>' || apex_escape.html(:P9130_ORG) || '</strong>.'
+                      || case when :P9130_NEW = 'Y' then ' Choose your name and a password to create your account.'
+                              else ' You already have an account: accept to add this workspace to it, then sign in as usual.' end || '</p>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: subRegions
+            parentRegion: @form-panel
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region form (
+        name: Form
+        type: staticContent
+        layout {
+            sequence: 20
+            slot: subRegions
+            parentRegion: @form-panel
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region actions (
+        name: Actions
+        type: staticContent
+        layout {
+            sequence: 30
+            slot: subRegions
+            parentRegion: @form-panel
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-form-actions
+        }
+    )
+
+    pageItem P9130_TOKEN (
+        type: hidden
+        layout {
+            sequence: 1
+            region: @form
+            slot: regionBody
+        }
+        settings {
+            valueProtected: false
+        }
+        security {
+            sessionStateProtection: unrestricted
+        }
+    )
+
+    pageItem P9130_VALID (
+        type: hidden
+        layout {
+            sequence: 2
+            region: @form
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P9130_ORG (
+        type: hidden
+        layout {
+            sequence: 3
+            region: @form
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P9130_NEW (
+        type: hidden
+        layout {
+            sequence: 4
+            region: @form
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P9130_DONE (
+        type: hidden
+        layout {
+            sequence: 5
+            region: @form
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P9130_FULL_NAME (
+        type: textField
+        label {
+            label: Full name
+            alignment: right
+        }
+        layout {
+            sequence: 10
+            region: @form
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 200
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression:
+                ```plsql
+                nvl(:P9130_VALID, 'N') = 'Y' and :P9130_DONE is null and :P9130_NEW = 'Y'
+                ```
+        }
+    )
+
+    pageItem P9130_PASSWORD (
+        type: password
+        label {
+            label: Password
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @form
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 128
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression:
+                ```plsql
+                nvl(:P9130_VALID, 'N') = 'Y' and :P9130_DONE is null and :P9130_NEW = 'Y'
+                ```
+        }
+    )
+
+    pageItem P9130_CONFIRM (
+        type: password
+        label {
+            label: Confirm password
+            alignment: right
+        }
+        layout {
+            sequence: 30
+            region: @form
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 128
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression:
+                ```plsql
+                nvl(:P9130_VALID, 'N') = 'Y' and :P9130_DONE is null and :P9130_NEW = 'Y'
+                ```
+        }
+    )
+
+    button accept (
+        buttonName: ACCEPT
+        label: Accept invitation
+        layout {
+            sequence: 10
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: nvl(:P9130_VALID, 'N') = 'Y' and :P9130_DONE is null
+        }
+    )
+
+    process state (
+        name: Check invitation
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                begin
+                  :P9130_VALID := saas_config.invitation_valid(:P9130_TOKEN);
+                  if :P9130_VALID = 'Y' then
+                    :P9130_ORG := saas_config.invitation_org(:P9130_TOKEN);
+                    :P9130_NEW := saas_config.invitation_needs_account(:P9130_TOKEN);
+                  end if;
+                end;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100004099280005010
+        }
+    )
+
+    validation accept-call (
+        name: Accept Call
+        execution {
+            sequence: 10
+        }
+        validation {
+            type: functionBody
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                begin
+                  saas_config.accept_invitation(:P9130_TOKEN, :P9130_FULL_NAME, :P9130_PASSWORD, :P9130_CONFIRM);
+                  return null;
+                exception when others then
+                  return saas_error.message_for(sqlcode, sqlerrm, dbms_utility.format_error_backtrace);
+                end;
+                ```
+        }
+        error {
+            displayLocation: inlineInNotification
+        }
+        serverSideCondition {
+            whenButtonPressed: @accept
+        }
+    )
+
+    process done (
+        name: Mark accepted
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                :P9130_DONE := 'Y'; :P9130_PASSWORD := null; :P9130_CONFIRM := null;
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100003175529439009
+        }
+        serverSideCondition {
+            whenButtonPressed: @accept
+        }
+    )
+
+    branch stay (
+        name: Show result
+        behavior {
+            type: pageOrUrl
+            target: {
+                page: 9130
+            }
+        }
+        execution {
+            sequence: 10
+            point: afterProcessing
+        }
+    )
+
+)

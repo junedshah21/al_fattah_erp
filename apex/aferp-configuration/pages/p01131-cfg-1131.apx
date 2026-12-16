@@ -1,0 +1,343 @@
+page 1131 (
+    name: Member
+    alias: CFG-1131
+    title: Member
+    pageGroup: @configuration
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+        width: 600
+        maxWidth: 960
+        resizable: true
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region info (
+        name: Member
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l saas_tenant_user_directory_v%rowtype; l_roles varchar2(4000);
+                begin
+                  select * into l from saas_tenant_user_directory_v where user_id = :P1131_USER_ID;
+                  select listagg(role_name || nvl2(company_name, ' - ' || company_name, null) || nvl2(branch_name, ' / ' || branch_name, null), '; ')
+                         within group (order by role_name)
+                    into l_roles from saas_user_access_v where email = l.email and role_status = 'ACTIVE';
+                  return '<dl class="af-dl"><dt>Name</dt><dd>' || apex_escape.html(l.full_name) || '</dd><dt>Email</dt><dd>'
+                      || apex_escape.html(l.email) || '</dd><dt>Status</dt><dd><span class="af-badge af-badge--' || l.membership_status || '">'
+                      || l.membership_status || '</span>' || case when l.is_owner = 'Y' then ' <span class="af-badge af-badge--gold">Owner</span>' end
+                      || '</dd><dt>Roles</dt><dd>' || apex_escape.html(nvl(l_roles, 'No active role')) || '</dd><dt>Last sign-in</dt><dd>'
+                      || case when l.last_login_at is null then 'Never' else to_char(l.last_login_at, 'YYYY-MM-DD HH24:MI') || ' UTC' end || '</dd><dt>Joined</dt><dd>'
+                      || nvl(to_char(l.joined_at, 'YYYY-MM-DD') , '-') || '</dd></dl>'
+                      || case when l.is_owner = 'Y' then '<p class="af-muted">The workspace owner cannot be suspended.</p>'
+                              when l.user_id = saas_ctx.user_id then '<p class="af-muted">You cannot change your own access.</p>' end;
+                exception when no_data_found then return '<p>This member is not part of your workspace.</p>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region hold (
+        name: Hidden
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region buttons (
+        name: Buttons
+        type: staticContent
+        layout {
+            sequence: 90
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1131_USER_ID (
+        type: hidden
+        layout {
+            sequence: 1
+            region: @hold
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P1131_STATUS (
+        type: hidden
+        layout {
+            sequence: 2
+            region: @hold
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P1131_OWNER (
+        type: hidden
+        layout {
+            sequence: 3
+            region: @hold
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P1131_SELF (
+        type: hidden
+        layout {
+            sequence: 4
+            region: @hold
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Close
+        layout {
+            sequence: 10
+            region: @buttons
+            slot: close
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel Dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    button access (
+        buttonName: ACCESS
+        label: Roles & access
+        layout {
+            sequence: 20
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            action: redirectThisApp
+            target: {
+                page: 1160
+            }
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: saas_authz.can_y('USR.ACCESS', 'VIEW') = 'Y'
+        }
+    )
+
+    button suspend (
+        buttonName: SUSPEND
+        label: Suspend
+        layout {
+            sequence: 30
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: [
+                #DEFAULT#
+                t-Button--danger
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Suspend this member? Their open sessions in this workspace end immediately.
+            style: danger
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1131_STATUS = 'ACTIVE' and :P1131_OWNER = 'N' and :P1131_SELF = 'N' and saas_authz.page_perm_y(:APP_PAGE_ID, 'DEACTIVATE') = 'Y'
+        }
+    )
+
+    button reactivate (
+        buttonName: REACTIVATE
+        label: Reactivate
+        layout {
+            sequence: 40
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1131_STATUS = 'SUSPENDED' and :P1131_OWNER = 'N' and :P1131_SELF = 'N' and saas_authz.page_perm_y(:APP_PAGE_ID, 'DEACTIVATE') = 'Y'
+        }
+    )
+
+    process load (
+        name: Load member
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                select membership_status, is_owner, case when user_id = saas_ctx.user_id then 'Y' else 'N' end
+                  into :P1131_STATUS, :P1131_OWNER, :P1131_SELF
+                  from saas_tenant_user_directory_v where user_id = :P1131_USER_ID;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100004176072404009
+        }
+    )
+
+    process suspend (
+        name: Suspend
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                saas_config.set_member_status(:P1131_USER_ID, 'SUSPENDED');
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100004032022345012
+        }
+        successMessage {
+            successMessage: Member suspended.
+        }
+        serverSideCondition {
+            whenButtonPressed: @suspend
+        }
+    )
+
+    process reactivate (
+        name: Reactivate
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                saas_config.set_member_status(:P1131_USER_ID, 'ACTIVE');
+                ```
+        }
+        execution {
+            sequence: 20
+        }
+        advanced {
+            executionMappingIdentifier: 9100001650306344015
+        }
+        successMessage {
+            successMessage: Member reactivated.
+        }
+        serverSideCondition {
+            whenButtonPressed: @reactivate
+        }
+    )
+
+    process close (
+        name: Close dialog
+        type: closeDialog
+        settings {
+            showSuccessMessages: true
+        }
+        execution {
+            sequence: 90
+        }
+        advanced {
+            executionMappingIdentifier: 9100004049868026010
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: SUSPEND,REACTIVATE
+        }
+    )
+
+)

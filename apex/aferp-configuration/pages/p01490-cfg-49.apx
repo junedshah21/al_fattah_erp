@@ -1,0 +1,146 @@
+page 1490 (
+    name: Available Plans
+    alias: CFG-49
+    title: Available Plans
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-credit-card" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Subscription &amp; Billing</span></nav><h1>Available Plans</h1><p>Compare plans and request a change.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region note (
+        name: Note
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-callout af-callout--info"><div>Online payment is not enabled yet. A plan change is arranged by our team after you send a request; nothing is charged automatically and you can keep using Free Forever.</div></div>
+                ```
+        }
+        layout {
+            sequence: 7
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region plans (
+        name: Plans
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare
+                  l_out clob;
+                  l_cur varchar2(30);
+                  procedure add(p in varchar2) is begin l_out := l_out || p; end;
+                  function fmt_limit(p_code in varchar2, p_val in number) return varchar2 is
+                  begin
+                    if p_val is null then return 'Unlimited'; end if;
+                    if p_code = 'STORAGE_MB' then
+                      return case when p_val >= 1024 then to_char(p_val / 1024, 'FM999G990') || ' GB' else p_val || ' MB' end;
+                    end if;
+                    return to_char(p_val, 'FM999G999G990');
+                  end;
+                  function price(p_plan in number, p_period in varchar2) return varchar2 is
+                    l_amt saas_plan_prices.amount%type; l_custom varchar2(1);
+                  begin
+                    select amount, is_custom into l_amt, l_custom from (
+                      select amount, is_custom from saas_plan_prices
+                       where plan_id = p_plan and billing_period = p_period and currency_code = 'USD' and status = 'ACTIVE'
+                         and effective_from <= trunc(sysdate) and (effective_to is null or effective_to >= trunc(sysdate))
+                       order by version_no desc) where rownum = 1;
+                    if l_custom = 'Y' or l_amt is null then return 'Custom'; end if;
+                    return '$' || to_char(l_amt, 'FM999G990');
+                  exception when no_data_found then
+                    return null;
+                  end;
+                begin
+                  l_cur := saas_subscription.current_plan_code(saas_ctx.tenant_id);
+                  add('<div class="af-billing-toggle af-billing-toggle--inline" role="group" aria-label="Billing period" data-af-billing-toggle="#af-plans">'
+                   || '<button type="button" data-billing="monthly" aria-pressed="true">Monthly</button>'
+                   || '<button type="button" data-billing="yearly" aria-pressed="false">Yearly</button></div>');
+                  add('<div id="af-plans" class="af-plans" data-billing="monthly">');
+                  for p in (select plan_id, plan_code, plan_name, plan_type, tagline, highlight_label
+                              from saas_plans where is_public = 'Y' and status = 'ACTIVE' order by display_order) loop
+                    add('<section class="af-card af-plan' || case when p.highlight_label is not null then ' is-featured' end
+                     || '" aria-labelledby="plan-' || p.plan_code || '">');
+                    if p.highlight_label is not null then
+                      add('<span class="af-badge af-badge--gold">' || apex_escape.html(p.highlight_label) || '</span>');
+                    end if;
+                    add('<h3 id="plan-' || p.plan_code || '">' || apex_escape.html(p.plan_name) || '</h3>'
+                     || '<p class="af-muted af-mt-0">' || apex_escape.html(p.tagline) || '</p>');
+                    if p.plan_type = 'FREE' then
+                      add('<div class="af-price">$0 <small>forever</small></div>');
+                    elsif p.plan_type = 'CUSTOM' then
+                      add('<div class="af-price">Custom</div>');
+                    else
+                      add('<div class="af-price af-monthly">' || price(p.plan_id, 'MONTHLY') || ' <small>/ month</small></div>'
+                       || '<div class="af-price af-yearly">' || price(p.plan_id, 'YEARLY') || ' <small>/ year</small></div>');
+                    end if;
+                    add('<ul>');
+                    for l in (select l.limit_code, l.limit_value from saas_plan_limits l
+                               where l.plan_id = p.plan_id
+                                 and l.version_no = (select max(version_no) from saas_plan_limits where plan_id = p.plan_id)
+                                 and l.limit_code in ('COMPANIES', 'BRANCHES', 'USERS', 'PRODUCTS', 'CUSTOMERS', 'SUPPLIERS', 'MONTHLY_TXN', 'STORAGE_MB')
+                               order by decode(l.limit_code, 'COMPANIES', 1, 'BRANCHES', 2, 'USERS', 3, 'PRODUCTS', 4, 'CUSTOMERS', 5,
+                                                              'SUPPLIERS', 6, 'MONTHLY_TXN', 7, 8)) loop
+                      add('<li><span>' || initcap(replace(replace(l.limit_code, 'MONTHLY_TXN', 'Transactions / month'), 'STORAGE_MB', 'Storage'))
+                       || '</span><strong>' || fmt_limit(l.limit_code, l.limit_value) || '</strong></li>');
+                    end loop;
+                    if p.plan_type = 'CUSTOM' then
+                      add('<li><span>Limits</span><strong>Agreed with you</strong></li>');
+                    end if;
+                    add('</ul>');
+                    if p.plan_code = l_cur then
+                      add('<span class="af-btn" aria-disabled="true"><span class="fa fa-check" aria-hidden="true"></span> Your current plan</span>');
+                    elsif saas_authz.can_y('SUB.SUBSCRIPTION', 'MANAGE') = 'Y' then
+                      add('<a class="af-btn' || case when p.highlight_label is not null then ' af-btn--primary' end || '" href="'
+                       || apex_page.get_url(p_page => 1491, p_items => 'P1491_PLAN', p_values => p.plan_code) || '">'
+                       || case when p.plan_type = 'CUSTOM' then 'Talk to our team' else 'Request this plan' end || '</a>');
+                    end if;
+                    add('</section>');
+                  end loop;
+                  add('</div>');
+                  return l_out;
+                end;
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+)

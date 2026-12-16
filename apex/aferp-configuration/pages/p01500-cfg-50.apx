@@ -1,0 +1,99 @@
+page 1500 (
+    name: Usage & Limits
+    alias: CFG-50
+    title: Usage & Limits
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-credit-card" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Subscription &amp; Billing</span></nav><h1>Usage &amp; Limits</h1><p>How much of your plan you are using.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region usage (
+        name: Usage
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l_out clob; l_t number := saas_ctx.tenant_id;
+                  procedure add(p in varchar2) is begin l_out := l_out || p; end;
+                begin
+                  add('<div class="af-card"><div class="af-usage">');
+                  for r in (select column_value code, rownum o from table(sys.odcivarchar2list('COMPANIES', 'BRANCHES', 'USERS', 'MONTHLY_TXN',
+                                    'LIFETIME_TXN', 'STORAGE_MB', 'PRODUCTS', 'CUSTOMERS', 'SUPPLIERS'))) loop
+                    declare
+                      l_lim number := saas_subscription.limit_value(l_t, r.code);
+                      l_use number := saas_subscription.usage_value(l_t, r.code);
+                      l_pct number := case when l_lim > 0 then least(100, round(100 * l_use / l_lim)) else 0 end;
+                      l_label varchar2(100) := case r.code when 'MONTHLY_TXN' then 'Transactions this month' when 'LIFETIME_TXN' then 'Transactions (lifetime)'
+                                                when 'STORAGE_MB' then 'Storage (MB)' else initcap(r.code) end;
+                    begin
+                      if r.code = 'LIFETIME_TXN' and l_lim is null and l_use = 0 then continue; end if;
+                      add('<div class="af-usage-row"><span>' || l_label
+                       || case when r.code in ('PRODUCTS', 'CUSTOMERS', 'SUPPLIERS') then ' <span class="af-badge">counted when the module is released</span>' end
+                       || '</span><strong>' || to_char(l_use, case when l_use = trunc(l_use) then 'FM999G999G990' else 'FM999G999G990D00' end,
+                                                         'NLS_NUMERIC_CHARACTERS=''.,''') || ' / '
+                       || case when l_lim is null then 'Unlimited' else to_char(l_lim, 'FM999G999G990') end || '</strong>'
+                       || '<div class="af-progress' || case when l_pct >= 100 then ' af-progress--danger' when l_pct >= 80 then ' af-progress--warn' end
+                       || '" role="progressbar" aria-label="' || l_label || '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' || l_pct
+                       || '" style="grid-column:1/-1"><span style="width:' || l_pct || '%"></span></div></div>');
+                    end;
+                  end loop;
+                  add('</div></div>');
+                  return l_out;
+                end;
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region note (
+        name: Note
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-callout af-callout--info"><div>Usage is calculated from your live data. When a limit is reached, adding more records is blocked with a clear message; existing data is never removed because of a limit.</div></div>
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+)

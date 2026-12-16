@@ -1,0 +1,287 @@
+page 1371 (
+    name: Create API key
+    alias: CFG-1371
+    title: Create API key
+    pageGroup: @configuration
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+        width: 600
+        maxWidth: 960
+        resizable: true
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region key (
+        name: New key
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l varchar2(200) := :P1371_KEY;
+                begin
+                  if l is null then return null; end if;
+                  apex_util.set_session_state('P1371_KEY', null);   -- shown once: removed from session state after this render
+                  return '<div class="af-callout af-callout--success"><div><strong>Copy your new API key now.</strong> '
+                      || 'It will not be shown again.</div></div><code class="af-secret">' || apex_escape.html(l) || '</code>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region form (
+        name: API key
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-form
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1371_KEY is null
+        }
+    )
+
+    region buttons (
+        name: Buttons
+        type: staticContent
+        layout {
+            sequence: 90
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1371_KEY (
+        type: hidden
+        layout {
+            sequence: 1
+            region: @form
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+    )
+
+    pageItem P1371_NAME (
+        type: textField
+        label {
+            label: Name
+            alignment: right
+        }
+        layout {
+            sequence: 10
+            region: @form
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 100
+        }
+    )
+
+    pageItem P1371_SCOPES (
+        type: selectMany
+        label {
+            label: Scopes (read-only)
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @form
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-api-scopes
+        }
+        multipleValues {
+            type: delimitedList
+            separator: ,
+        }
+    )
+
+    pageItem P1371_EXPIRES (
+        type: datePicker
+        label {
+            label: Expires on
+            alignment: right
+        }
+        layout {
+            sequence: 30
+            region: @form
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            formatMask: YYYY-MM-DD
+        }
+        settings {
+            showTime: false
+            displayAs: popup
+        }
+        help {
+            inlineHelpText: Leave empty for one year.
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Close
+        layout {
+            sequence: 10
+            region: @buttons
+            slot: close
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel Dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    button create (
+        buttonName: CREATE
+        label: Create key
+        layout {
+            sequence: 30
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            icon: fa-key
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1371_KEY is null and saas_authz.page_perm_y(:APP_PAGE_ID, 'CREATE') = 'Y'
+        }
+    )
+
+    validation scopes (
+        name: Scopes required
+        execution {
+            sequence: 10
+        }
+        validation {
+            type: functionBodyReturningBoolean
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                return :P1371_SCOPES is not null;
+                ```
+        }
+        error {
+            errorMessage: Select at least one scope.
+            displayLocation: inlineWithField
+            associatedItem: @P1371_SCOPES
+        }
+        serverSideCondition {
+            whenButtonPressed: @create
+        }
+    )
+
+    process create (
+        name: Create key
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                :P1371_KEY := saas_config.create_api_client(:P1371_NAME, :P1371_SCOPES, to_date(:P1371_EXPIRES, 'YYYY-MM-DD'));
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100000390863348011
+        }
+        serverSideCondition {
+            whenButtonPressed: @create
+        }
+    )
+
+    branch show (
+        name: Show key
+        behavior {
+            type: pageOrUrl
+            target: {
+                page: 1371
+            }
+        }
+        execution {
+            sequence: 10
+            point: afterProcessing
+        }
+    )
+
+)

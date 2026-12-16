@@ -1,0 +1,816 @@
+page 1010 (
+    name: Organization Profile
+    alias: CFG-01
+    title: Organization Profile
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-building-o" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Organization Management</span></nav><h1>Organization Profile</h1><p>Name, logo, industry, contacts, address and regional defaults of your organization.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region cols (
+        name: Columns
+        type: staticContent
+        layout {
+            sequence: 8
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region org (
+        name: Organization
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: subRegions
+            parentRegion: @cols
+            columnSpan: 6
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+            cssClasses: af-form-card
+        }
+    )
+
+    region regional (
+        name: Regional defaults
+        type: staticContent
+        layout {
+            sequence: 20
+            slot: subRegions
+            parentRegion: @cols
+            columnSpan: 6
+            startNewRow: false
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+            cssClasses: af-form-card
+        }
+    )
+
+    region contact (
+        name: Contact & address
+        type: staticContent
+        layout {
+            sequence: 30
+            slot: subRegions
+            parentRegion: @cols
+            columnSpan: 6
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+            cssClasses: af-form-card
+        }
+    )
+
+    region logo (
+        name: Logo & workspace
+        type: staticContent
+        layout {
+            sequence: 40
+            slot: subRegions
+            parentRegion: @cols
+            columnSpan: 6
+            startNewRow: false
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+            cssClasses: af-form-card
+        }
+    )
+
+    region logo-info (
+        name: Workspace details
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l saas_tenant_profile_v%rowtype;
+                begin
+                  select * into l from saas_tenant_profile_v;
+                  return '<dl class="af-dl"><dt>Workspace</dt><dd>' || apex_escape.html(l.workspace_slug) || '</dd><dt>Status</dt><dd>'
+                      || '<span class="af-badge af-badge--' || l.status || '">' || l.status || '</span></dd><dt>Logo</dt><dd>'
+                      || case when l.logo_bytes > 0 then apex_escape.html(l.logo_filename) || ' (' || round(l.logo_bytes / 1024) || ' KB)'
+                              else 'No logo uploaded yet' end
+                      || '</dd><dt>Created</dt><dd>' || to_char(l.created_at, 'YYYY-MM-DD') || ' UTC</dd><dt>Last updated</dt><dd>'
+                      || case when l.updated_at is null then '-' else to_char(l.updated_at, 'YYYY-MM-DD HH24:MI') || ' UTC' end || '</dd></dl>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: subRegions
+            parentRegion: @logo
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1010_ORG_NAME (
+        type: textField
+        label {
+            label: Organization name
+            alignment: right
+        }
+        layout {
+            sequence: 10
+            region: @org
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 200
+        }
+    )
+
+    pageItem P1010_INDUSTRY (
+        type: selectList
+        label {
+            label: Industry
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @org
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Agriculture;AGRICULTURE,Automotive;AUTOMOTIVE,Construction;CONSTRUCTION,Distribution & wholesale;DISTRIBUTION,Education;EDUCATION,Food & beverage;FOOD,Healthcare;HEALTHCARE,Hospitality;HOSPITALITY,Logistics;LOGISTICS,Manufacturing;MANUFACTURING,Non-profit;NON_PROFIT,Professional services;SERVICES,Real estate;REAL_ESTATE,Retail;RETAIL,Technology;TECHNOLOGY,Trading;TRADING,Other;OTHER
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+    )
+
+    pageItem P1010_ORG_SIZE (
+        type: selectList
+        label {
+            label: Organization size
+            alignment: right
+        }
+        layout {
+            sequence: 30
+            region: @org
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:1-10 people;1-10,11-50 people;11-50,51-200 people;51-200,201-1000 people;201-1000,More than 1000 people;1000+
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+    )
+
+    pageItem P1010_WEBSITE (
+        type: textField
+        label {
+            label: Website
+            alignment: right
+        }
+        layout {
+            sequence: 40
+            region: @org
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            valuePlaceholder: https://
+        }
+        validation {
+            valueRequired: false
+            maxLength: 300
+        }
+    )
+
+    pageItem P1010_CONTACT_NAME (
+        type: textField
+        label {
+            label: Contact person
+            alignment: right
+        }
+        layout {
+            sequence: 10
+            region: @contact
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 200
+        }
+    )
+
+    pageItem P1010_CONTACT_EMAIL (
+        type: textField
+        label {
+            label: Contact email
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @contact
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 320
+        }
+    )
+
+    pageItem P1010_CONTACT_PHONE (
+        type: textField
+        label {
+            label: Contact phone
+            alignment: right
+        }
+        layout {
+            sequence: 30
+            region: @contact
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 40
+        }
+    )
+
+    pageItem P1010_ADDRESS1 (
+        type: textField
+        label {
+            label: Address line 1
+            alignment: right
+        }
+        layout {
+            sequence: 40
+            region: @contact
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 200
+        }
+    )
+
+    pageItem P1010_ADDRESS2 (
+        type: textField
+        label {
+            label: Address line 2
+            alignment: right
+        }
+        layout {
+            sequence: 50
+            region: @contact
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 200
+        }
+    )
+
+    pageItem P1010_CITY (
+        type: textField
+        label {
+            label: City
+            alignment: right
+        }
+        layout {
+            sequence: 60
+            region: @contact
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 100
+        }
+    )
+
+    pageItem P1010_STATE (
+        type: textField
+        label {
+            label: State / province
+            alignment: right
+        }
+        layout {
+            sequence: 70
+            region: @contact
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 100
+        }
+    )
+
+    pageItem P1010_POSTAL_CODE (
+        type: textField
+        label {
+            label: Postal code
+            alignment: right
+        }
+        layout {
+            sequence: 80
+            region: @contact
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 20
+        }
+    )
+
+    pageItem P1010_COUNTRY (
+        type: selectList
+        label {
+            label: Country
+            alignment: right
+        }
+        layout {
+            sequence: 10
+            region: @regional
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-countries
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+    )
+
+    pageItem P1010_LANGUAGE (
+        type: selectList
+        label {
+            label: Language
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @regional
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-languages
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+    )
+
+    pageItem P1010_TIME_ZONE (
+        type: selectList
+        label {
+            label: Time zone
+            alignment: right
+        }
+        layout {
+            sequence: 30
+            region: @regional
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-time-zones
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+    )
+
+    pageItem P1010_CURRENCY (
+        type: selectList
+        label {
+            label: Base currency
+            alignment: right
+        }
+        layout {
+            sequence: 40
+            region: @regional
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-currencies
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+    )
+
+    pageItem P1010_DATE_FORMAT (
+        type: selectList
+        label {
+            label: Date format
+            alignment: right
+        }
+        layout {
+            sequence: 50
+            region: @regional
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-date-formats
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+    )
+
+    pageItem P1010_NUMBER_FORMAT (
+        type: selectList
+        label {
+            label: Number format
+            alignment: right
+        }
+        layout {
+            sequence: 60
+            region: @regional
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select d, r from (select '1,234.56' d, '1,234.56' r, 1 o from dual union all select '1.234,56', '1.234,56', 2 from dual union all select '1 234,56', '1 234,56', 3 from dual union all select '1''234.56', '1''234.56', 4 from dual union all select '12,34,567.89', '12,34,567.89', 5 from dual) order by o
+                ```
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+    )
+
+    pageItem P1010_ROW_VERSION (
+        type: hidden
+        layout {
+            sequence: 90
+            region: @org
+            slot: regionBody
+        }
+        settings {
+            valueProtected: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P1010_LOGO (
+        type: fileUpload
+        label {
+            label: Upload a new logo
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @logo
+            slot: regionBody
+            alignment: left
+        }
+        display {
+            displayAs: inlineDropzone
+            dropzoneTitle: Drop a logo here or browse
+            dropzoneDesc: PNG, JPEG or WebP, up to 1 MB
+        }
+        storage {
+            type: appTempFiles
+            purgeFileAt: endOfRequest
+            fileTypes: image/png,image/jpeg,image/webp
+            maxFileSize: 1024
+        }
+        appearance {
+            template: @/optional-above
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    button upload (
+        buttonName: UPLOAD_LOGO
+        label: Upload logo
+        layout {
+            sequence: 30
+            region: @logo
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            icon: fa-upload
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: saas_authz.page_perm_y(:APP_PAGE_ID, 'EDIT') = 'Y'
+        }
+    )
+
+    region actions (
+        name: Actions
+        type: staticContent
+        layout {
+            sequence: 50
+            slot: body
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    button save (
+        buttonName: SAVE
+        label: Save profile
+        layout {
+            sequence: 10
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            icon: fa-check
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: saas_authz.page_perm_y(:APP_PAGE_ID, 'EDIT') = 'Y'
+        }
+    )
+
+    process load (
+        name: Load profile
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                begin
+                  select org_name, industry_code, org_size, website, contact_name, contact_email, contact_phone, country_code,
+                         language_code, time_zone, currency_code, date_format, number_format, address_line1, address_line2,
+                         city_name, state_name, postal_code, row_version
+                    into :P1010_ORG_NAME, :P1010_INDUSTRY, :P1010_ORG_SIZE, :P1010_WEBSITE, :P1010_CONTACT_NAME, :P1010_CONTACT_EMAIL, :P1010_CONTACT_PHONE, :P1010_COUNTRY, :P1010_LANGUAGE, :P1010_TIME_ZONE, :P1010_CURRENCY, :P1010_DATE_FORMAT, :P1010_NUMBER_FORMAT, :P1010_ADDRESS1, :P1010_ADDRESS2, :P1010_CITY, :P1010_STATE, :P1010_POSTAL_CODE, :P1010_ROW_VERSION
+                    from saas_tenant_profile_v;
+                end;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100001753222342009
+        }
+    )
+
+    process save (
+        name: Save profile
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                saas_config.update_org_profile(
+                  p_org_name => :P1010_ORG_NAME, p_industry => :P1010_INDUSTRY, p_org_size => :P1010_ORG_SIZE, p_website => :P1010_WEBSITE,
+                  p_contact_name => :P1010_CONTACT_NAME, p_contact_email => :P1010_CONTACT_EMAIL, p_contact_phone => :P1010_CONTACT_PHONE,
+                  p_country => :P1010_COUNTRY, p_language => :P1010_LANGUAGE, p_time_zone => :P1010_TIME_ZONE, p_currency => :P1010_CURRENCY,
+                  p_date_format => :P1010_DATE_FORMAT, p_number_format => :P1010_NUMBER_FORMAT, p_address1 => :P1010_ADDRESS1,
+                  p_address2 => :P1010_ADDRESS2, p_city => :P1010_CITY, p_state => :P1010_STATE, p_postal_code => :P1010_POSTAL_CODE,
+                  p_row_version => :P1010_ROW_VERSION);
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100000417387013009
+        }
+        successMessage {
+            successMessage: Organization profile saved.
+        }
+        serverSideCondition {
+            whenButtonPressed: @save
+        }
+    )
+
+    process upload (
+        name: Save logo
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                for f in (select blob_content, mime_type, filename from apex_application_temp_files where name = :P1010_LOGO) loop
+                  saas_config.set_org_logo(f.blob_content, f.mime_type, f.filename);
+                end loop;
+                ```
+        }
+        execution {
+            sequence: 20
+        }
+        advanced {
+            executionMappingIdentifier: 9100003684752647011
+        }
+        successMessage {
+            successMessage: Logo uploaded.
+        }
+        serverSideCondition {
+            whenButtonPressed: @upload
+        }
+    )
+
+    validation logo-required (
+        name: Logo file required
+        execution {
+            sequence: 10
+        }
+        validation {
+            type: functionBodyReturningBoolean
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                return :P1010_LOGO is not null;
+                ```
+        }
+        error {
+            errorMessage: Choose a logo file to upload.
+            displayLocation: inlineWithField
+            associatedItem: @P1010_LOGO
+        }
+        serverSideCondition {
+            whenButtonPressed: @upload
+        }
+    )
+
+    branch back (
+        name: Back to profile
+        behavior {
+            type: pageOrUrl
+            target: {
+                page: 1010
+            }
+        }
+        execution {
+            sequence: 10
+            point: afterProcessing
+        }
+    )
+
+)

@@ -1,0 +1,274 @@
+page 1410 (
+    name: Scheduled Tasks
+    alias: CFG-41
+    title: Scheduled Tasks
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-plug" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Integrations &amp; Automation</span></nav><h1>Scheduled Tasks</h1><p>Background jobs that keep your workspace healthy, and their recent runs.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region note (
+        name: Note
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-callout af-callout--info"><div>These maintenance tasks are run by the platform for all workspaces. Tasks that permanently delete data stay <strong>disabled</strong> until they are separately authorized and verified.</div></div>
+                ```
+        }
+        layout {
+            sequence: 8
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region report (
+        name: Scheduled Tasks
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select task_code, task_name, repeat_interval, status, to_char(last_run_at, 'YYYY-MM-DD HH24:MI') last_run_at,
+                       last_status, to_char(next_run_at, 'YYYY-MM-DD HH24:MI') next_run_at, is_destructive
+                  from saas_tenant_tasks_v
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
+            cssClasses: af-report
+        }
+        link {
+            linkColumn: exclude
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: No scheduled tasks are registered.
+            whenMoreDataFound: More than #MAX_ROW_COUNT# rows. Please filter the report.
+        }
+        actionsMenu {
+            flashback: false
+            savePublicReport: false
+            download: false
+        }
+        advanced {
+            savedReportMappingIdentifier: 11235827780
+        }
+
+        column TASK_CODE (
+            type: hidden
+            heading {
+                heading: Task Code
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: varchar2
+                primaryKey: true
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column TASK_NAME (
+            type: plainText
+            heading {
+                heading: Task
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column REPEAT_INTERVAL (
+            type: plainText
+            heading {
+                heading: Schedule
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column STATUS (
+            type: plainText
+            heading {
+                heading: Status
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-badge af-badge--#STATUS#">#STATUS#</span>
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column LAST_RUN_AT (
+            type: plainText
+            heading {
+                heading: Last run (UTC)
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column LAST_STATUS (
+            type: plainText
+            heading {
+                heading: Last result
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-badge af-badge--#LAST_STATUS#">#LAST_STATUS#</span>
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column NEXT_RUN_AT (
+            type: plainText
+            heading {
+                heading: Next run (UTC)
+            }
+            layout {
+                sequence: 7
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column IS_DESTRUCTIVE (
+            type: plainText
+            heading {
+                heading: Deletes data
+            }
+            layout {
+                sequence: 8
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-yn af-yn--#IS_DESTRUCTIVE#">#IS_DESTRUCTIVE#</span>
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        savedReport 11635786908 (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn TASK_NAME (
+                sequence: 1
+            )
+
+            displayColumn REPEAT_INTERVAL (
+                sequence: 2
+            )
+
+            displayColumn STATUS (
+                sequence: 3
+            )
+
+            displayColumn LAST_RUN_AT (
+                sequence: 4
+            )
+
+            displayColumn LAST_STATUS (
+                sequence: 5
+            )
+
+            displayColumn NEXT_RUN_AT (
+                sequence: 6
+            )
+
+            displayColumn IS_DESTRUCTIVE (
+                sequence: 7
+            )
+
+        )
+
+    )
+
+)
