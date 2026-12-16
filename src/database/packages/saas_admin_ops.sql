@@ -1,0 +1,66 @@
+create or replace package saas_admin_ops authid definer as
+  /* Non-activating platform operations. No charging, deletion or plan activation. */
+  procedure create_price_draft(p_plan_id in number, p_period in varchar2,
+                              p_amount_text in varchar2, p_effective_iso in varchar2);
+  procedure cancel_pending_deletion(p_deletion_id in number, p_reason in varchar2);
+end saas_admin_ops;
+/
+create or replace package body saas_admin_ops as
+  procedure require_admin is
+  begin
+    saas_authz.assert_platform('SUPER_ADMIN');
+    if nvl(saas_ctx.platform_role, 'NONE') <> 'SUPER_ADMIN' then
+      raise_application_error(-20001, 'Platform administrator required.');
+    end if;
+  end require_admin;
+
+  procedure create_price_draft(p_plan_id in number, p_period in varchar2,
+                              p_amount_text in varchar2, p_effective_iso in varchar2) is
+    l_plan number; l_version number; l_amount number; l_effective date;
+  begin
+    require_admin;
+    if p_period is null or p_period not in ('MONTHLY','YEARLY') then
+      raise_application_error(-20001, 'Choose a monthly or yearly billing period.');
+    end if;
+    if p_amount_text is null or not regexp_like(p_amount_text, '^[0-9]{1,10}(\.[0-9]{1,2})?$') then
+      raise_application_error(-20001, 'Enter a USD amount with up to two decimal places.');
+    end if;
+    l_amount := to_number(p_amount_text, '9999999990D99', 'NLS_NUMERIC_CHARACTERS=''.,''');
+    if l_amount <= 0 then raise_application_error(-20001, 'Amount must be positive.'); end if;
+    if p_effective_iso is null or not regexp_like(p_effective_iso, '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') then
+      raise_application_error(-20001, 'Enter an effective date in YYYY-MM-DD format.');
+    end if;
+    l_effective := to_date(p_effective_iso, 'FXYYYY-MM-DD');
+    if l_effective < trunc(cast(saas_util.utc_now as date)) then
+      raise_application_error(-20001, 'Effective date cannot be in the past.');
+    end if;
+    -- Lock the plan before allocating the next price version.
+    select plan_id into l_plan from saas_plans
+     where plan_id = p_plan_id and plan_type = 'PAID' and status = 'ACTIVE' for update;
+    select nvl(max(version_no),0)+1 into l_version from saas_plan_prices
+     where plan_id = l_plan and billing_period = p_period and currency_code = 'USD';
+    insert into saas_plan_prices
+      (plan_id,version_no,billing_period,currency_code,amount,is_custom,effective_from,status)
+    values(l_plan,l_version,p_period,'USD',l_amount,'N',l_effective,'DRAFT');
+    -- Existing security/audit trigger records the change. The subscription price
+    -- resolver reads ACTIVE rows only; this action does not change customer pricing.
+  end create_price_draft;
+
+  procedure cancel_pending_deletion(p_deletion_id in number, p_reason in varchar2) is
+    l_status saas_deletion_queue.status%type;
+  begin
+    require_admin;
+    if trim(p_reason) is null or length(p_reason)>400 then
+      raise_application_error(-20001, 'Enter a cancellation reason of up to 400 characters.');
+    end if;
+    select status into l_status from saas_deletion_queue
+      where deletion_id=p_deletion_id for update;
+    if l_status not in ('PENDING_REVIEW','DRY_RUN_DONE','APPROVED','BLOCKED') then
+      raise_application_error(-20001, 'This queue entry can no longer be cancelled.');
+    end if;
+    saas_lifecycle.cancel_deletion(p_deletion_id,trim(p_reason));
+    saas_audit.security_event('DELETION_CANCELLED','MEDIUM',
+                              'Platform administrator cancelled deletion queue entry ' || p_deletion_id);
+  end cancel_pending_deletion;
+end saas_admin_ops;
+/
