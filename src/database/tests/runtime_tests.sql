@@ -1043,6 +1043,62 @@ end;
 /
 
 
+prompt == 22. Non-activating template and catalogue maintenance ===================
+declare
+  l_admin number; l_source number; l_before number; l_after number; l_n number;
+  l_feature number; l_fversion number; l_included varchar2(1);
+  l_step number; l_pversion number; l_offset number; l_action varchar2(30);
+begin
+  select user_id into l_admin from saas_users where email='aferp.test.admin@example.com';
+  saas_ctx.set_test_context(l_admin);
+  savepoint catalogue_maintenance;
+  select template_id into l_source from saas_email_templates
+   where template_code='WELCOME' and language_code='en' and status='ACTIVE'
+   order by version_no desc fetch first 1 row only;
+  select count(*) into l_before from saas_email_queue;
+  saas_admin_ops.create_email_template_draft(l_source,'QA draft subject','QA draft heading');
+  select count(*) into l_n from saas_email_templates d join saas_email_templates a
+    on a.template_id=l_source and d.template_code=a.template_code and d.language_code=a.language_code
+   where d.status='DRAFT' and a.status='ACTIVE' and d.subject='QA draft subject'
+     and d.version_no>a.version_no and d.is_sensitive=a.is_sensitive
+     and dbms_lob.compare(d.body_html,a.body_html)=0 and dbms_lob.compare(d.body_text,a.body_text)=0;
+  aferp_test.ok('CAT-01 draft preserves active body and security classification',l_n=1);
+  select count(*) into l_after from saas_email_queue;
+  aferp_test.ok('CAT-02 draft does not enqueue email',l_before=l_after);
+  begin
+    saas_admin_ops.create_email_template_draft(l_source,'Bad'||chr(10)||'header','Heading');
+    aferp_test.no_error('CAT-03 multiline email subject rejected');
+  exception when others then
+    aferp_test.ok('CAT-03 multiline email subject rejected',sqlcode=-20001);
+  end;
+  select plan_feature_id,row_version,included into l_feature,l_fversion,l_included
+   from saas_plan_features order by plan_feature_id fetch first 1 row only;
+  saas_admin_ops.update_feature_note(l_feature,l_fversion,'QA feature note');
+  select count(*) into l_n from saas_plan_features where plan_feature_id=l_feature
+   and included=l_included and row_version=l_fversion+1 and note='QA feature note';
+  aferp_test.ok('CAT-04 documentation leaves feature entitlement unchanged',l_n=1);
+  select policy_step_id,row_version,day_offset,action_code into l_step,l_pversion,l_offset,l_action
+   from saas_retention_policy order by policy_step_id fetch first 1 row only;
+  saas_admin_ops.update_policy_description(l_step,l_pversion,'QA explanation');
+  select count(*) into l_n from saas_retention_policy where policy_step_id=l_step
+   and day_offset=l_offset and action_code=l_action and row_version=l_pversion+1 and description='QA explanation';
+  aferp_test.ok('CAT-05 description leaves retention schedule unchanged',l_n=1);
+  begin
+    saas_admin_ops.update_policy_description(l_step,l_pversion,'Stale version');
+    aferp_test.no_error('CAT-06 stale policy version refused');
+  exception when others then
+    aferp_test.ok('CAT-06 stale policy version refused',sqlcode=-20001);
+  end;
+  rollback to catalogue_maintenance;
+  saas_ctx.clear_test_context;
+exception when others then
+  rollback;
+  saas_ctx.clear_test_context;
+  aferp_test.fail_unexpected('CAT-07 catalogue maintenance continuation',sqlerrm);
+end;
+/
+
+
 exec aferp_test.cleanup
 exec aferp_test.summary
 begin
