@@ -1,0 +1,47 @@
+name: Phase 01 offline candidate checks
+on:
+  push:
+    branches: [review/phase01-release-gates]
+    paths:
+      - 'tools/afgen/**'
+      - 'scripts/**'
+      - 'src/**'
+      - '.github/workflows/phase01-offline-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare isolated Python tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/af-venv"
+          "$RUNNER_TEMP/af-venv/bin/pip" install --disable-pip-version-check Pillow==11.3.0
+      - name: Generate APEXlang and schema sources
+        run: |
+          "$RUNNER_TEMP/af-venv/bin/python" tools/afgen/build.py
+          "$RUNNER_TEMP/af-venv/bin/python" -m compileall -q tools/afgen
+      - name: Verify generated candidate structure
+        run: |
+          node scripts/check_phase01_release.mjs --self-test
+          python3 scripts/prepare_phase01_qa.py --self-test
+          python3 scripts/prepare_phase01_qa.py --output "$RUNNER_TEMP/af-qa"
+          node scripts/build_phase01_sql.mjs --schema AFERP_QA --mode hardened --output "$RUNNER_TEMP/af-hardened"
+          node scripts/build_phase01_sql.mjs --schema AFERP_QA --mode qa --output "$RUNNER_TEMP/af-db-qa"
+      - name: Publish structural results only
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root=Path(os.environ['RUNNER_TEMP'])
+          m=json.loads((root/'af-qa/manifest.json').read_text())
+          print('Generated page files:', m['page_count'])
+          print('Configuration entry pages:', m['configuration_entry_pages'])
+          print('Platform range pages:', m['platform_range_pages'])
+          print('Candidate SQL and ZIP generated. No Oracle runtime or production acceptance.')
+          PY
