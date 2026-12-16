@@ -268,7 +268,8 @@ def report(pid, title, table, names, desc):
         q += " and policy_code = 'TRIAL_EXPIRY'"
     if pid == 8090:
         q += " and policy_code = 'FREE_INACTIVITY'"
-    p.add(X.ir_region("report", title, 20, q, columns, cols[0], export=False, page_id=pid))
+    p.add(X.ir_region("report", title, 20, q, columns, cols[0], export=False, page_id=pid,
+                      default_cols=cols if pid == 8030 else None))
     if pid == 8030:
         plan_copy(p)
     if pid == 8040:
