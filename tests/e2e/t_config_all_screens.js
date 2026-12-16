@@ -16,6 +16,10 @@ const local = value => {
   const password = fs.readFileSync(path.join(S,'devuser_pw'),'utf8').trim();
   const browser = await chromium.launch();
   const results = [];
+  const visualDir = process.env.AF_VISUAL_DIR;
+  const visualPages = new Set([1010,1020,1060,1130,1250,1340,1460,1490,1570]);
+  if (visualDir) fs.mkdirSync(visualDir,{recursive:false});
+  const themeResults = [];
   try {
     const ctx = await browser.newContext({viewport:{width:1440,height:900}});
     const page = await ctx.newPage();
@@ -44,6 +48,20 @@ const local = value => {
           if (state.fatal) reasons.push('Visible error notification');
           if (state.overflow>8) reasons.push('Document horizontal overflow: '+state.overflow+'px');
           if (pageErrors.length) reasons.push('JavaScript exception');
+          if (visualDir && visualPages.has(id) && !reasons.length) {
+            for (const theme of ['LIGHT','DARK']) {
+              const ok = await page.evaluate(mode=>{
+                if (typeof window.AF?.applyTheme !== 'function') return false;
+                window.AF.applyTheme(mode);
+                const root=document.documentElement;
+                return root.getAttribute('data-af-theme')===mode && root.classList.contains('af-dark')===(mode==='DARK');
+              },theme);
+              themeResults.push({page:id,viewport:viewport.name,theme,pass:ok});
+              if(!ok) { reasons.push('Theme state failed: '+theme); continue; }
+              await page.screenshot({path:path.join(visualDir,id+'-'+viewport.name+'-'+theme.toLowerCase()+'.png'),animations:'disabled',mask:[page.locator('input[type=password]'),page.locator('input[type=hidden]')]});
+            }
+            await page.evaluate(()=>window.AF?.applyTheme('SYSTEM'));
+          }
         } catch (e) {
           reasons.push('Navigation or readiness failure: '+e.name);
         }
@@ -53,7 +71,8 @@ const local = value => {
     }
     const failed = results.filter(r=>!r.pass).length;
     const output = process.env.AF_SCREEN_TEST_RESULT;
-    if(output) fs.writeFileSync(output,JSON.stringify({scope:'read-only navigation and responsive smoke checks, not individual CRUD acceptance',results},null,2)+'\n',{flag:'wx'});
+    if(output) fs.writeFileSync(output,JSON.stringify({scope:'read-only navigation and responsive smoke checks, not individual CRUD acceptance',results,themeResults},null,2)+'\n',{flag:'wx'});
+    if(visualDir) console.log('THEME: '+themeResults.filter(x=>x.pass).length+' / '+themeResults.length+' checks; screenshots require visual review');
     console.log('RESULT: '+(results.length-failed)+' passed, '+failed+' failed; '+results.length+' screen/viewport combinations');
     process.exitCode = failed || results.length !== 114 ? 1 : 0;
   } finally {
