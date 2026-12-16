@@ -32,6 +32,7 @@ jobs:
           echo "9b94ef21c2c33bb4a48488e44435d528768944af68e12002751fe70891c44e01  $RUNNER_TEMP/apex.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/apex.zip" -d "$RUNNER_TEMP/af-apex"
           chmod -R a+rX "$RUNNER_TEMP/af-apex" "$RUNNER_TEMP/af-db"
+          chmod a+w "$RUNNER_TEMP/af-apex/apex"
           docker pull ghcr.io/gvenzl/oracle-free:23.26.4-slim-faststart
       - name: Start disposable database (no published ports)
         run: |
@@ -44,7 +45,7 @@ jobs:
           echo "AF_APP_PW=$app_pw" >> "$GITHUB_ENV"
           docker run --detach --name af-oracle \
             --env ORACLE_PASSWORD="$sys_pw" \
-            --volume "$RUNNER_TEMP/af-apex/apex:/af-apex:ro" \
+            --volume "$RUNNER_TEMP/af-apex/apex:/af-apex:rw" \
             --volume "$RUNNER_TEMP/af-db:/af-db:ro" \
             ghcr.io/gvenzl/oracle-free:23.26.4-slim-faststart
           for i in $(seq 1 90); do
