@@ -1,0 +1,110 @@
+/* Al Fattah ERP Development — Universal Theme contrast/shell patch v1.1
+   Load AFTER aferp.css/aferp.min.css. Uses existing light/dark brand tokens.
+   Presentation only: no database, authentication or business logic changes. */
+html:root {
+  --af-nav-hover-bg: #EFF6F5;
+  --af-report-hover: #E9F5F2;
+  --af-report-stripe: #F8FAFC;
+  --af-report-selected: #DCEFEB;
+}
+html.af-dark:root {
+  --af-nav-hover-bg: #1C2B40;
+  --af-report-hover: #20374A;
+  --af-report-stripe: #142135;
+  --af-report-selected: #21433F;
+}
+/* Keep the entire navigation panel, including unused space, consistent. */
+html body .t-Body-nav,
+html body .t-Body-nav .t-TreeNav,
+html body .t-TreeNav .a-TreeView,
+html body .t-TreeNav .a-TreeView-node {
+  background-color: var(--af-nav-bg) !important;
+  color: var(--af-nav-text) !important;
+}
+html body .t-Body-nav { border-inline-end: 1px solid var(--af-border); }
+html body .t-TreeNav .a-TreeView-content,
+html body .t-TreeNav .a-TreeView-label,
+html body .t-TreeNav .a-TreeView-toggle,
+html body .t-TreeNav .a-TreeView-content .fa {
+  color: var(--af-nav-text) !important;
+}
+html body .t-TreeNav .a-TreeView-row { background-color: transparent !important; }
+html body .t-TreeNav .a-TreeView-row:is(.is-hover,.is-focused),
+html body .t-TreeNav .a-TreeView-content:is(:hover,.is-hover,.is-focused) {
+  background-color: var(--af-nav-hover-bg) !important;
+}
+html body .t-TreeNav .a-TreeView-row:is(.is-selected,.is-current,.is-current--top),
+html body .t-TreeNav .a-TreeView-content:is(.is-selected,.is-current,.is-current--top) {
+  background-color: var(--af-nav-active-bg) !important;
+}
+html body .t-TreeNav .a-TreeView-content:is(.is-selected,.is-current,.is-current--top),
+html body .t-TreeNav .a-TreeView-content:is(.is-selected,.is-current,.is-current--top) :is(.a-TreeView-label,.fa),
+html body .t-TreeNav .a-TreeView-row:is(.is-selected,.is-current,.is-current--top) ~ .a-TreeView-content :is(.a-TreeView-label,.fa) {
+  color: var(--af-nav-active-text) !important;
+}
+html body .t-TreeNav .a-TreeView-label { font-weight: 500; }
+html body .t-TreeNav .a-TreeView-label:focus-visible { outline: 2px solid var(--af-focus); outline-offset: -2px; }
+/* Floating and standard labels: do not alter native positioning or validation. */
+html body .t-Form-fieldContainer :is(.t-Form-label,.t-Form-labelContainer,.a-Form-label) {
+  color: var(--af-text-2) !important;
+  opacity: 1 !important;
+}
+html body .t-Form-fieldContainer:focus-within .t-Form-label { color: var(--af-primary) !important; }
+html body .t-Form-fieldContainer .t-Form-error { color: var(--af-danger) !important; }
+html body .t-Form-fieldContainer :is(.t-Form-itemText,.t-Form-inlineHelp) { color: var(--af-text-3) !important; }
+html body .t-Form-inputContainer :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=button]):not([type=submit]),select,textarea) {
+  color: var(--af-text) !important;
+  background-color: var(--af-surface) !important;
+  border-color: var(--af-border-strong);
+}
+html body .t-Form-inputContainer :is(input,textarea)::placeholder { color: var(--af-text-3); opacity: 1; }
+html body .t-Form-inputContainer select option { color: var(--af-text); background: var(--af-surface); }
+html body .t-Form-inputContainer :is(input,select,textarea):focus-visible { outline: 2px solid var(--af-focus); outline-offset: 1px; }
+html body .t-Form-inputContainer :is(input,select,textarea):is([aria-invalid=true],.apex-page-item-error) { border-color: var(--af-danger) !important; }
+html body .t-Form-inputContainer :is(input,select,textarea):disabled { opacity: .65; }
+/* Native interactive report header, cells, hover, selected rows and tools. */
+html body :is(.a-IRR,.a-IRR-container,.a-IRR-toolbar,.a-IRR-content,.a-IRR-paginationWrap) {
+  color: var(--af-text) !important;
+  background-color: var(--af-surface) !important;
+  border-color: var(--af-border) !important;
+}
+html body :is(.a-IRR-table,.t-Report-report) { background: var(--af-surface); color: var(--af-text); }
+html body :is(.a-IRR-table th,.a-IRR-header,.a-IRR-headerLink,.t-Report-colHead) {
+  background-color: var(--af-surface-2) !important;
+  color: var(--af-text) !important;
+  border-color: var(--af-border) !important;
+  font-weight: 600;
+}
+html body :is(.a-IRR-table th,.t-Report-colHead) a { color: var(--af-primary) !important; }
+html body :is(.a-IRR-table,.t-Report-report) tbody tr > td {
+  color: var(--af-text) !important;
+  background-color: var(--af-surface) !important;
+  border-color: var(--af-border) !important;
+}
+html body :is(.a-IRR-table,.t-Report-report) tbody tr:nth-child(even) > td { background-color: var(--af-report-stripe) !important; }
+html body :is(.a-IRR-table,.t-Report-report) tbody tr:is(:hover,:focus-within) > td { background-color: var(--af-report-hover) !important; }
+html body :is(.a-IRR-table,.t-Report-report) tbody tr:is(.is-selected,[aria-selected=true]) > td { background-color: var(--af-report-selected) !important; }
+html body :is(.a-IRR-toolbar,.a-IRR-controls,.a-IRR-paginationWrap) :is(.a-Button,.t-Button):not(.a-Button--hot):not(.t-Button--hot),
+html body .t-Form-inputContainer .a-Button:not(.a-Button--hot) {
+  background-color: var(--af-surface-2) !important;
+  color: var(--af-text) !important;
+  border-color: var(--af-border-strong) !important;
+}
+html body :is(.a-IRR-toolbar,.a-IRR-controls) input { background: var(--af-surface); color: var(--af-text); border-color: var(--af-border-strong); }
+html body :is(.t-Footer,.t-Footer-body,.t-Dialog,.t-Dialog-body,.t-Dialog-footer) {
+  background-color: var(--af-bg) !important;
+  color: var(--af-text-2) !important;
+  border-color: var(--af-border) !important;
+}
+/* Modal iframes have a narrow viewport even on desktop: never show app tabs in them. */
+html body:is(.t-Dialog-page,.t-Dialog-page--standard,.t-Dialog-page--wizard) :is(.af-mobile-nav-region,.af-mobile-nav),
+html body .t-Dialog :is(.af-mobile-nav-region,.af-mobile-nav) {
+  display: none !important;
+}
+html body:is(.t-Dialog-page,.t-Dialog-page--standard,.t-Dialog-page--wizard).af-mobile-shell .t-Body-content { padding-bottom: 0 !important; }
+.af-config-section { margin-block: 20px 28px; }
+.af-config-section > h2 { font-size: 1.125rem; margin: 0 0 12px; color: var(--af-text); }
+@media(max-width:767px) {
+  html body .a-IRR-tableContainer { overflow-x: auto; max-width: 100%; }
+  html body .t-Form-inputContainer :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea) { font-size: 16px; max-width: 100%; }
+}
