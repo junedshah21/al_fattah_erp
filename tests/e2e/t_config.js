@@ -28,6 +28,10 @@ async function openRow(page, text) {
   await row.locator('td.a-IRR-linkCol a').click();
 }
 (async () => {
+  const localOnly = value => { const u = new URL(value); return u.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(u.hostname); };
+  if (!localOnly(BASE) || !localOnly(APP)) throw Error('Isolated local QA only');
+  const tenantId = db('sql', "select tenant_id from saas_tenants where contact_email='demo.owner@example.com' and provisioning_key like 'TEST-%'");
+  if (!/^\d+$/.test(tenantId)) throw Error('Exactly one synthetic workspace is required');
   const pw = fs.readFileSync(S + '/devuser_pw', 'utf8').trim();
   const browser = await chromium.launch();
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
@@ -44,7 +48,7 @@ async function openRow(page, text) {
   check('settings: save closes dialog', await dlgSubmit(page, f, 'Save'));
   let t = await irText(page);
   check('settings: new value and CUSTOM source shown', /45/.test(t) && /Customized/.test(t));
-  check('settings: stored server-side', db('sql', "select setting_value from saas_tenant_settings where tenant_id = 1020 and setting_code = 'SESSION_TIMEOUT_MINUTES'") === '45');
+  check('settings: stored server-side', db('sql', `select setting_value from saas_tenant_settings where tenant_id = ${tenantId} and setting_code = 'SESSION_TIMEOUT_MINUTES'`) === '45');
   await openRow(page, 'session timeout'); f = await dialog(page, 1181);
   await f.fill('#P1181_NUM', '999999');
   await f.click('button:has-text("Save")'); await page.waitForTimeout(2500);
@@ -62,7 +66,7 @@ async function openRow(page, text) {
   await page.fill('#P1010_WEBSITE', 'https://www.example.com');
   await submit(page, 'button:has-text("Save profile")');
   check('profile: saved', (await messages(page)).join(' ').includes('Organization profile saved'));
-  check('profile: value persisted', db('sql', 'select contact_phone from saas_tenants where tenant_id = 1020') === phone);
+  check('profile: value persisted', db('sql', `select contact_phone from saas_tenants where tenant_id = ${tenantId}`) === phone);
 
   // 3 invitations (screen 14) + public acceptance
   const invitee = `e2e.invitee.${stamp}@example.com`;
@@ -81,7 +85,9 @@ async function openRow(page, text) {
   const guest = await (await browser.newContext()).newPage();
   await guest.goto(BASE + '/accept-invitation?p9130_token=not-a-real-token', { waitUntil: 'networkidle' });
   check('accept: invalid token refused', (await guest.innerText('body')).includes('not valid'));
-  const local = link.replace(/^https?:\/\/[^/]+\/ords\/r\/aferp\/al-fattah-erp/, BASE);
+  const invitationUrl = new URL(link);
+  if (!invitationUrl.pathname.endsWith('/accept-invitation') || !invitationUrl.searchParams.has('p9130_token')) throw Error('Invalid synthetic invitation link');
+  const local = BASE + '/accept-invitation' + invitationUrl.search;
   await guest.goto(local, { waitUntil: 'networkidle' });
   check('accept: org shown', (await guest.innerText('body')).includes('Demo Trading'));
   await guest.fill('#P9130_PASSWORD', 'short');
@@ -131,7 +137,7 @@ async function openRow(page, text) {
   await page.waitForTimeout(3000); f = await dialog(page, 1371);
   const key = (await f.innerText('body').catch(() => ''));
   const km = key.match(/af_[A-Za-z0-9]+\.[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{6,}\.[A-Za-z0-9_-]{20,}/);
-  check('api: key shown once after create', !!km, km ? km[0].slice(0, 8) + '...' : key.slice(0, 120));
+  check('api: key shown once after create', !!km, km ? 'One-time credential detected (redacted)' : 'One-time credential missing');
   check('api: only a hash is stored', km && db('sql', `select count(*) from cfg_api_clients where secret_hash like '%${km[0].split('.')[1]}%'`) === '0');
   await f.click('button:has-text("Close")');
   await open(page, 1370, sess);
@@ -169,8 +175,8 @@ async function openRow(page, text) {
   await f.selectOption('#P1491_PERIOD', 'YEARLY');
   check('plans: request sent', await dlgSubmit(page, f, 'Send request'));
   check('plans: recorded as billing request, plan unchanged',
-        db('sql', "select count(*) from saas_support_requests where tenant_id = 1020 and category = 'BILLING' and subject like 'Plan change request: Starter%'") !== '0' &&
-        db('sql', "select p.plan_code from saas_subscriptions s join saas_plans p on p.plan_id = s.plan_id where s.tenant_id = 1020 and s.is_current = 'Y'") === 'TRIAL');
+        db('sql', `select count(*) from saas_support_requests where tenant_id = ${tenantId} and category = 'BILLING' and subject like 'Plan change request: Starter%'`) !== '0' &&
+        db('sql', `select p.plan_code from saas_subscriptions s join saas_plans p on p.plan_id = s.plan_id where s.tenant_id = ${tenantId} and s.is_current = 'Y'`) === 'TRIAL');
 
   // 8 generic CRUD (screen 4: departments): create, edit, deactivate, duplicate check
   const code = 'E2E' + stamp;
