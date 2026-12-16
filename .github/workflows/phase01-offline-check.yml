@@ -33,6 +33,7 @@ jobs:
           python3 scripts/prepare_phase01_qa.py --self-test
           python3 scripts/verify_oracle_test_evidence.py --self-test
           node --check tests/e2e/t_config_all_screens.js
+          node --check tests/e2e/t_platform_access.js
           python3 scripts/prepare_phase01_qa.py --output "$RUNNER_TEMP/af-qa"
           node scripts/build_phase01_sql.mjs --schema AFERP_QA --mode hardened --output "$RUNNER_TEMP/af-hardened"
           node scripts/build_phase01_sql.mjs --schema AFERP_QA --mode qa --output "$RUNNER_TEMP/af-db-qa"
