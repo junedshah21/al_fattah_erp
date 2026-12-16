@@ -68,6 +68,13 @@ members=[form,
    end if;
    apex_authentication.login(p_username=>upper(trim(:P9999_USERNAME)),p_password=>:P9999_PASSWORD);
  end;""",when_button="login")]
+P.ASIDE = """<div class="af-auth-aside-inner">
+  <div class="af-logo">{logo}</div>
+  <h2>International ERP. <em>Private evaluation.</em></h2>
+  <p>Explore the original Al Fattah design in your hosted Oracle APEX workspace.</p>
+  <ul class="af-auth-points"><li>57 configuration screen previews</li><li>Session-only synthetic sample forms</li><li>Oracle APEX Accounts authentication</li><li>No existing ERP records or live commercial operations</li></ul>
+  <div class="af-auth-foot">&copy; Al Fattah ERP · Evaluation only</div>
+</div>"""
 A.write_page(P.auth_shell(9999,"Login","LOGIN","Sign in | Al Fattah ERP Evaluation",
   "Welcome back","Private evaluation only. Sign in with your dedicated Oracle APEX account.",members))
 def esc(s):return html.escape(str(s),quote=True)
