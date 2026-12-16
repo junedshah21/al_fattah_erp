@@ -35,13 +35,14 @@ const local = value => {
               const denied=[...document.querySelectorAll('.t-Alert--danger,.apex-page-error,.a-Notification--error,.t-Alert-body')]
                 .some(el=>visible(el)&&/not authorized|access denied|not permitted|authorization|not have permission|access.*restricted/i.test(el.textContent));
               return {id:String(window.apex?.env?.APP_PAGE_ID||''),denied,
-                report:[...document.querySelectorAll('.a-IRR-table,.af-kpis,.af-cfg-grid')].some(visible),
+                report:[...document.querySelectorAll('.a-IRR-table,.af-kpis,.af-cfg-grid,.a-IRR-noDataMsg')].some(visible),
+                emptyReport:[...document.querySelectorAll('.a-IRR-noDataMsg')].some(visible),
                 fatal:[...document.querySelectorAll('.t-Alert--danger,.apex-page-error,.a-Notification--error')].some(visible)};
             });
             // Reject ambiguous redirects, generic crashes and error pages as evidence of denial.
             if(account.allowed)passed=!!response?.ok()&&state.id===String(id)&&state.report&&!state.fatal&&!errors.length;
             else passed=state.denied&&!state.report&&!errors.length;
-            reason=passed?'':'Expected '+(account.allowed?'authorized report':'explicit denial without report content');
+            reason=passed?'':'Expected '+(account.allowed?'authorized report':'explicit denial without report content')+'; page='+state.id+'; http='+String(response?.status()||0)+'; report='+state.report+'; empty='+state.emptyReport+'; fatal='+state.fatal+'; denied='+state.denied+'; JS errors='+errors.length;
           }catch(e){reason='Navigation failed: '+e.name;}
           const role=account.allowed?'SUPER_ADMIN':'TENANT_OWNER';
           results.push({id,role,passed,reason});
