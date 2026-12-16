@@ -1,6 +1,6 @@
 """Platform administration: initial read-only, super-admin-only increment.
 
-Only the explicit deletion preview metadata action is writable. Never enable exports, deletion, email dispatch or billing here.
+Only draft-price and deletion-review metadata actions are writable. Never enable exports, deletion, email dispatch or billing here.
 The existing app-wide page registry guard is complemented by a per-page
 server guard and an independent SQL predicate on each report.
 This module is source-level work pending SQLcl validation and Oracle runtime tests.
@@ -220,6 +220,24 @@ begin
     || l_pending || '</strong></div></div></div>';
 end;"""
     p.add(A.region_plsql("metrics", "Platform metrics", 10, body))
+    sections = (
+        ("Customer operations", 8010, 8020, 8070, 8080, 8090),
+        ("Plans and commercial settings", 8030, 8040, 8050, 8060),
+        ("Retention and security", 8100, 8110, 8120, 8180, 8190),
+        ("Platform operations", 8130, 8140, 8150, 8160, 8170, 8200),
+    )
+    cards = []
+    for title, *ids in sections:
+        cards.append('<h2 class="af-section-title">' + A.esc_html(title) + '</h2><div class="af-cfg-grid">')
+        for pid, label, _, _, desc in REPORTS:
+            if pid not in ids:
+                continue
+            cards.append('<a class="af-cfg-card" href="f?p=&APP_ID.:' + str(pid) + ':&SESSION.">'
+                         '<span class="af-cfg-card__icon"><span class="fa fa-shield" aria-hidden="true"></span></span>'
+                         '<span class="af-cfg-card__body"><strong>' + A.esc_html(label) + '</strong><span>'
+                         + A.esc_html(desc) + '</span></span><span class="fa fa-angle-right af-cfg-card__go" aria-hidden="true"></span></a>')
+        cards.append('</div>')
+    p.add(A.region_static("admin-navigation", "Administration sections", 20, "".join(cards)))
     A.write_page(p)
 
 def report(pid, title, table, names, desc):
@@ -244,10 +262,54 @@ def report(pid, title, table, names, desc):
         columns.append((name, {"dt": "number"} if kind == "number" else {}))
     q = ("select " + ", ".join(projections) + " from " + table
          + " where (select saas_ctx.platform_role from dual) = 'SUPER_ADMIN'")
+    if pid == 8070:
+        q += " and policy_code = 'TRIAL_EXPIRY'"
+    if pid == 8090:
+        q += " and policy_code = 'FREE_INACTIVITY'"
     p.add(X.ir_region("report", title, 20, q, columns, cols[0], export=False, page_id=pid))
+    if pid == 8040:
+        price_draft(p)
+    if pid == 8100:
+        cancel_deletion(p)
     if pid == 8110:
         deletion_preview(p)
     A.write_page(p)
+
+def price_draft(p):
+    p.add(A.region_static("price-draft", "Prepare a new USD price", 30,
+                          '<p>Draft prices do not affect current subscriptions or start payments. '
+                          'Activation requires separate commercial review.</p>',
+                          template="@/standard", css="af-form-card"),
+          P.select("P8040_PLAN_ID", 10, "price-draft", "Paid plan",
+                   lov_sql="select plan_name d, plan_id r from saas_plans where plan_type='PAID' and status='ACTIVE' "
+                           "and (select saas_ctx.platform_role from dual)='SUPER_ADMIN' order by display_order"),
+          P.select("P8040_PERIOD", 20, "price-draft", "Billing period",
+                   static="STATIC2:Monthly;MONTHLY,Yearly;YEARLY"),
+          P.text("P8040_AMOUNT", 30, "price-draft", "Amount (USD)", maxlen=13,
+                 help_="Use a decimal point and up to two fractional digits."),
+          P.text("P8040_EFFECTIVE", 40, "price-draft", "Proposed effective date (YYYY-MM-DD)", maxlen=10),
+          A.button("price-save", "SAVE_DRAFT", "Save price draft", 10, "price-draft", hot=True),
+          A.process_code("price-save", "Create price draft", 30,
+                         "saas_admin_ops.create_price_draft(:P8040_PLAN_ID,:P8040_PERIOD,:P8040_AMOUNT,:P8040_EFFECTIVE);",
+                         when_button="price-save", success="Draft saved. Existing pricing has not changed."))
+
+
+def cancel_deletion(p):
+    p.add(A.region_static("cancel-deletion", "Cancel a pending deletion", 30,
+                          '<p>Cancellation prevents this queue entry from being executed. '
+                          'It does not restore previously deleted data.</p>',
+                          template="@/standard", css="af-form-card"),
+          P.select("P8100_DELETION_ID", 10, "cancel-deletion", "Deletion queue entry",
+                   lov_sql="select 'Queue ' || deletion_id || ' / tenant ' || tenant_id d, deletion_id r "
+                           "from saas_deletion_queue where status in ('PENDING_REVIEW','DRY_RUN_DONE','APPROVED','BLOCKED') "
+                           "and (select saas_ctx.platform_role from dual)='SUPER_ADMIN' order by deletion_id"),
+          P.text("P8100_REASON", 20, "cancel-deletion", "Cancellation reason", maxlen=400),
+          A.button("cancel-queued", "CANCEL_QUEUED", "Cancel deletion", 10, "cancel-deletion",
+                   confirm="Cancel this deletion queue entry? No business records will be deleted."),
+          A.process_code("cancel-queued", "Cancel queue entry", 30,
+                         "saas_admin_ops.cancel_pending_deletion(:P8100_DELETION_ID,:P8100_REASON);",
+                         when_button="cancel-queued", success="Deletion queue entry cancelled."))
+
 
 def deletion_preview(p):
     # Only count rows and store the review report. Never approve or execute deletion.
