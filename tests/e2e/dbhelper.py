@@ -9,6 +9,12 @@ pw = open(os.path.join(_dir, "aferp_pw")).read().strip()
 con = oracledb.connect(user=os.environ.get("AF_DB_USER", "AFERP"), password=pw,
                        dsn=os.environ.get("AF_DB_DSN", "localhost:1521/FREEPDB1"))
 cur = con.cursor()
+# This helper deliberately exposes DEV fixture capabilities. Refuse any non-QA target.
+cur.execute("select sys_context('USERENV','SESSION_USER'),saas_util.setting('ENVIRONMENT_TYPE','MISSING'),saas_email.provider,saas_util.setting('DESTRUCTIVE_JOBS_ENABLED','MISSING'),saas_util.setting('LIVE_PAYMENTS_ENABLED','MISSING'),saas_util.setting('AI_PAID_USAGE_ENABLED','MISSING') from dual")
+schema, environment, email_provider, destructive, payments, paid_ai = cur.fetchone()
+if schema not in ("AFERP_QA", "AFERP_DEV") or environment not in ("DEV", "TEST") or email_provider != "LOG_ONLY" or (destructive, payments, paid_ai) != ("N", "N", "N"):
+    con.close()
+    raise SystemExit("Unsafe database target: DEV browser helper refused")
 cmd = sys.argv[1]
 if cmd == "captcha":
     ans = cur.var(str)
