@@ -33,7 +33,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/apex.zip" -d "$RUNNER_TEMP/af-apex"
           chmod -R a+rX "$RUNNER_TEMP/af-apex" "$RUNNER_TEMP/af-db"
           chmod a+w "$RUNNER_TEMP/af-apex/apex"
-          docker pull ghcr.io/gvenzl/oracle-free:23.26.4-slim-faststart
+          docker pull ghcr.io/gvenzl/oracle-free:23.26.4-full-faststart
       - name: Start disposable database (no published ports)
         run: |
           set -euo pipefail
@@ -47,12 +47,16 @@ jobs:
             --env ORACLE_PASSWORD="$sys_pw" \
             --volume "$RUNNER_TEMP/af-apex/apex:/af-apex:rw" \
             --volume "$RUNNER_TEMP/af-db:/af-db:ro" \
-            ghcr.io/gvenzl/oracle-free:23.26.4-slim-faststart
+            ghcr.io/gvenzl/oracle-free:23.26.4-full-faststart
           for i in $(seq 1 90); do
             if docker exec af-oracle healthcheck.sh >/dev/null 2>&1; then echo "Disposable DB ready"; exit 0; fi
             sleep 5
           done
           echo "Database readiness timed out"; exit 1
+      - name: Verify XML DB prerequisite
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'whenever sqlerror exit sql.sqlcode' 'alter session set container=FREEPDB1;' "select comp_id,version,status from dba_registry where comp_id='XDB';" "declare n number; begin select count(*) into n from dba_registry where comp_id='XDB' and status='VALID'; if n<>1 then raise_application_error(-20990,'Required XML DB component unavailable'); end if; end;" '/' 'exit' | docker exec -i af-oracle sqlplus -s '/ as sysdba'
       - name: Install APEX 26.2 inside disposable PDB
         run: |
           set -euo pipefail
