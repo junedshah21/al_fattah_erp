@@ -1099,6 +1099,35 @@ end;
 /
 
 
+prompt == 23. International reference integrity ==================================
+declare
+  l_n number;
+begin
+  select count(*) into l_n from cfg_countries where status='ACTIVE';
+  aferp_test.ok('INTREF-01 country reference coverage',l_n>=249);
+  select count(*) into l_n from cfg_currencies
+    where (currency_code='JPY' and minor_units=0) or (currency_code='KWD' and minor_units=3)
+       or (currency_code in ('INR','USD','EUR','AED') and minor_units=2);
+  aferp_test.ok('INTREF-02 zero two and three decimal currency precision',l_n=6);
+  select count(*) into l_n from cfg_countries
+    where (country_code='AE' and default_currency='AED' and postal_code_regex is null)
+       or (country_code='IN' and default_currency='INR' and regexp_like('400076',postal_code_regex));
+  aferp_test.ok('INTREF-03 UAE flexible address and Indian PIN rule',l_n=2);
+  select count(*) into l_n from cfg_languages where
+    (language_code='en' and ui_available='Y' and text_direction='LTR')
+    or (language_code='ar' and ui_available='N' and text_direction='RTL');
+  aferp_test.ok('INTREF-04 honest English UI and Arabic RTL metadata',l_n=2);
+  select count(*) into l_n from cfg_time_zones
+   where (tz_name='Asia/Kolkata' and country_code='IN' and utc_offset='+05:30')
+      or (tz_name='Asia/Dubai' and country_code='AE' and utc_offset='+04:00')
+      or tz_name in ('America/New_York','Europe/London');
+  aferp_test.ok('INTREF-05 international time zone catalogue',l_n=4);
+  select count(*) into l_n from cfg_cities where tenant_id is null;
+  aferp_test.ok('INTREF-06 global city reference coverage',l_n>=1282);
+end;
+/
+
+
 exec aferp_test.cleanup
 exec aferp_test.summary
 begin
