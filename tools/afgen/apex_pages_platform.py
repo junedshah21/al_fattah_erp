@@ -282,7 +282,53 @@ def report(pid, title, table, names, desc):
         cancel_deletion(p)
     if pid == 8110:
         deletion_preview(p)
+    if pid == 8170:
+        global_reference_reports(p)
+    if pid == 8200:
+        health_reports(p)
     A.write_page(p)
+
+def global_reference_reports(p):
+    # Shared master records only. Tenant extensions never appear in this catalog.
+    specs = [
+        ("currencies", "Currencies", "cfg_currencies", "currency_code currency_name symbol minor_units status", ""),
+        ("languages", "Languages", "cfg_languages", "language_code locale_code language_name native_name text_direction ui_available status", ""),
+        ("time-zones", "Time zones", "cfg_time_zones", "tz_name country_code utc_offset is_primary status", ""),
+        ("subdivisions", "Global subdivisions", "cfg_subdivisions", "subdivision_id country_code subdivision_code subdivision_name status", " and tenant_id is null"),
+        ("cities", "Global cities", "cfg_cities", "city_id country_code city_name subdivision_id status", " and tenant_id is null"),
+    ]
+    for i, (ident, title, table, names, extra) in enumerate(specs, start=1):
+        cols = names.split()
+        q = ("select " + ", ".join(cols) + " from " + table
+             + " where (select saas_ctx.platform_role from dual) = 'SUPER_ADMIN'" + extra)
+        definitions = [(n, {"dt": "number"} if n.endswith("_id") or n == "minor_units" else {}) for n in cols]
+        p.add(A.region_static(ident + "-heading", title, 30+i*20,
+                              '<h2 class="af-section-title">' + A.esc_html(title) + '</h2>'))
+        p.add(X.ir_region(ident, title, 40+i*20, q, definitions, cols[0], export=False, page_id=8170))
+
+
+def health_reports(p):
+    p.add(A.region_static("health-heading", "Execution and errors", 40,
+                          '<h2 class="af-section-title">Recent task executions</h2>'
+                          '<p>Stored execution metadata. No task is started from this page.</p>'))
+    p.add(X.ir_region("task-runs", "Task execution history", 50,
+                      "select run_id, task_code, to_char(started_at,'YYYY-MM-DD HH24:MI:SS') started_at, "
+                      "to_char(finished_at,'YYYY-MM-DD HH24:MI:SS') finished_at, rows_processed, status "
+                      "from saas_task_runs where (select saas_ctx.platform_role from dual)='SUPER_ADMIN'",
+                      [(n, {"dt":"number"} if n in ("run_id","rows_processed") else {})
+                       for n in ("run_id","task_code","started_at","finished_at","rows_processed","status")],
+                      "run_id", export=False, page_id=8200))
+    p.add(A.region_static("errors-heading", "Application errors", 60,
+                          '<h2 class="af-section-title">Application error metadata</h2>'
+                          '<p>Internal stack traces and customer content are excluded.</p>'))
+    p.add(X.ir_region("error-metadata", "Application errors", 70,
+                      "select error_id, reference_code, to_char(occurred_at,'YYYY-MM-DD HH24:MI:SS') occurred_at, "
+                      "severity, app_id, page_id, error_code, status from saas_error_log "
+                      "where (select saas_ctx.platform_role from dual)='SUPER_ADMIN'",
+                      [(n, {"dt":"number"} if n in ("error_id","app_id","page_id") else {})
+                       for n in ("error_id","reference_code","occurred_at","severity","app_id","page_id","error_code","status")],
+                      "error_id", export=False, page_id=8200))
+
 
 def plan_copy(p):
     p.add(A.region_static("plan-copy", "Edit public plan information", 30,
