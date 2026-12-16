@@ -23,9 +23,9 @@ A.scaffold()
 app=A.application()
 drop={"databaseSession","authentication","authorization","errorHandling","progressiveWebApp","javaScript"}
 app.members=[m for m in app.members if getattr(m,"name",None) not in drop]
-app.props["version"]="Development 1.1 - Theme correction, persistent masters"
+app.props["version"]="Development 1.2 - Theme and device settings, persistent masters"
 app.members=[m for m in app.members if getattr(m,"name",None)!="css"]
-app.add(g("css",fileUrls="#APP_FILES#css/aferp#MIN#.css?v=dev11"))
+app.add(g("css",fileUrls="#APP_FILES#css/aferp#MIN#.css?v=dev12"))
 app.add(g("authentication",scheme="@evaluation-accounts"),
         g("authorization",scheme="@evaluation-owner",runOnPublicPages=False),
         g("javaScript",fileUrls="#APP_FILES#js/aferp#MIN#.js?v=dev1"),
@@ -245,7 +245,7 @@ page(9000,"App settings","Make the development workspace comfortable on your dev
    <section class="af-card"><h2>Connection</h2><p id="af-network-state" role="status">Checking connection...</p><p>Record editing needs a connected APEX session. No offline transactions, sync or push notifications are enabled.</p></section>
    <section class="af-card"><h2>Account</h2><p>Private development account. Do not enter customer information.</p><a class="t-Button af-touch" href="&LOGOUT_URL.">Sign out</a></section>
   </div>""")
-],group="workspace")
+],mode="DEVICE SETTINGS",group="workspace")
 # Replace the selected preview screens with native persistent report/modal pages.
 entities=DEV.prepare(A,X,C)
 DEV.pages(A,X,C,entities,banner)
