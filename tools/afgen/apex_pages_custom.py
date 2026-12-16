@@ -724,11 +724,31 @@ end;"""
     hq = """select subscription_id, plan_id, initcap(billing_period) billing_period, to_char(start_date, 'YYYY-MM-DD') start_date,
        to_char(end_date, 'YYYY-MM-DD') end_date, initcap(source) source, status, is_current
   from saas_subscriptions_v"""
+    downgrade_guard = "saas_authz.is_owner = 'Y' and saas_subscription.current_plan_code(saas_ctx.tenant_id) = 'TRIAL'"
+    downgrade_info = """declare l_blockers varchar2(4000);
+begin
+  if nvl(saas_authz.is_owner,'N') <> 'Y' then return null; end if;
+  l_blockers := saas_subscription.downgrade_blockers(saas_ctx.tenant_id,'FREE');
+  return '<div class="af-callout af-callout--info"><div><strong>Free Forever</strong><p>'
+    || 'An eligible trial workspace can explicitly switch to Free Forever. The system checks all applicable limits, '
+    || 'trial grace eligibility and pending retention actions before changing the subscription. No records will be deleted.</p>'
+    || case when l_blockers is not null then '<p><strong>Current quota blockers:</strong> '
+            || apex_escape.html(l_blockers) || '</p>'
+       else '<p>Current usage fits the Free Forever limits. Other eligibility checks are performed on submission.</p>' end
+    || '</div></div>';
+end;"""
     t, d = "Current Subscription", "Your plan, its status and important dates."
     A.write_page(page(1480, t, "SUB.SUBSCRIPTION", 48, [
         head(48, t, d, sec), A.region_plsql("current", "Current plan", 8, body),
         X.ir_region("report", "Subscription history", 10, hq, hist_cols, "subscription_id", page_id=1480,
-                    no_data="No subscription history.")]))
+                    no_data="No subscription history."),
+        A.region_plsql("free-downgrade", "Switch to Free Forever", 30, downgrade_info).add(A.cond_expr(downgrade_guard)),
+        A.button("free-downgrade-submit", "FREE_DOWNGRADE", "Switch to Free Forever", 40, "free-downgrade",
+                 hot=True, condition=A.cond_expr(downgrade_guard),
+                 confirm="Switch this trial workspace to Free Forever? The premium trial cannot be restarted."),
+        api_process("free-downgrade-submit", "Confirm Free Forever transition", 40,
+                    "saas_subscription.downgrade_to_free(saas_ctx.tenant_id);",
+                    when_button="free-downgrade-submit", success="Your workspace is now on Free Forever.")]))
 
     # 49 available plans (shared rendering with the public pricing page)
     t, d = "Available Plans", "Compare plans and request a change."
