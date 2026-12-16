@@ -1,0 +1,104 @@
+page 9113 (
+    name: Password Changed
+    alias: RESET-DONE
+    title: Password changed | Al Fattah ERP
+    appearance {
+        pageTemplate: @/minimal-no-navigation
+        templateOptions: #DEFAULT#
+        cssClasses: af-auth-page
+    }
+    navigation {
+        cursorFocus: firstItemOnPage
+        warnOnUnsavedChanges: false
+    }
+    security {
+        authentication: public
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+
+    region brand-panel (
+        name: Brand Panel
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-auth-aside-inner">
+                  <div class="af-logo"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#101B2D"/><defs><linearGradient id="afAsideG" gradientUnits="userSpaceOnUse" x1="13" y1="49" x2="50" y2="15"><stop offset="0" stop-color="#167E70"/><stop offset="1" stop-color="#32C7AF"/></linearGradient></defs><g fill="none" stroke="url(#afAsideG)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 49 L31 15 L50 15"/><path d="M31 15 L31 49"/><path d="M20.4 35 L45 35"/></g><circle cx="48.5" cy="47.5" r="3.6" fill="#D1AB70"/></svg><span>Al Fattah <b>ERP</b></span></div>
+                  <h2>One Platform. <em>Limitless Possibilities.</em></h2>
+                  <p>Set up your organization, companies and branches once, then grow into every module as it is released.</p>
+                  <ul class="af-auth-points">
+                    <li>Free Forever plan &mdash; no credit card required</li>
+                    <li>90 days of Premium features for new workspaces</li>
+                    <li>Your data is isolated per workspace and encrypted where it matters</li>
+                    <li>Built for international businesses: any country, currency and time zone</li>
+                  </ul>
+                  <div class="af-auth-foot">&copy; Al Fattah ERP</div>
+                </div>
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+            columnSpan: 6
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-auth-aside
+        }
+    )
+
+    region form-panel (
+        name: Form Panel
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-logo af-auth-mobile-logo"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#101B2D"/><defs><linearGradient id="afMobG" gradientUnits="userSpaceOnUse" x1="13" y1="49" x2="50" y2="15"><stop offset="0" stop-color="#167E70"/><stop offset="1" stop-color="#32C7AF"/></linearGradient></defs><g fill="none" stroke="url(#afMobG)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 49 L31 15 L50 15"/><path d="M31 15 L31 49"/><path d="M20.4 35 L45 35"/></g><circle cx="48.5" cy="47.5" r="3.6" fill="#D1AB70"/></svg><span>Al Fattah <b>ERP</b></span></div><h1>All set</h1><p class="af-sub">You can now sign in with your new password.</p>
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+            startNewRow: false
+            columnSpan: 6
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-auth-main af-auth-panel
+        }
+    )
+
+    region done (
+        name: Done
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                begin
+                  if saas_auth.reset_state <> 'COMPLETED' then
+                    return '<div class="af-callout af-callout--warning">This reset is not complete. '
+                        || '<a href="' || apex_page.get_url(p_page => 9110) || '">Start again</a>.</div>';
+                  end if;
+                  return '<div class="af-callout af-callout--success"><div><strong>Your password has been changed.</strong> '
+                      || 'Other sessions were signed out. We also sent a confirmation email.</div></div>'
+                      || '<p style="margin-top:16px"><a class="af-btn af-btn--primary af-btn-block" href="'
+                      || apex_page.get_url(p_page => 'LOGIN') || '">Sign in</a></p>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 30
+            slot: subRegions
+            parentRegion: @form-panel
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+)

@@ -4,6 +4,9 @@ create or replace package saas_error authid definer as
      only in SAAS_ERROR_LOG (platform-admin view). Constraint names are mapped to messages. */
   function handle(p_error in apex_error.t_error) return apex_error.t_error_result;
   function log_error(p_code in varchar2, p_public in varchar2, p_detail in varchar2, p_severity in varchar2 default 'ERROR') return varchar2;
+  /* Friendly text for an exception caught in page code (validations returning error text):
+     [AF:xxx] errors map to SAAS_MESSAGES; anything else is logged and shown as a reference code. */
+  function message_for(p_sqlcode in number, p_sqlerrm in varchar2, p_backtrace in varchar2 default null) return varchar2;
 end saas_error;
 /
 create or replace package body saas_error as
@@ -33,6 +36,18 @@ create or replace package body saas_error as
     if l_name like '%\_CK%' escape '\' then return saas_util.msg('VAL-006'); end if;
     return null;
   end constraint_message;
+
+  function message_for(p_sqlcode in number, p_sqlerrm in varchar2, p_backtrace in varchar2 default null) return varchar2 is
+    l_code varchar2(30) := saas_util.error_code_of(p_sqlerrm);
+  begin
+    if l_code is not null then
+      if l_code like 'SEC-%' then
+        return saas_util.msg('ERR-001', log_error(l_code, null, p_sqlerrm || chr(10) || p_backtrace, 'WARNING'));
+      end if;
+      return saas_util.friendly_message(p_sqlerrm);
+    end if;
+    return saas_util.msg('ERR-001', log_error('ORA' || p_sqlcode, null, p_sqlerrm || chr(10) || p_backtrace));
+  end message_for;
 
   function handle(p_error in apex_error.t_error) return apex_error.t_error_result is
     l_result apex_error.t_error_result;

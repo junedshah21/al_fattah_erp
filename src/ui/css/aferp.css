@@ -137,8 +137,9 @@ html.af-dark {
   color-scheme: dark;
 }
 
-/* 3 ─ Universal Theme mapping (variables documented by Theme Roller) ------- */
-:root, html.af-dark {
+/* 3 ─ Universal Theme mapping (variables documented by Theme Roller) -------
+   html:root outranks the theme style's :root declarations whatever the load order. */
+html:root, html.af-dark:root {
   --ut-body-background-color: var(--af-bg);
   --ut-body-text-color: var(--af-text);
   --ut-component-background-color: var(--af-surface);
@@ -157,6 +158,21 @@ html.af-dark {
   --ut-nav-text-color: var(--af-nav-text);
   --ut-palette-primary: var(--af-primary);
   --ut-palette-primary-contrast: var(--af-on-primary);
+  --ut-palette-primary-shade: var(--af-primary-soft);
+  --ut-palette-primary-text: var(--af-primary);
+  --ut-component-text-default-color: var(--af-text);
+  --ut-component-text-muted-color: var(--af-text-3);
+  --ut-component-text-title-color: var(--af-text);
+  --ut-region-border-color: var(--af-border);
+  --ut-region-text-color: var(--af-text);
+  --ut-body-title-text-color: var(--af-text);
+  --ut-shadow-sm: var(--af-shadow-1);
+  --ut-shadow-lg: var(--af-shadow-3);
+  --a-button-font-size: .8125rem;
+  --a-button-padding-y: .5625rem;
+  --a-button-padding-x: 1rem;
+  --a-cv-border-radius: var(--af-radius);
+  --a-checkbox-border-radius: 4px;
   --ut-palette-success: var(--af-success);
   --ut-palette-warning: var(--af-warning);
   --ut-palette-danger: var(--af-danger);
@@ -181,6 +197,23 @@ html.af-dark {
   --a-gv-cell-border-color: var(--af-border);
   --a-report-background-color: var(--af-surface);
 }
+
+/* hot buttons: Vita sets colours on the element itself */
+html body .t-Button--hot, html body .a-Button--hot, html body .ui-button--hot, html body .a-CardView-button--hot {
+  --a-button-background-color: var(--af-primary);
+  --a-button-text-color: var(--af-on-primary);
+  --a-button-hover-background-color: var(--af-primary-hover);
+  --a-button-active-background-color: var(--af-primary-hover);
+  --a-button-focus-background-color: var(--af-primary-hover);
+}
+html body .t-Button { font-weight: 600; border-radius: var(--af-radius-sm); transition: background-color var(--af-dur) var(--af-ease), box-shadow var(--af-dur) var(--af-ease), transform var(--af-dur) var(--af-ease); }
+html body .t-Button:active { transform: translateY(1px); }
+html body .t-Form-inputContainer .apex-item-text, html body .t-Form-inputContainer .apex-item-select,
+html body .t-Form-inputContainer .apex-item-textarea, html body .t-Form-inputContainer .password { transition: border-color var(--af-dur), box-shadow var(--af-dur); }
+html body .t-Form-fieldContainer--floatingLabel .t-Form-inputContainer :is(input, select, textarea):focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--af-primary) 22%, transparent); }
+html body .t-Form-fieldContainer .apex-item-icon { background: transparent !important; color: var(--af-text-3); transition: color var(--af-dur); }
+html body .t-Form-fieldContainer.is-active .apex-item-icon { color: var(--af-primary); }
+.af-btn-block, .af-btn-block.t-Button { width: 100%; justify-content: center; padding-block: .75rem; font-size: var(--af-fs); }
 
 html, body, .t-PageBody, button, input, select, textarea {
   font-family: var(--af-font);
@@ -312,26 +345,50 @@ html.af-dark .af-badge--gold { color: var(--af-gold); }
 .a-IRR-toolbar { background: transparent; }
 
 /* 6 ─ Auth / public pages ----------------------------------------------------- */
-.af-auth { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); background: var(--af-surface); }
-.af-auth-aside { position: relative; overflow: hidden; color: #fff; padding: 56px 56px 40px; display: flex; flex-direction: column;
+/* page CSS class af-auth-page on the Minimal (No Navigation) template: two full-height columns */
+.af-auth-page .t-Header, .af-auth-page .t-Footer, .af-auth-page .t-Body-title, .af-auth-page #t_Body_content_offset { display: none !important; }
+.af-auth-page .t-Body-main, .af-auth-page .t-Body-content, .af-auth-page .t-Body-mainContent { margin: 0 !important; padding: 0 !important; }
+.af-auth-page .t-Body-contentInner { padding: 0 !important; max-width: none; }
+.af-auth-page .t-Body-contentInner > .container { max-width: none; padding: 0; }
+.af-auth-page .t-Body-contentInner > .container > .row { display: flex; min-height: 100vh; margin: 0; }
+.af-auth-page .t-Body-contentInner > .container > .row > .col { padding: 0; max-width: none; }
+.af-auth-page .t-Body-contentInner > .container > .row > .col-start { flex: 1 1 52%; }
+.af-auth-page .t-Body-contentInner > .container > .row > .col-end { flex: 1 1 48%; }
+.af-auth-aside { position: relative; overflow: hidden; color: #fff; padding: 56px 56px 40px; min-height: 100vh; height: 100%; box-sizing: border-box;
   background: radial-gradient(1200px 600px at 10% -10%, #1B3A4F 0%, transparent 60%), radial-gradient(800px 500px at 110% 110%, #0F4A43 0%, transparent 55%), var(--af-navy); }
-.af-auth-aside h2 { font-size: 2.25rem; line-height: 1.15; letter-spacing: -.03em; margin: auto 0 var(--af-s4); font-weight: 700; max-width: 16ch; }
+.af-auth-aside-inner { display: flex; flex-direction: column; min-height: calc(100vh - 96px); }
+.af-auth-aside .af-logo { color: #fff; }
+.af-auth-aside h2 { font-size: clamp(2rem, 3.2vw, 2.75rem); line-height: 1.12; letter-spacing: -.035em; margin: auto 0 var(--af-s4); font-weight: 700; max-width: 15ch; color: #fff; }
 .af-auth-aside h2 em { font-style: normal; color: var(--af-mint); }
 .af-auth-aside p { color: #C9D4E2; font-size: 1rem; max-width: 44ch; margin: 0 0 var(--af-s8); }
-.af-auth-points { list-style: none; padding: 0; margin: 0 0 auto; display: grid; gap: 10px; color: #DCE6F2; font-size: var(--af-fs); }
-.af-auth-points li { display: flex; gap: 10px; align-items: center; }
+.af-auth-points { list-style: none; padding: 0; margin: 0 0 auto; display: grid; gap: 12px; color: #DCE6F2; font-size: var(--af-fs); }
+.af-auth-points li { display: flex; gap: 10px; align-items: center; animation: af-rise .5s var(--af-ease) both; }
+.af-auth-points li:nth-child(2) { animation-delay: .06s; } .af-auth-points li:nth-child(3) { animation-delay: .12s; } .af-auth-points li:nth-child(4) { animation-delay: .18s; }
 .af-auth-points li::before { content: ""; width: 18px; height: 18px; border-radius: 50%; flex: none;
   background: var(--af-mint) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%23101B2D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat; }
 .af-auth-foot { margin-top: var(--af-s10); font-size: var(--af-fs-xs); color: #8FA2BA; }
-.af-auth-main { display: flex; align-items: center; justify-content: center; padding: 40px 24px; background: var(--af-bg); }
-.af-auth-panel { width: 100%; max-width: 440px; }
-.af-auth-panel .af-logo { color: var(--af-text); margin-bottom: var(--af-s8); }
+.af-auth-main { display: flex; flex-direction: column; justify-content: center; min-height: 100vh; box-sizing: border-box;
+  padding: 48px max(24px, calc((100% - 440px) / 2)); background: var(--af-bg); animation: af-fade .4s var(--af-ease) both; }
+.af-auth-main > .t-Region-body, .af-auth-main .t-Region { background: transparent; box-shadow: none; border: 0; }
+.af-auth-mobile-logo { display: none; margin-bottom: var(--af-s6); }
+.af-auth-panel h1 { font-size: 1.875rem; letter-spacing: -.025em; margin: 0 0 6px; color: var(--af-text); font-weight: 700; }
+.af-auth-panel .af-sub { color: var(--af-text-2); margin: 0 0 var(--af-s6); font-size: var(--af-fs-md); }
 .af-auth-panel .af-logo b, .af-public-top .af-logo b { color: var(--af-primary); }   /* mint is too light on light surfaces */
-.af-auth-panel h1 { font-size: 1.75rem; letter-spacing: -.02em; margin: 0 0 6px; color: var(--af-text); }
-.af-auth-panel .af-sub { color: var(--af-text-2); margin: 0 0 var(--af-s6); }
+.af-auth-panel .af-logo { color: var(--af-text); }
+.af-auth-links { margin: var(--af-s5) 0 0; font-size: var(--af-fs-sm); }
+.af-form-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--af-s3); margin-top: var(--af-s4); flex-wrap: wrap; }
+.af-form-actions > .t-Button--hot, .af-form-actions > .t-Button:last-child { margin-left: auto; min-width: 180px; justify-content: center; }
+.af-auth-panel .t-Button--link { display: block; margin: var(--af-s2) auto 0; }
+.af-auth-panel .af-callout { margin-bottom: var(--af-s4); }
+.af-auth-legal { margin-top: var(--af-s3); font-size: var(--af-fs-xs); }
+.af-auth-main .t-Form-fieldContainer { margin-bottom: 2px; }
+@keyframes af-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes af-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (max-width: 960px) {
-  .af-auth { grid-template-columns: 1fr; }
-  .af-auth-aside { display: none; }
+  .af-auth-page .t-Body-contentInner > .container > .row > .col-start { display: none; }
+  .af-auth-page .t-Body-contentInner > .container > .row > .col-end { flex-basis: 100%; }
+  .af-auth-mobile-logo { display: inline-flex; }
+  .af-auth-main { padding-top: 32px; justify-content: flex-start; }
 }
 /* APEX login template: give the card our look */
 .t-PageBody--login { background: var(--af-bg); }
@@ -339,10 +396,11 @@ html.af-dark .af-badge--gold { color: var(--af-gold); }
 .t-Login-region { border-radius: var(--af-radius-lg); box-shadow: var(--af-shadow-3); border: 1px solid var(--af-border); background: var(--af-surface); }
 .t-Login-logo { display: none; }
 
-.af-captcha { display: grid; grid-template-columns: 1fr auto; gap: var(--af-s2); align-items: center; padding: var(--af-s3);
+.af-captcha { display: grid; grid-template-columns: minmax(0, 240px) 1fr; margin: var(--af-s3) 0 var(--af-s2); gap: var(--af-s2); align-items: center; padding: var(--af-s3);
   border: 1px solid var(--af-border); border-radius: var(--af-radius-sm); background: var(--af-surface-2); }
 .af-captcha img { display: block; width: 100%; max-width: 240px; height: auto; border-radius: var(--af-radius-xs); background: #fff; }
-.af-captcha-actions { display: flex; flex-direction: column; gap: 6px; }
+.af-captcha-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.af-captcha-prompt { grid-column: 1 / -1; }
 .af-captcha-help { grid-column: 1 / -1; font-size: var(--af-fs-xs); color: var(--af-text-3); }
 .af-captcha-prompt { grid-column: 1 / -1; font-weight: 600; color: var(--af-text); }
 
@@ -380,7 +438,13 @@ html.af-dark .af-badge--gold { color: var(--af-gold); }
 .af-plan ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: var(--af-fs-sm); color: var(--af-text-2); }
 .af-plan ul li { display: flex; justify-content: space-between; gap: var(--af-s3); border-bottom: 1px dashed var(--af-border); padding-bottom: 6px; }
 .af-plan ul li strong { color: var(--af-text); font-variant-numeric: tabular-nums; }
-.af-plan .t-Button, .af-plan .af-btn { margin-top: auto; }
+.af-plan .t-Button, .af-plan .af-btn { margin-top: auto; justify-content: center; text-align: center; }
+.af-plan > .af-badge { align-self: flex-start; max-width: 100%; white-space: normal; line-height: 1.3; }
+.af-plan .af-price { line-height: 1.1; }
+.af-plan .af-price small { white-space: nowrap; }
+.af-public-page .t-Header, .af-public-page .t-Footer { display: none; }
+.af-public-page .t-Body-content, .af-public-page .t-Body-contentInner { padding: 0; }
+.af-public-page .t-Body { background: var(--af-bg); }
 [data-billing="yearly"] .af-monthly, [data-billing="monthly"] .af-yearly { display: none; }
 
 .af-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; border-radius: var(--af-radius-sm);

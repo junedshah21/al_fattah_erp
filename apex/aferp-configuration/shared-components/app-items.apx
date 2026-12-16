@@ -1,0 +1,30 @@
+appItem AF_USER_NAME (
+    security {
+        sessionStateProtection: restricted
+    }
+)
+
+appItem AF_WS_LABEL (
+    security {
+        sessionStateProtection: restricted
+    }
+)
+
+appItem AF_THEME (
+    security {
+        sessionStateProtection: restricted
+    }
+)
+
+appItem AF_ENV (
+    security {
+        sessionStateProtection: restricted
+    }
+)
+
+appItem AF_IS_PLATFORM (
+    security {
+        sessionStateProtection: restricted
+    }
+)
+

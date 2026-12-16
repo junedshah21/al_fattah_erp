@@ -1,0 +1,102 @@
+authorization page-access (
+    name: Page Access (page registry)
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return saas_authz.can_access_page(:APP_PAGE_ID);
+            ```
+    }
+    error {
+        errorMessage: You do not have access to this page.
+    }
+    advanced {
+        evaluationType: perPageView
+    }
+)
+
+authorization authenticated (
+    name: Signed-in User
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return saas_ctx.user_id is not null;
+            ```
+    }
+    error {
+        errorMessage: Please sign in to continue.
+    }
+    advanced {
+        evaluationType: perPageView
+    }
+)
+
+authorization has-workspace (
+    name: Workspace Selected
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return saas_ctx.has_workspace = 'Y';
+            ```
+    }
+    error {
+        errorMessage: Select a workspace to continue.
+    }
+    advanced {
+        evaluationType: perPageView
+    }
+)
+
+authorization platform-admin (
+    name: Platform Administrator
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return saas_ctx.is_platform_admin = 'Y';
+            ```
+    }
+    error {
+        errorMessage: This area is restricted to platform administrators.
+    }
+    advanced {
+        evaluationType: perPageView
+    }
+)
+
+authorization platform-super-admin (
+    name: Platform Super Administrator
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return saas_ctx.platform_role = 'SUPER_ADMIN';
+            ```
+    }
+    error {
+        errorMessage: This action requires the platform super administrator role.
+    }
+    advanced {
+        evaluationType: perPageView
+    }
+)
+
+authorization workspace-owner (
+    name: Workspace Owner
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return saas_authz.is_owner = 'Y';
+            ```
+    }
+    error {
+        errorMessage: Only the workspace owner can do this.
+    }
+    advanced {
+        evaluationType: perPageView
+    }
+)
+

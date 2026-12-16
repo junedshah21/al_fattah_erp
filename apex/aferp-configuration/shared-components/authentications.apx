@@ -1,0 +1,22 @@
+authentication al-fattah-custom (
+    name: Al Fattah Custom (saas_auth)
+    type: custom
+    settings {
+        authFunctionName: saas_auth.authenticate
+        sentryFunctionName: saas_auth.session_valid
+        postLogoutProcedureName: saas_auth.on_logout
+    }
+    loginProcessing {
+        postAuthenticationProcedureName: saas_auth.post_auth
+    }
+    sessionNotValid {
+        redirectTo: loginPage
+    }
+    postLogout {
+        redirectTo: url
+        url: f?p=&APP_ID.:LOGIN:0
+    }
+    comments {
+        comments: Credentials are verified by SAAS_AUTH (PBKDF2-SHA256 with pepper, generic failures, rate limits and lockout). The session sentry re-validates the server-side session row on every request.
+    }
+)

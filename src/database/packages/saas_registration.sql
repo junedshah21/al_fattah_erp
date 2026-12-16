@@ -98,6 +98,15 @@ create or replace package body saas_registration as
     if trim(p_org_name) is null then saas_util.raise_error('VAL-001', 'Organization name'); end if;
     select count(*) into l_cnt from cfg_countries where country_code = upper(p_country) and status = 'ACTIVE';
     if l_cnt = 0 then saas_util.raise_error('VAL-001', 'Country'); end if;
+    -- the page offers fixed lists; the server re-checks them (page LOVs are not a security control)
+    if p_size is not null and p_size not in ('1-10', '11-50', '51-200', '201-1000', '1000+') then
+      saas_util.raise_error('VAL-015', 'Team size');
+    end if;
+    if p_industry is not null and p_industry not in ('AGRICULTURE', 'AUTOMOTIVE', 'CONSTRUCTION', 'DISTRIBUTION', 'EDUCATION',
+        'FOOD', 'HEALTHCARE', 'HOSPITALITY', 'LOGISTICS', 'MANUFACTURING', 'NON_PROFIT', 'SERVICES', 'REAL_ESTATE',
+        'RETAIL', 'TECHNOLOGY', 'TRADING', 'OTHER') then
+      saas_util.raise_error('VAL-015', 'Industry');
+    end if;
     update saas_pending_registrations
        set org_name = trim(p_org_name), company_name = coalesce(trim(p_company_name), trim(p_org_name)),
            country_code = upper(p_country), industry_code = p_industry, business_size = p_size,
@@ -179,7 +188,7 @@ create or replace package body saas_registration as
     l_local varchar2(320) := regexp_substr(l_row.email, '^[^@]+');
   begin
     if l_row.email is null then return null; end if;
-    return substr(l_local, 1, 2) || rpad('*', greatest(length(l_local) - 2, 1), '*') || '@' || saas_trial.email_domain(l_row.email);
+    return substr(l_local, 1, 2) || rpad('*', least(greatest(length(l_local) - 2, 1), 6), '*') || '@' || saas_trial.email_domain(l_row.email);
   end current_email_masked;
 
   function code_seconds_left return number is
@@ -201,6 +210,13 @@ create or replace package body saas_registration as
     l_row saas_pending_registrations%rowtype := pending;
   begin
     if l_row.email is null then return 'TRIAL'; end if;
+    if l_row.provisioned_tenant_id is not null then
+      -- after activation, report what was actually created (the trial history now contains this account)
+      for s in (select p.plan_type from saas_subscriptions s join saas_plans p on p.plan_id = s.plan_id
+                 where s.tenant_id = l_row.provisioned_tenant_id and s.is_current = 'Y') loop
+        return case when s.plan_type = 'TRIAL' then 'TRIAL' else 'FREE' end;
+      end loop;
+    end if;
     return case when saas_trial.trial_eligible(l_row.email) = 'Y' then 'TRIAL' else 'FREE' end;
   end plan_offer;
 

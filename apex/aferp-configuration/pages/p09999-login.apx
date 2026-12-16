@@ -1,0 +1,418 @@
+page 9999 (
+    name: Login
+    alias: LOGIN
+    title: Sign in | Al Fattah ERP
+    appearance {
+        pageTemplate: @/minimal-no-navigation
+        templateOptions: #DEFAULT#
+        cssClasses: af-auth-page
+    }
+    navigation {
+        cursorFocus: firstItemOnPage
+        warnOnUnsavedChanges: false
+    }
+    security {
+        authentication: public
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+
+    region brand-panel (
+        name: Brand Panel
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-auth-aside-inner">
+                  <div class="af-logo"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#101B2D"/><defs><linearGradient id="afAsideG" gradientUnits="userSpaceOnUse" x1="13" y1="49" x2="50" y2="15"><stop offset="0" stop-color="#167E70"/><stop offset="1" stop-color="#32C7AF"/></linearGradient></defs><g fill="none" stroke="url(#afAsideG)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 49 L31 15 L50 15"/><path d="M31 15 L31 49"/><path d="M20.4 35 L45 35"/></g><circle cx="48.5" cy="47.5" r="3.6" fill="#D1AB70"/></svg><span>Al Fattah <b>ERP</b></span></div>
+                  <h2>One Platform. <em>Limitless Possibilities.</em></h2>
+                  <p>Set up your organization, companies and branches once, then grow into every module as it is released.</p>
+                  <ul class="af-auth-points">
+                    <li>Free Forever plan &mdash; no credit card required</li>
+                    <li>90 days of Premium features for new workspaces</li>
+                    <li>Your data is isolated per workspace and encrypted where it matters</li>
+                    <li>Built for international businesses: any country, currency and time zone</li>
+                  </ul>
+                  <div class="af-auth-foot">&copy; Al Fattah ERP</div>
+                </div>
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+            columnSpan: 6
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-auth-aside
+        }
+    )
+
+    region form-panel (
+        name: Form Panel
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-logo af-auth-mobile-logo"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#101B2D"/><defs><linearGradient id="afMobG" gradientUnits="userSpaceOnUse" x1="13" y1="49" x2="50" y2="15"><stop offset="0" stop-color="#167E70"/><stop offset="1" stop-color="#32C7AF"/></linearGradient></defs><g fill="none" stroke="url(#afMobG)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 49 L31 15 L50 15"/><path d="M31 15 L31 49"/><path d="M20.4 35 L45 35"/></g><circle cx="48.5" cy="47.5" r="3.6" fill="#D1AB70"/></svg><span>Al Fattah <b>ERP</b></span></div><h1>Welcome back</h1><p class="af-sub">Sign in to your Al Fattah ERP workspace.</p>
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+            startNewRow: false
+            columnSpan: 6
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-auth-main af-auth-panel
+        }
+    )
+
+    region login-form (
+        name: Sign in
+        type: staticContent
+        layout {
+            sequence: 30
+            slot: subRegions
+            parentRegion: @form-panel
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P9999_USERNAME (
+        type: textField
+        label {
+            label: Email address
+            alignment: right
+        }
+        layout {
+            sequence: 10
+            region: @login-form
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            icon: fa-envelope-o
+        }
+        validation {
+            valueRequired: true
+            maxLength: 320
+        }
+        advanced {
+            customAttributes: autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false"
+        }
+        sessionState {
+            storage: request
+        }
+    )
+
+    pageItem P9999_PASSWORD (
+        type: password
+        label {
+            label: Password
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @login-form
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            icon: fa-key
+        }
+        validation {
+            valueRequired: true
+            maxLength: 128
+        }
+        advanced {
+            customAttributes: autocomplete="current-password"
+        }
+        sessionState {
+            storage: request
+        }
+    )
+
+    region captcha (
+        name: Security Check
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare
+                  l_img varchar2(32767);
+                begin
+                  l_img := saas_captcha.issue('LOGIN', 'IMAGE');
+                  return '<div class="af-captcha" role="group" aria-labelledby="af_cap_login_lbl">'
+                      || '<span id="af_cap_login_lbl" class="af-captcha-prompt">Security check</span>'
+                      || '<img id="af_cap_login" src="' || l_img || '" alt="Distorted characters for the security check. '
+                      || 'Use the text question link if you cannot read the image." width="240" height="80">'
+                      || '<span class="af-captcha-actions">'
+                      || '<button type="button" class="t-Button t-Button--small t-Button--noUI" '
+                      || 'onclick="AF.refreshCaptcha(''LOGIN'',''af_cap_login'',''P9999_CAPTCHA'',''IMAGE'')">'
+                      || '<span class="fa fa-refresh" aria-hidden="true"></span> New image</button>'
+                      || '<button type="button" class="t-Button t-Button--small t-Button--noUI" '
+                      || 'onclick="AF.refreshCaptcha(''LOGIN'',''af_cap_login'',''P9999_CAPTCHA'',''TEXT'')">'
+                      || '<span class="fa fa-font" aria-hidden="true"></span> Text question</button></span>'
+                      || '<span id="af_cap_login_prompt" class="af-captcha-help">Type the characters shown. Letters are not case sensitive.</span>'
+                      || '<span id="af_cap_login_live" class="af-sr-only" aria-live="polite"></span>'
+                      || '</div>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 40
+            slot: subRegions
+            parentRegion: @form-panel
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region login-captcha-answer (
+        name: Security Check Answer
+        type: staticContent
+        layout {
+            sequence: 45
+            slot: subRegions
+            parentRegion: @form-panel
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P9999_CAPTCHA (
+        type: textField
+        label {
+            label: Type the answer
+            alignment: right
+        }
+        layout {
+            sequence: 10
+            region: @login-captcha-answer
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            width: 20
+        }
+        validation {
+            valueRequired: true
+            maxLength: 40
+        }
+        advanced {
+            customAttributes: autocomplete="off" autocapitalize="characters" spellcheck="false"
+        }
+        sessionState {
+            storage: request
+        }
+    )
+
+    pageItem P9999_REMEMBER (
+        type: checkbox
+        label {
+            label: Remember my email on this device
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @login-captcha-answer
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/hidden
+            templateOptions: #DEFAULT#
+        }
+        sessionState {
+            storage: request
+        }
+    )
+
+    pageItem P9999_PERSIST (
+        type: checkbox
+        label {
+            label: Keep me signed in on this device
+            alignment: right
+        }
+        layout {
+            sequence: 30
+            region: @login-captcha-answer
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/hidden
+            templateOptions: #DEFAULT#
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: apex_authentication.persistent_auth_enabled
+        }
+        sessionState {
+            storage: request
+        }
+    )
+
+    button login (
+        buttonName: LOGIN
+        label: Sign in
+        layout {
+            sequence: 50
+            region: @login-captcha-answer
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+            cssClasses: af-btn-block
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        advanced {
+            htmlDomId: af-login-btn
+        }
+    )
+
+    region login-links (
+        name: Account Links
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <p class="af-row af-between af-auth-links"><a href="f?p=&APP_ID.:9110:&SESSION.::NO:9110,9111,9112,9113::">Forgot password?</a><span>New here? <a href="f?p=&APP_ID.:9101:&SESSION.::NO:RP,9101,9102,9103,9104,9105::">Create a free workspace</a></span></p><p class="af-muted af-auth-legal"><a href="f?p=&APP_ID.:9100:&SESSION.">Plans &amp; pricing</a></p>
+                ```
+        }
+        layout {
+            sequence: 60
+            slot: subRegions
+            parentRegion: @form-panel
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    validation captcha-valid (
+        name: Type the answer
+        execution {
+            sequence: 10
+        }
+        validation {
+            type: functionBodyReturningBoolean
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                return saas_captcha.verify('LOGIN', :P9999_CAPTCHA);
+                ```
+        }
+        error {
+            errorMessage: The security check answer is incorrect or has expired. A new challenge is shown; please try again.
+            displayLocation: inlineWithField
+            associatedItem: @P9999_CAPTCHA
+        }
+        serverSideCondition {
+            whenButtonPressed: @login
+        }
+    )
+
+    process get-username-cookie (
+        name: Get username cookie
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                :P9999_USERNAME := apex_authentication.get_login_username_cookie;
+                :P9999_REMEMBER := case when :P9999_USERNAME is not null then 'Y' end;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100003542140311024
+        }
+    )
+
+    process set-username-cookie (
+        name: Set username cookie
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                apex_authentication.send_login_username_cookie(
+                  p_username => lower(trim(:P9999_USERNAME)),
+                  p_consent  => :P9999_REMEMBER = 'Y');
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100000688583551024
+        }
+        serverSideCondition {
+            whenButtonPressed: @login
+        }
+    )
+
+    process login (
+        name: Login
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                apex_authentication.login(
+                  p_username            => lower(trim(:P9999_USERNAME)),
+                  p_password            => :P9999_PASSWORD,
+                  p_set_persistent_auth => nvl(:P9999_PERSIST, 'N') = 'Y');
+                ```
+        }
+        execution {
+            sequence: 20
+        }
+        advanced {
+            executionMappingIdentifier: 9100001112403565010
+        }
+        serverSideCondition {
+            whenButtonPressed: @login
+        }
+    )
+
+    process clear-page-cache (
+        name: Clear page cache
+        type: clearSessionState
+        execution {
+            sequence: 30
+        }
+        advanced {
+            executionMappingIdentifier: 9100002144296562021
+        }
+        serverSideCondition {
+            whenButtonPressed: @login
+        }
+    )
+
+)

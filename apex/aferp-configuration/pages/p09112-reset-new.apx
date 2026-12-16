@@ -1,0 +1,229 @@
+page 9112 (
+    name: New Password
+    alias: RESET-NEW
+    title: Reset password | Al Fattah ERP
+    appearance {
+        pageTemplate: @/minimal-no-navigation
+        templateOptions: #DEFAULT#
+        cssClasses: af-auth-page
+    }
+    navigation {
+        cursorFocus: firstItemOnPage
+        warnOnUnsavedChanges: false
+    }
+    security {
+        authentication: public
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+
+    region brand-panel (
+        name: Brand Panel
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-auth-aside-inner">
+                  <div class="af-logo"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#101B2D"/><defs><linearGradient id="afAsideG" gradientUnits="userSpaceOnUse" x1="13" y1="49" x2="50" y2="15"><stop offset="0" stop-color="#167E70"/><stop offset="1" stop-color="#32C7AF"/></linearGradient></defs><g fill="none" stroke="url(#afAsideG)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 49 L31 15 L50 15"/><path d="M31 15 L31 49"/><path d="M20.4 35 L45 35"/></g><circle cx="48.5" cy="47.5" r="3.6" fill="#D1AB70"/></svg><span>Al Fattah <b>ERP</b></span></div>
+                  <h2>One Platform. <em>Limitless Possibilities.</em></h2>
+                  <p>Set up your organization, companies and branches once, then grow into every module as it is released.</p>
+                  <ul class="af-auth-points">
+                    <li>Free Forever plan &mdash; no credit card required</li>
+                    <li>90 days of Premium features for new workspaces</li>
+                    <li>Your data is isolated per workspace and encrypted where it matters</li>
+                    <li>Built for international businesses: any country, currency and time zone</li>
+                  </ul>
+                  <div class="af-auth-foot">&copy; Al Fattah ERP</div>
+                </div>
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+            columnSpan: 6
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-auth-aside
+        }
+    )
+
+    region form-panel (
+        name: Form Panel
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-logo af-auth-mobile-logo"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#101B2D"/><defs><linearGradient id="afMobG" gradientUnits="userSpaceOnUse" x1="13" y1="49" x2="50" y2="15"><stop offset="0" stop-color="#167E70"/><stop offset="1" stop-color="#32C7AF"/></linearGradient></defs><g fill="none" stroke="url(#afMobG)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 49 L31 15 L50 15"/><path d="M31 15 L31 49"/><path d="M20.4 35 L45 35"/></g><circle cx="48.5" cy="47.5" r="3.6" fill="#D1AB70"/></svg><span>Al Fattah <b>ERP</b></span></div><h1>Choose a new password</h1><p class="af-sub">For your security, you will be signed out on other devices.</p>
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+            startNewRow: false
+            columnSpan: 6
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-auth-main af-auth-panel
+        }
+    )
+
+    region fp-new (
+        name: Fp New
+        type: staticContent
+        layout {
+            sequence: 30
+            slot: subRegions
+            parentRegion: @form-panel
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P9112_PASSWORD (
+        type: password
+        label {
+            label: New password
+            alignment: right
+        }
+        layout {
+            sequence: 10
+            region: @fp-new
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            icon: fa-key
+        }
+        validation {
+            valueRequired: true
+            maxLength: 128
+        }
+        advanced {
+            customAttributes: autocomplete="new-password"
+            cssClasses: af-pw
+        }
+        help {
+            inlineHelpText: Use a long passphrase. You cannot reuse a recent password.
+        }
+    )
+
+    pageItem P9112_CONFIRM (
+        type: password
+        label {
+            label: Confirm new password
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @fp-new
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            icon: fa-key
+        }
+        validation {
+            valueRequired: true
+            maxLength: 128
+        }
+        advanced {
+            customAttributes: autocomplete="new-password"
+        }
+    )
+
+    button save (
+        buttonName: SAVE
+        label: Set new password
+        layout {
+            sequence: 30
+            region: @fp-new
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+            cssClasses: af-btn-block
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        advanced {
+            htmlDomId: af-save
+        }
+    )
+
+    validation complete (
+        name: Complete
+        execution {
+            sequence: 10
+        }
+        validation {
+            type: functionBody
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                begin
+                  saas_auth.reset_complete(:P9112_PASSWORD, :P9112_CONFIRM);
+                  return null;
+                exception when others then
+                  return saas_error.message_for(sqlcode, sqlerrm, dbms_utility.format_error_backtrace);
+                end;
+                ```
+        }
+        error {
+            displayLocation: inlineInNotification
+        }
+        serverSideCondition {
+            whenButtonPressed: @save
+        }
+    )
+
+    branch to-done (
+        name: Done
+        behavior {
+            type: pageOrUrl
+            target: {
+                page: 9113
+            }
+        }
+        execution {
+            sequence: 10
+            point: afterProcessing
+        }
+        serverSideCondition {
+            whenButtonPressed: @save
+        }
+    )
+
+    process guard-9112 (
+        name: Step guard
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                if not (saas_auth.reset_state = 'AUTHORIZED') then
+                  apex_util.redirect_url(apex_page.get_url(p_page => 9110));
+                end if;
+                ```
+        }
+        execution {
+            sequence: 5
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100001872198765015
+        }
+    )
+
+)

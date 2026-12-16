@@ -1,0 +1,108 @@
+appProcess load-shell-context (
+    name: Load shell context
+    type: executeCode
+    execution {
+        point: beforeHeader
+        sequence: 10
+    }
+    source {
+        location: localDatabase
+        language: plsql
+        plsqlCode:
+            ```plsql
+            declare
+              l_ws varchar2(400);
+            begin
+              if saas_ctx.user_id is null then
+                return;
+              end if;
+              select nvl(full_name, email), nvl(theme_pref, 'SYSTEM')
+                into :AF_USER_NAME, :AF_THEME
+                from saas_users where user_id = saas_ctx.user_id;
+              if saas_ctx.tenant_id is not null then
+                select t.org_name || nvl2(c.legal_name, ' / ' || nvl(c.trading_name, c.legal_name), null)
+                  into l_ws
+                  from saas_tenants t left join saas_companies c on c.company_id = saas_ctx.company_id and c.tenant_id = t.tenant_id
+                 where t.tenant_id = saas_ctx.tenant_id;
+              end if;
+              :AF_WS_LABEL := nvl(l_ws, 'Select workspace');
+              :AF_ENV := saas_util.setting('ENVIRONMENT_TYPE');
+              :AF_IS_PLATFORM := saas_ctx.is_platform_admin;
+            exception when no_data_found then
+              null;
+            end;
+            ```
+    }
+    serverSideCondition {
+        type: userIsAuthenticated
+    }
+)
+
+appProcess AF_CAPTCHA_REFRESH (
+    name: AF_CAPTCHA_REFRESH
+    type: executeCode
+    execution {
+        point: ajaxCallback
+        sequence: 10
+    }
+    source {
+        location: localDatabase
+        language: plsql
+        plsqlCode:
+            ```plsql
+            declare
+              l_purpose varchar2(30) := upper(apex_application.g_x01);
+              l_mode    varchar2(10) := case when upper(apex_application.g_x02) = 'TEXT' then 'ACCESSIBLE' else 'IMAGE' end;
+              l_out     varchar2(32767);
+            begin
+              if l_purpose not in ('LOGIN', 'REGISTER', 'FORGOT_PASSWORD') then
+                l_purpose := 'LOGIN';
+              end if;
+              l_out := saas_captcha.issue(l_purpose, l_mode);
+              apex_json.open_object;
+              if l_mode = 'IMAGE' then
+                apex_json.write('image', l_out);
+                apex_json.write('prompt', 'Type the characters shown in the image.');
+              else
+                apex_json.write('image', '');
+                apex_json.write('prompt', l_out);
+              end if;
+              apex_json.close_object;
+            end;
+            ```
+    }
+)
+
+appProcess AF_SET_THEME (
+    name: AF_SET_THEME
+    type: executeCode
+    execution {
+        point: ajaxCallback
+        sequence: 20
+    }
+    source {
+        location: localDatabase
+        language: plsql
+        plsqlCode:
+            ```plsql
+            declare
+              l_mode varchar2(10) := upper(apex_application.g_x01);
+            begin
+              if l_mode in ('LIGHT', 'DARK', 'SYSTEM') and saas_ctx.user_id is not null then
+                saas_ctx.begin_system;
+                update saas_users set theme_pref = l_mode where user_id = saas_ctx.user_id;
+                saas_ctx.end_system;
+                :AF_THEME := l_mode;
+              end if;
+              htp.p('OK');
+            exception when others then
+              saas_ctx.end_system;
+              raise;
+            end;
+            ```
+    }
+    security {
+        authorizationScheme: @authenticated
+    }
+)
+

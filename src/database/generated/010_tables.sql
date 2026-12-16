@@ -1766,7 +1766,7 @@ create table saas_abuse_events (
   status varchar2(20 char) default on null 'NEW' not null,
   constraint ABUSE_EVENTS_PK primary key (abuse_id),
   constraint ABUSE_EVENTS_STATUS_CK check (status in ('NEW', 'REVIEWED', 'DISMISSED', 'ACTIONED')),
-  constraint ABUSE_EVENTS_EVENT_TYPE_CK check (event_type in ('DISPOSABLE_EMAIL', 'RATE_LIMIT', 'REPEAT_TRIAL', 'HONEYPOT', 'CAPTCHA_BURST', 'OTP_BURST', 'SUSPICIOUS_TIMING'))
+  constraint ABUSE_EVENTS_EVENT_TYPE_CK check (event_type in ('DISPOSABLE_EMAIL', 'RATE_LIMIT', 'REGISTER_RATE_LIMIT', 'RESET_RATE_LIMIT', 'OTP_DAILY_LIMIT', 'REGISTER_EXISTING_EMAIL', 'REPEAT_TRIAL', 'HONEYPOT', 'CAPTCHA_BURST', 'OTP_BURST', 'SUSPICIOUS_TIMING'))
 );
 comment on table saas_abuse_events is 'Registration and trial abuse signals. Signals are reviewed, not used alone to block customers.';
 comment on column saas_abuse_events.event_type is 'Event Type';

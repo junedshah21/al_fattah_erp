@@ -1,0 +1,14 @@
+lov time-zones (
+    name: TIME ZONES
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select distinct tz_name d, tz_name r from cfg_time_zones where status = 'ACTIVE' order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

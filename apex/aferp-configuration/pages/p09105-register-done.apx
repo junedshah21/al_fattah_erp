@@ -1,0 +1,111 @@
+page 9105 (
+    name: Workspace Ready
+    alias: REGISTER-DONE
+    title: Workspace Ready | Al Fattah ERP
+    appearance {
+        pageTemplate: @/minimal-no-navigation
+        templateOptions: #DEFAULT#
+        cssClasses: af-auth-page
+    }
+    navigation {
+        cursorFocus: firstItemOnPage
+        warnOnUnsavedChanges: false
+    }
+    security {
+        authentication: public
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+
+    region brand-panel (
+        name: Brand Panel
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-auth-aside-inner">
+                  <div class="af-logo"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#101B2D"/><defs><linearGradient id="afAsideG" gradientUnits="userSpaceOnUse" x1="13" y1="49" x2="50" y2="15"><stop offset="0" stop-color="#167E70"/><stop offset="1" stop-color="#32C7AF"/></linearGradient></defs><g fill="none" stroke="url(#afAsideG)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 49 L31 15 L50 15"/><path d="M31 15 L31 49"/><path d="M20.4 35 L45 35"/></g><circle cx="48.5" cy="47.5" r="3.6" fill="#D1AB70"/></svg><span>Al Fattah <b>ERP</b></span></div>
+                  <h2>One Platform. <em>Limitless Possibilities.</em></h2>
+                  <p>Set up your organization, companies and branches once, then grow into every module as it is released.</p>
+                  <ul class="af-auth-points">
+                    <li>Free Forever plan &mdash; no credit card required</li>
+                    <li>90 days of Premium features for new workspaces</li>
+                    <li>Your data is isolated per workspace and encrypted where it matters</li>
+                    <li>Built for international businesses: any country, currency and time zone</li>
+                  </ul>
+                  <div class="af-auth-foot">&copy; Al Fattah ERP</div>
+                </div>
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+            columnSpan: 6
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-auth-aside
+        }
+    )
+
+    region form-panel (
+        name: Form Panel
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-logo af-auth-mobile-logo"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#101B2D"/><defs><linearGradient id="afMobG" gradientUnits="userSpaceOnUse" x1="13" y1="49" x2="50" y2="15"><stop offset="0" stop-color="#167E70"/><stop offset="1" stop-color="#32C7AF"/></linearGradient></defs><g fill="none" stroke="url(#afMobG)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 49 L31 15 L50 15"/><path d="M31 15 L31 49"/><path d="M20.4 35 L45 35"/></g><circle cx="48.5" cy="47.5" r="3.6" fill="#D1AB70"/></svg><span>Al Fattah <b>ERP</b></span></div><ol class="af-steps" aria-label="Registration progress"><li class="is-done">1. Account</li><li class="is-done">2. Business</li><li class="is-done">3. Verify email</li><li class="is-done">4. Activate</li></ol><h1>Welcome to Al Fattah ERP</h1><p class="af-sub">Everything is set up.</p>
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+            startNewRow: false
+            columnSpan: 6
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-auth-main af-auth-panel
+        }
+    )
+
+    region done (
+        name: Done
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare
+                  l_plan varchar2(10) := saas_registration.plan_offer;
+                begin
+                  if saas_registration.current_step < 4 then
+                    return '<div class="af-callout af-callout--warning">Your registration is not complete yet. '
+                        || '<a href="' || apex_page.get_url(p_page => 9101) || '">Start again</a>.</div>';
+                  end if;
+                  return '<div class="af-callout af-callout--success"><span class="fa fa-check-circle" aria-hidden="true"></span><div>'
+                      || '<strong>Your workspace is ready.</strong> '
+                      || case when l_plan = 'TRIAL'
+                              then 'You are on the 90-day Premium Trial. When it ends you move to the Free Forever plan automatically - '
+                                || 'there are no automatic charges.'
+                              else 'You are on the Free Forever plan. You can upgrade whenever you need more.' end
+                      || '</div></div>'
+                      || '<p style="margin-top:16px">Sign in with the email and password you just created. We will guide you through a short setup.</p>'
+                      || '<a class="af-btn af-btn--primary af-btn-block" href="' || apex_page.get_url(p_page => 'LOGIN') || '">Sign in to your workspace</a>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 30
+            slot: subRegions
+            parentRegion: @form-panel
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+)

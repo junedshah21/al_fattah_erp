@@ -54,6 +54,7 @@ begin
   insert into saas_messages (message_code, language_code, message_text, severity) values ('VAL-012', 'en', 'Only secure https:// addresses on public hosts are allowed.', 'ERROR');
   insert into saas_messages (message_code, language_code, message_text, severity) values ('VAL-013', 'en', 'Templates must not contain scripts, event handlers or embedded code.', 'ERROR');
   insert into saas_messages (message_code, language_code, message_text, severity) values ('VAL-014', 'en', 'External integrations are disabled on this platform.', 'ERROR');
+  insert into saas_messages (message_code, language_code, message_text, severity) values ('VAL-015', 'en', 'Select a valid value for %1.', 'ERROR');
   insert into saas_messages (message_code, language_code, message_text, severity) values ('SUB-001', 'en', 'Your plan limit for %1 has been reached. Upgrade your plan to add more.', 'ERROR');
   insert into saas_messages (message_code, language_code, message_text, severity) values ('SUB-002', 'en', 'Your workspace is read-only. Upgrade or choose the Free plan to continue making changes.', 'ERROR');
   insert into saas_messages (message_code, language_code, message_text, severity) values ('SUB-003', 'en', 'The workspace exceeds the limits of the selected plan: %1. Reduce usage first; nothing is deleted automatically.', 'ERROR');
@@ -79,6 +80,8 @@ begin
   insert into saas_system_settings (setting_code, setting_value, data_type, category, description, min_value, max_value, is_secret) values ('APP_BASE_URL', 'https://example.invalid/ords/r/aferp/al-fattah-erp/', 'STRING', 'General', 'Public base URL used in email links (https only).', null, null, 'N');
   insert into saas_system_settings (setting_code, setting_value, data_type, category, description, min_value, max_value, is_secret) values ('APP_ID', '260101', 'NUMBER', 'General', 'APEX application id of this installation.', null, null, 'N');
   insert into saas_system_settings (setting_code, setting_value, data_type, category, description, min_value, max_value, is_secret) values ('SUPPORT_EMAIL', 'support@example.invalid', 'STRING', 'General', 'Support address shown in emails and help pages.', null, null, 'N');
+  insert into saas_system_settings (setting_code, setting_value, data_type, category, description, min_value, max_value, is_secret) values ('TERMS_URL', null, 'STRING', 'General', 'Address (https) of the published Terms of Service. Shown on the public Terms page.', null, null, 'N');
+  insert into saas_system_settings (setting_code, setting_value, data_type, category, description, min_value, max_value, is_secret) values ('PRIVACY_URL', null, 'STRING', 'General', 'Address (https) of the published Privacy Notice. Shown on the public Privacy page.', null, null, 'N');
   insert into saas_system_settings (setting_code, setting_value, data_type, category, description, min_value, max_value, is_secret) values ('TERMS_VERSION', '1.0', 'STRING', 'General', 'Version of the Terms of Service accepted at registration.', null, null, 'N');
   insert into saas_system_settings (setting_code, setting_value, data_type, category, description, min_value, max_value, is_secret) values ('REGISTRATION_ENABLED', 'Y', 'BOOLEAN', 'Registration', 'Allow self-service registration.', null, null, 'N');
   insert into saas_system_settings (setting_code, setting_value, data_type, category, description, min_value, max_value, is_secret) values ('REGISTRATION_TTL_MINUTES', '60', 'NUMBER', 'Registration', 'Lifetime of an unfinished registration.', 10, 1440, 'N');
@@ -152,14 +155,14 @@ begin
   insert into saas_features (feature_code, feature_name, module_code, release_status, description, display_order) values ('PURCHASE', 'Purchase', 'PURCHASE', 'PLANNED', 'Planned for Phase 03.', 120);
   insert into saas_features (feature_code, feature_name, module_code, release_status, description, display_order) values ('SALES', 'Sales', 'SALES', 'PLANNED', 'Planned for Phase 04.', 130);
   insert into saas_features (feature_code, feature_name, module_code, release_status, description, display_order) values ('FINANCE', 'Finance and accounting', 'FINANCE', 'PLANNED', 'Planned for Phase 05.', 140);
-  update saas_modules set required_feature = 'CONFIG_MODULE' where module_code = 'CONFIG';
-  update saas_modules set required_feature = 'INVENTORY' where module_code = 'INVENTORY';
-  update saas_modules set required_feature = 'PURCHASE' where module_code = 'PURCHASE';
 exception when others then saas_util.note_seed_error('SEED_PLATFORM_CORE', sqlerrm); raise;
 end;
 /
 begin
   if saas_util.install_done('SEED_PLATFORM_CORE') then return; end if;
+  update saas_modules set required_feature = 'CONFIG_MODULE' where module_code = 'CONFIG';
+  update saas_modules set required_feature = 'INVENTORY' where module_code = 'INVENTORY';
+  update saas_modules set required_feature = 'PURCHASE' where module_code = 'PURCHASE';
   update saas_modules set required_feature = 'SALES' where module_code = 'SALES';
   update saas_modules set required_feature = 'FINANCE' where module_code = 'FINANCE';
   update saas_modules set required_feature = 'AI_ASSISTANT' where module_code = 'AI_ANALYTICS';

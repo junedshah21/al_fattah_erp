@@ -129,6 +129,7 @@ MESSAGES = [
     ("VAL-012", "ERROR", "Only secure https:// addresses on public hosts are allowed."),
     ("VAL-013", "ERROR", "Templates must not contain scripts, event handlers or embedded code."),
     ("VAL-014", "ERROR", "External integrations are disabled on this platform."),
+    ("VAL-015", "ERROR", "Select a valid value for %1."),
     # subscription
     ("SUB-001", "ERROR", "Your plan limit for %1 has been reached. Upgrade your plan to add more."),
     ("SUB-002", "ERROR", "Your workspace is read-only. Upgrade or choose the Free plan to continue making changes."),
@@ -160,6 +161,8 @@ SETTINGS = [
     ("APP_BASE_URL", "https://example.invalid/ords/r/aferp/al-fattah-erp/", "STRING", "General", "Public base URL used in email links (https only).", None, None),
     ("APP_ID", "260101", "NUMBER", "General", "APEX application id of this installation.", None, None),
     ("SUPPORT_EMAIL", "support@example.invalid", "STRING", "General", "Support address shown in emails and help pages.", None, None),
+    ("TERMS_URL", None, "STRING", "General", "Address (https) of the published Terms of Service. Shown on the public Terms page.", None, None),
+    ("PRIVACY_URL", None, "STRING", "General", "Address (https) of the published Privacy Notice. Shown on the public Privacy page.", None, None),
     ("TERMS_VERSION", "1.0", "STRING", "General", "Version of the Terms of Service accepted at registration.", None, None),
     ("REGISTRATION_ENABLED", "Y", "BOOLEAN", "Registration", "Allow self-service registration.", None, None),
     ("REGISTRATION_TTL_MINUTES", "60", "NUMBER", "Registration", "Lifetime of an unfinished registration.", 10, 1440),

@@ -1,0 +1,186 @@
+list navigation-bar (
+    name: Navigation Bar
+
+    entry workspace (
+        label: &AF_WS_LABEL.
+        icon {
+            imageIconCssClasses: fa-building-o
+        }
+        layout {
+            sequence: 10
+        }
+        link {
+            target: {
+                page: 9200
+            }
+        }
+        serverSideCondition {
+            type: userIsAuthenticated
+        }
+    )
+
+    entry help (
+        label: Help
+        icon {
+            imageIconCssClasses: fa-question-circle-o
+        }
+        layout {
+            sequence: 20
+        }
+        link {
+            target: {
+                page: 1530
+            }
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: saas_ctx.has_workspace = 'Y'
+        }
+    )
+
+    entry user (
+        label: &AF_USER_NAME.
+        icon {
+            imageIconCssClasses: fa-user-circle-o
+        }
+        layout {
+            sequence: 30
+        }
+        link {
+            target: {
+                type: url
+                url: #
+            }
+        }
+        serverSideCondition {
+            type: userIsAuthenticated
+        }
+        userDefinedAttributes {
+            2: has-username
+        }
+    )
+
+    entry profile (
+        label: My Profile
+        icon {
+            imageIconCssClasses: fa-id-card-o
+        }
+        layout {
+            sequence: 40
+            parentEntry: @user
+        }
+        link {
+            target: {
+                page: 1300
+            }
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: saas_ctx.has_workspace = 'Y'
+        }
+    )
+
+    entry theme-light (
+        label: Light theme
+        icon {
+            imageIconCssClasses: fa-sun-o
+        }
+        layout {
+            sequence: 50
+            parentEntry: @user
+        }
+        link {
+            target: {
+                type: url
+                url: javascript:AF.setTheme('LIGHT');
+            }
+        }
+    )
+
+    entry theme-dark (
+        label: Dark theme
+        icon {
+            imageIconCssClasses: fa-moon-o
+        }
+        layout {
+            sequence: 60
+            parentEntry: @user
+        }
+        link {
+            target: {
+                type: url
+                url: javascript:AF.setTheme('DARK');
+            }
+        }
+    )
+
+    entry theme-system (
+        label: Use system theme
+        icon {
+            imageIconCssClasses: fa-desktop
+        }
+        layout {
+            sequence: 70
+            parentEntry: @user
+        }
+        link {
+            target: {
+                type: url
+                url: javascript:AF.setTheme('SYSTEM');
+            }
+        }
+    )
+
+    entry sep (
+        label: ---
+        layout {
+            sequence: 80
+            parentEntry: @user
+        }
+        link {
+            target: {
+                type: url
+                url: separator
+            }
+        }
+    )
+
+    entry switch (
+        label: Switch workspace
+        icon {
+            imageIconCssClasses: fa-exchange
+        }
+        layout {
+            sequence: 90
+            parentEntry: @user
+        }
+        link {
+            target: {
+                page: 9200
+            }
+        }
+    )
+
+    entry sign-out (
+        label: Sign out
+        icon {
+            imageIconCssClasses: fa-sign-out
+        }
+        layout {
+            sequence: 100
+            parentEntry: @user
+        }
+        link {
+            target: {
+                type: url
+                url: &LOGOUT_URL.
+            }
+        }
+        serverSideCondition {
+            type: userIsAuthenticated
+        }
+    )
+
+)

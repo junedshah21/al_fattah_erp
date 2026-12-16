@@ -1,0 +1,16 @@
+pageGroup public (
+    name: Public
+)
+
+pageGroup workspace (
+    name: Workspace
+)
+
+pageGroup configuration (
+    name: Configuration
+)
+
+pageGroup platform (
+    name: Platform Administration
+)
+

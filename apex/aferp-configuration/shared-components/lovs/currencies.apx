@@ -1,0 +1,14 @@
+lov currencies (
+    name: CURRENCIES
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select currency_code || ' - ' || currency_name d, currency_code r from cfg_currencies where status = 'ACTIVE' order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

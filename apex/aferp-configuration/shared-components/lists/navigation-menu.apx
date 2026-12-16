@@ -1,0 +1,77 @@
+list navigation-menu (
+    name: Navigation Menu
+
+    entry home (
+        label: Home
+        icon {
+            imageIconCssClasses: fa-home
+        }
+        layout {
+            sequence: 10
+        }
+        link {
+            target: {
+                page: 1
+            }
+        }
+    )
+
+    entry configuration (
+        label: Configuration
+        icon {
+            imageIconCssClasses: fa-sliders
+        }
+        layout {
+            sequence: 20
+        }
+        link {
+            target: {
+                page: 1000
+            }
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: saas_ctx.has_workspace = 'Y'
+        }
+    )
+
+    entry onboarding (
+        label: Getting Started
+        icon {
+            imageIconCssClasses: fa-rocket
+        }
+        layout {
+            sequence: 200
+        }
+        link {
+            target: {
+                page: 9300
+            }
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: saas_ctx.has_workspace = 'Y' and saas_onboard.progress_pct < 100
+        }
+    )
+
+    entry platform (
+        label: Platform Admin
+        icon {
+            imageIconCssClasses: fa-shield
+        }
+        layout {
+            sequence: 300
+        }
+        link {
+            target: {
+                page: 8000
+            }
+        }
+        security {
+            authorizationScheme: @platform-admin
+        }
+    )
+
+)

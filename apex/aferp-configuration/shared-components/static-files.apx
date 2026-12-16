@@ -1,0 +1,69 @@
+file css/aferp.css (
+    mimeType: text/css
+    charSet: utf-8
+)
+
+file js/aferp.js (
+    mimeType: application/javascript
+    charSet: utf-8
+)
+
+file fonts/InterVariable.woff2 (
+    mimeType: font/woff2
+)
+
+file fonts/Inter-LICENSE.txt (
+    mimeType: text/plain
+    charSet: utf-8
+)
+
+file brand/favicon.svg (
+    mimeType: image/svg+xml
+    charSet: utf-8
+)
+
+file brand/favicon.ico (
+    mimeType: image/x-icon
+)
+
+file brand/apple-touch-icon.png (
+    mimeType: image/png
+)
+
+file brand/af-mark-tile.svg (
+    mimeType: image/svg+xml
+    charSet: utf-8
+)
+
+file brand/af-logo-horizontal-light.svg (
+    mimeType: image/svg+xml
+    charSet: utf-8
+)
+
+file brand/af-logo-horizontal-dark.svg (
+    mimeType: image/svg+xml
+    charSet: utf-8
+)
+
+file icons/app-icon-192.png (
+    mimeType: image/png
+)
+
+file icons/app-icon-512.png (
+    mimeType: image/png
+)
+
+file icons/app-icon-32.png (
+    mimeType: image/png
+)
+
+file css/aferp.min.css (
+    mimeType: text/css
+    charSet: utf-8
+)
+
+file js/aferp.min.js (
+    mimeType: application/javascript
+    charSet: utf-8
+)
+

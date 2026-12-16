@@ -1,0 +1,21 @@
+componentSetting (
+    type: item
+    name: checkbox
+    settings {
+        uncheckedValue: N
+    }
+)
+
+componentSetting (
+    type: item
+    name: switch
+    settings {
+        onValue: Y
+    }
+)
+
+componentSetting (
+    type: region
+    name: interactiveReport
+)
+

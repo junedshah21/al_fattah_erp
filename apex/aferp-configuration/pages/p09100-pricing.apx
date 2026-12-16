@@ -1,0 +1,136 @@
+page 9100 (
+    name: Pricing
+    alias: PRICING
+    title: Plans & Pricing | Al Fattah ERP
+    appearance {
+        pageTemplate: @/minimal-no-navigation
+        templateOptions: #DEFAULT#
+        cssClasses: af-public-page
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+        warnOnUnsavedChanges: false
+    }
+    security {
+        authentication: public
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+
+    region top (
+        name: Top Bar
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <header class="af-public-top"><a class="af-logo" href="f?p=&APP_ID.:LOGIN:&SESSION."><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#101B2D"/><defs><linearGradient id="afPriceG" gradientUnits="userSpaceOnUse" x1="13" y1="49" x2="50" y2="15"><stop offset="0" stop-color="#167E70"/><stop offset="1" stop-color="#32C7AF"/></linearGradient></defs><g fill="none" stroke="url(#afPriceG)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 49 L31 15 L50 15"/><path d="M31 15 L31 49"/><path d="M20.4 35 L45 35"/></g><circle cx="48.5" cy="47.5" r="3.6" fill="#D1AB70"/></svg><span>Al Fattah <b>ERP</b></span></a><nav><a class="af-btn" href="f?p=&APP_ID.:LOGIN:&SESSION.">Sign in</a><a class="af-btn af-btn--primary" href="f?p=&APP_ID.:9101:&SESSION.">Start free</a></nav></header>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region plans (
+        name: Plans
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare
+                  l_out clob;
+                  procedure add(p in varchar2) is begin l_out := l_out || p; end;
+                  function fmt_limit(p_code in varchar2, p_val in number) return varchar2 is
+                  begin
+                    if p_val is null then return 'Unlimited'; end if;
+                    if p_code = 'STORAGE_MB' then
+                      return case when p_val >= 1024 then to_char(p_val / 1024, 'FM999G990') || ' GB' else p_val || ' MB' end;
+                    end if;
+                    return to_char(p_val, 'FM999G999G990');
+                  end;
+                  function price(p_plan in number, p_period in varchar2) return varchar2 is
+                    l_amt saas_plan_prices.amount%type; l_custom varchar2(1);
+                  begin
+                    select amount, is_custom into l_amt, l_custom from (
+                      select amount, is_custom from saas_plan_prices
+                       where plan_id = p_plan and billing_period = p_period and currency_code = 'USD' and status = 'ACTIVE'
+                         and effective_from <= trunc(sysdate) and (effective_to is null or effective_to >= trunc(sysdate))
+                       order by version_no desc) where rownum = 1;
+                    if l_custom = 'Y' or l_amt is null then return 'Custom'; end if;
+                    return '$' || to_char(l_amt, 'FM999G990');
+                  exception when no_data_found then
+                    return null;
+                  end;
+                begin
+                  add('<div class="af-hero"><span class="af-eyebrow">Plans &amp; pricing (USD)</span><h1>Start Free. Grow Smarter.</h1>'
+                   || '<p>90 Days Premium Experience. Free Forever Available.</p>'
+                   || '<ul class="af-assurances"><li>No Credit Card Required</li><li>No Automatic Charges</li>'
+                   || '<li>Upgrade Only When You Need More</li></ul>'
+                   || '<div class="af-billing-toggle" role="group" aria-label="Billing period" data-af-billing-toggle="#af-plans">'
+                   || '<button type="button" data-billing="monthly" aria-pressed="true">Monthly</button>'
+                   || '<button type="button" data-billing="yearly" aria-pressed="false">Yearly</button></div></div>');
+                  add('<div id="af-plans" class="af-plans" data-billing="monthly">');
+                  for p in (select plan_id, plan_code, plan_name, plan_type, tagline, highlight_label
+                              from saas_plans where is_public = 'Y' and status = 'ACTIVE' order by display_order) loop
+                    add('<section class="af-card af-plan' || case when p.highlight_label is not null then ' is-featured' end
+                     || '" aria-labelledby="plan-' || p.plan_code || '">');
+                    if p.highlight_label is not null then
+                      add('<span class="af-badge af-badge--gold">' || apex_escape.html(p.highlight_label) || '</span>');
+                    end if;
+                    add('<h3 id="plan-' || p.plan_code || '">' || apex_escape.html(p.plan_name) || '</h3>'
+                     || '<p class="af-muted af-mt-0">' || apex_escape.html(p.tagline) || '</p>');
+                    if p.plan_type = 'FREE' then
+                      add('<div class="af-price">$0 <small>forever</small></div>');
+                    elsif p.plan_type = 'CUSTOM' then
+                      add('<div class="af-price">Custom</div>');
+                    else
+                      add('<div class="af-price af-monthly">' || price(p.plan_id, 'MONTHLY') || ' <small>/ month</small></div>'
+                       || '<div class="af-price af-yearly">' || price(p.plan_id, 'YEARLY') || ' <small>/ year</small></div>');
+                    end if;
+                    add('<ul>');
+                    for l in (select l.limit_code, l.limit_value from saas_plan_limits l
+                               where l.plan_id = p.plan_id
+                                 and l.version_no = (select max(version_no) from saas_plan_limits where plan_id = p.plan_id)
+                                 and l.limit_code in ('COMPANIES', 'BRANCHES', 'USERS', 'PRODUCTS', 'CUSTOMERS', 'SUPPLIERS', 'MONTHLY_TXN', 'STORAGE_MB')
+                               order by decode(l.limit_code, 'COMPANIES', 1, 'BRANCHES', 2, 'USERS', 3, 'PRODUCTS', 4, 'CUSTOMERS', 5,
+                                                              'SUPPLIERS', 6, 'MONTHLY_TXN', 7, 8)) loop
+                      add('<li><span>' || initcap(replace(replace(l.limit_code, 'MONTHLY_TXN', 'Transactions / month'), 'STORAGE_MB', 'Storage'))
+                       || '</span><strong>' || fmt_limit(l.limit_code, l.limit_value) || '</strong></li>');
+                    end loop;
+                    if p.plan_type = 'CUSTOM' then
+                      add('<li><span>Limits</span><strong>Agreed with you</strong></li>');
+                    end if;
+                    add('</ul>');
+                    if p.plan_type = 'FREE' then
+                      add('<a class="af-btn af-btn--primary" href="' || apex_page.get_url(p_page => 9101) || '">Start free</a>');
+                    elsif p.plan_type = 'CUSTOM' then
+                      add('<span class="af-btn" aria-disabled="true">Contact sales from your workspace</span>');
+                    else
+                      add('<a class="af-btn" href="' || apex_page.get_url(p_page => 9101) || '">Start 90-day trial</a>');
+                    end if;
+                    add('</section>');
+                  end loop;
+                  add('</div><p class="af-muted" style="text-align:center;padding:0 16px 48px">Prices in US dollars, excluding any applicable taxes. '
+                   || 'Online payment is not enabled yet: paid plans are arranged with our team, and nothing is ever charged automatically. '
+                   || 'Only modules that are released today are included; future modules are announced when they are available.</p>');
+                  return l_out;
+                end;
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+)

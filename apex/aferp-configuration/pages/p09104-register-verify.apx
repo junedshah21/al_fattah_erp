@@ -1,0 +1,339 @@
+page 9104 (
+    name: Enter Verification Code
+    alias: REGISTER-VERIFY
+    title: Enter Verification Code | Al Fattah ERP
+    appearance {
+        pageTemplate: @/minimal-no-navigation
+        templateOptions: #DEFAULT#
+        cssClasses: af-auth-page
+    }
+    navigation {
+        cursorFocus: firstItemOnPage
+        warnOnUnsavedChanges: false
+    }
+    security {
+        authentication: public
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+
+    region brand-panel (
+        name: Brand Panel
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-auth-aside-inner">
+                  <div class="af-logo"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#101B2D"/><defs><linearGradient id="afAsideG" gradientUnits="userSpaceOnUse" x1="13" y1="49" x2="50" y2="15"><stop offset="0" stop-color="#167E70"/><stop offset="1" stop-color="#32C7AF"/></linearGradient></defs><g fill="none" stroke="url(#afAsideG)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 49 L31 15 L50 15"/><path d="M31 15 L31 49"/><path d="M20.4 35 L45 35"/></g><circle cx="48.5" cy="47.5" r="3.6" fill="#D1AB70"/></svg><span>Al Fattah <b>ERP</b></span></div>
+                  <h2>One Platform. <em>Limitless Possibilities.</em></h2>
+                  <p>Set up your organization, companies and branches once, then grow into every module as it is released.</p>
+                  <ul class="af-auth-points">
+                    <li>Free Forever plan &mdash; no credit card required</li>
+                    <li>90 days of Premium features for new workspaces</li>
+                    <li>Your data is isolated per workspace and encrypted where it matters</li>
+                    <li>Built for international businesses: any country, currency and time zone</li>
+                  </ul>
+                  <div class="af-auth-foot">&copy; Al Fattah ERP</div>
+                </div>
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+            columnSpan: 6
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-auth-aside
+        }
+    )
+
+    region form-panel (
+        name: Form Panel
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-logo af-auth-mobile-logo"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#101B2D"/><defs><linearGradient id="afMobG" gradientUnits="userSpaceOnUse" x1="13" y1="49" x2="50" y2="15"><stop offset="0" stop-color="#167E70"/><stop offset="1" stop-color="#32C7AF"/></linearGradient></defs><g fill="none" stroke="url(#afMobG)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 49 L31 15 L50 15"/><path d="M31 15 L31 49"/><path d="M20.4 35 L45 35"/></g><circle cx="48.5" cy="47.5" r="3.6" fill="#D1AB70"/></svg><span>Al Fattah <b>ERP</b></span></div><ol class="af-steps" aria-label="Registration progress"><li class="is-done">1. Account</li><li class="is-done">2. Business</li><li class="is-current" aria-current="step">3. Verify email</li><li class="">4. Activate</li></ol><h1>Check your email</h1><p class="af-sub">Enter the code we sent to finish creating your workspace.</p>
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+            startNewRow: false
+            columnSpan: 6
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-auth-main af-auth-panel
+        }
+    )
+
+    region code-info (
+        name: Code Information
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare
+                  l_left number := saas_registration.code_seconds_left;
+                  l_wait number := saas_registration.resend_wait;
+                begin
+                  return '<div class="af-callout af-callout--info"><span class="fa fa-envelope-o" aria-hidden="true"></span><div>'
+                      || 'If <strong>' || apex_escape.html(saas_registration.current_email_masked) || '</strong> can receive a new workspace, '
+                      || 'a 6-digit code is on its way. It expires in <strong><span data-af-countdown="' || l_left
+                      || '" data-af-done="0:00 - request a new code">' || l_left || '</span></strong>.'
+                      || ' <span class="af-muted">Check your spam folder if it does not arrive.</span></div></div>'
+                      || '<p class="af-muted af-mt-0" style="margin-top:12px">You can request a new code in '
+                      || '<span data-af-countdown="' || l_wait || '" data-af-enable="af-resend" data-af-done="a moment">' || l_wait || '</span>.</p>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 25
+            slot: subRegions
+            parentRegion: @form-panel
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region reg-code (
+        name: Reg Code
+        type: staticContent
+        layout {
+            sequence: 30
+            slot: subRegions
+            parentRegion: @form-panel
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P9104_CODE (
+        type: textField
+        label {
+            label: 6-digit code
+            alignment: right
+        }
+        layout {
+            sequence: 10
+            region: @reg-code
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            icon: fa-shield
+        }
+        validation {
+            valueRequired: true
+            maxLength: 6
+        }
+        advanced {
+            customAttributes: autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*"
+            cssClasses: af-otp-input
+        }
+    )
+
+    button verify (
+        buttonName: VERIFY
+        label: Verify and create my workspace
+        layout {
+            sequence: 20
+            region: @reg-code
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+            cssClasses: af-btn-block
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        advanced {
+            htmlDomId: af-verify
+        }
+    )
+
+    button resend (
+        buttonName: RESEND
+        label: Send a new code
+        layout {
+            sequence: 30
+            region: @reg-code
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: [
+                #DEFAULT#
+                t-Button--link
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            executeValidations: false
+        }
+        advanced {
+            htmlDomId: af-resend
+        }
+    )
+
+    validation code-valid (
+        name: Code
+        execution {
+            sequence: 10
+        }
+        validation {
+            type: functionBodyReturningBoolean
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                return saas_registration.step3_verify_code(:P9104_CODE);
+                ```
+        }
+        error {
+            errorMessage: The code is incorrect or has expired.
+            displayLocation: inlineWithField
+            associatedItem: @P9104_CODE
+        }
+        serverSideCondition {
+            whenButtonPressed: @verify
+        }
+    )
+
+    validation resend-code (
+        name: Resend Code
+        execution {
+            sequence: 10
+        }
+        validation {
+            type: functionBody
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                begin
+                  saas_registration.resend_code;
+                  return null;
+                exception when others then
+                  return saas_error.message_for(sqlcode, sqlerrm, dbms_utility.format_error_backtrace);
+                end;
+                ```
+        }
+        error {
+            displayLocation: inlineInNotification
+        }
+        serverSideCondition {
+            whenButtonPressed: @resend
+        }
+    )
+
+    process provision (
+        name: Create workspace
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare l_tenant number; begin l_tenant := saas_registration.step4_provision; end;
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100000849988395014
+        }
+        serverSideCondition {
+            whenButtonPressed: @verify
+        }
+    )
+
+    process resent (
+        name: Code resent
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                null;
+                ```
+        }
+        execution {
+            sequence: 20
+        }
+        advanced {
+            executionMappingIdentifier: 9100000928492347011
+        }
+        successMessage {
+            successMessage: If the address can receive a new workspace, a new code has been sent.
+        }
+        serverSideCondition {
+            whenButtonPressed: @resend
+        }
+    )
+
+    branch to-done (
+        name: Done
+        behavior {
+            type: pageOrUrl
+            target: {
+                page: 9105
+            }
+        }
+        execution {
+            sequence: 10
+            point: afterProcessing
+        }
+        serverSideCondition {
+            whenButtonPressed: @verify
+        }
+    )
+
+    branch stay (
+        name: Stay
+        behavior {
+            type: pageOrUrl
+            target: {
+                page: 9104
+            }
+        }
+        execution {
+            sequence: 20
+            point: afterProcessing
+        }
+        serverSideCondition {
+            whenButtonPressed: @resend
+        }
+    )
+
+    process guard-9104 (
+        name: Step guard
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                if not (saas_registration.current_step >= 3) then
+                  apex_util.redirect_url(apex_page.get_url(p_page => 9103));
+                end if;
+                ```
+        }
+        execution {
+            sequence: 5
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100002906952828015
+        }
+    )
+
+)

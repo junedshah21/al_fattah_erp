@@ -1,0 +1,123 @@
+app AL-FATTAH-ERP (
+    name: Al Fattah ERP
+    version: Phase 01 - Configuration 1.0
+    logo {
+        type: custom
+        customHtml: <span class="af-logo"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#101B2D"/><defs><linearGradient id="afHdrG" gradientUnits="userSpaceOnUse" x1="13" y1="49" x2="50" y2="15"><stop offset="0" stop-color="#167E70"/><stop offset="1" stop-color="#32C7AF"/></linearGradient></defs><g fill="none" stroke="url(#afHdrG)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 49 L31 15 L50 15"/><path d="M31 15 L31 49"/><path d="M20.4 35 L45 35"/></g><circle cx="48.5" cy="47.5" r="3.6" fill="#D1AB70"/></svg><span>Al Fattah <b>ERP</b></span></span>
+    }
+    navigation {
+        homeUrl: {
+            page: 1
+        }
+        loginUrl: {
+            page: LOGIN
+        }
+    }
+    navigationMenu {
+        listTemplate: @/side-navigation-menu
+        templateOptions: [
+            #DEFAULT#
+            t-TreeNav--styleA
+            js-defaultCollapsed
+        ]
+        list: @navigation-menu
+    }
+    navigationBar {
+        list: @navigation-bar
+        listTemplate: @/navigation-bar
+        templateOptions: #DEFAULT#
+    }
+    userInterface {
+        currentTheme: @universal-theme
+        globalPage: 0
+        addBuiltWithApexToFooter: false
+        autoDismissSuccessMessages: true
+    }
+    databaseSession {
+        initPlsqlCode:
+            ```plsql
+            saas_ctx.init_request;
+            ```
+        cleanupPlsqlCode:
+            ```plsql
+            saas_ctx.clear;
+            ```
+    }
+    security {
+        allowBotAccess: false
+        referrerPolicy: strictOriginWhenCrossOrigin
+        htmlEscapingMode: extended
+        deepLinking: false
+        embedInFrames: deny
+        browserCache: false
+        httpResponseHeaders:
+            ```
+            X-Content-Type-Options: nosniff
+            Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+            ```
+    }
+    globalization {
+        primaryLanguage: en
+        languageDerivedFrom: appPrimaryLanguage
+        autoTimeZone: true
+    }
+    appFormatMasks {
+        date: DD-MON-YYYY
+        dateTime: DD-MON-YYYY HH24:MI
+        timestamp: DD-MON-YYYY HH24:MI
+        timestampTimeZone: DD-MON-YYYY HH24:MI TZR
+    }
+    authentication {
+        scheme: @al-fattah-custom
+    }
+    authorization {
+        scheme: @page-access
+        runOnPublicPages: false
+    }
+    sessionManagement {
+        maxSessionLength: 28800
+        maxSessionIdleTime: 3600
+        sessionTimeoutWarning: 300
+        rejoinSessions: false
+        sessionStateCommits: endOfRequest
+    }
+    sessionStateProtection {
+        enabled: true
+    }
+    errorHandling {
+        defaultDisplayLocation: inlineWithFieldAndInNotification
+        errorHandlingFunctionName: saas_error.handle
+    }
+    css {
+        fileUrls: #APP_FILES#css/aferp#MIN#.css?v=1.0.0
+    }
+    javaScript {
+        fileUrls: #APP_FILES#js/aferp#MIN#.js?v=1.0.0
+    }
+    progressiveWebApp {
+        enable: true
+        appShortName: Al Fattah
+        installable: false
+    }
+    reportPrinting {
+        type: useInstanceSettings
+    }
+    runtime {
+        friendlyUrls: true
+        allowFeedback: false
+        debugging: false
+    }
+
+    substitution APP_NAME (
+        value {
+            staticValue: Al Fattah ERP
+        }
+    )
+
+    substitution AF_TAGLINE (
+        value {
+            staticValue: One Platform. Limitless Possibilities.
+        }
+    )
+
+)

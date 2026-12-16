@@ -1,0 +1,281 @@
+page 9101 (
+    name: Create Account
+    alias: REGISTER
+    title: Create Account | Al Fattah ERP
+    appearance {
+        pageTemplate: @/minimal-no-navigation
+        templateOptions: #DEFAULT#
+        cssClasses: af-auth-page
+    }
+    navigation {
+        cursorFocus: firstItemOnPage
+        warnOnUnsavedChanges: false
+    }
+    security {
+        authentication: public
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+
+    region brand-panel (
+        name: Brand Panel
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-auth-aside-inner">
+                  <div class="af-logo"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#101B2D"/><defs><linearGradient id="afAsideG" gradientUnits="userSpaceOnUse" x1="13" y1="49" x2="50" y2="15"><stop offset="0" stop-color="#167E70"/><stop offset="1" stop-color="#32C7AF"/></linearGradient></defs><g fill="none" stroke="url(#afAsideG)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 49 L31 15 L50 15"/><path d="M31 15 L31 49"/><path d="M20.4 35 L45 35"/></g><circle cx="48.5" cy="47.5" r="3.6" fill="#D1AB70"/></svg><span>Al Fattah <b>ERP</b></span></div>
+                  <h2>One Platform. <em>Limitless Possibilities.</em></h2>
+                  <p>Set up your organization, companies and branches once, then grow into every module as it is released.</p>
+                  <ul class="af-auth-points">
+                    <li>Free Forever plan &mdash; no credit card required</li>
+                    <li>90 days of Premium features for new workspaces</li>
+                    <li>Your data is isolated per workspace and encrypted where it matters</li>
+                    <li>Built for international businesses: any country, currency and time zone</li>
+                  </ul>
+                  <div class="af-auth-foot">&copy; Al Fattah ERP</div>
+                </div>
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+            columnSpan: 6
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-auth-aside
+        }
+    )
+
+    region form-panel (
+        name: Form Panel
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-logo af-auth-mobile-logo"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#101B2D"/><defs><linearGradient id="afMobG" gradientUnits="userSpaceOnUse" x1="13" y1="49" x2="50" y2="15"><stop offset="0" stop-color="#167E70"/><stop offset="1" stop-color="#32C7AF"/></linearGradient></defs><g fill="none" stroke="url(#afMobG)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 49 L31 15 L50 15"/><path d="M31 15 L31 49"/><path d="M20.4 35 L45 35"/></g><circle cx="48.5" cy="47.5" r="3.6" fill="#D1AB70"/></svg><span>Al Fattah <b>ERP</b></span></div><ol class="af-steps" aria-label="Registration progress"><li class="is-current" aria-current="step">1. Account</li><li class="">2. Business</li><li class="">3. Verify email</li><li class="">4. Activate</li></ol><h1>Create your free workspace</h1><p class="af-sub">No credit card required. Nothing is created until you verify your email.</p>
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+            startNewRow: false
+            columnSpan: 6
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-auth-main af-auth-panel
+        }
+    )
+
+    region reg-account (
+        name: Reg Account
+        type: staticContent
+        layout {
+            sequence: 30
+            slot: subRegions
+            parentRegion: @form-panel
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P9101_FULL_NAME (
+        type: textField
+        label {
+            label: Full name
+            alignment: right
+        }
+        layout {
+            sequence: 10
+            region: @reg-account
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            icon: fa-user
+        }
+        validation {
+            valueRequired: true
+            maxLength: 200
+        }
+        advanced {
+            customAttributes: autocomplete="name"
+        }
+    )
+
+    pageItem P9101_EMAIL (
+        type: textField
+        label {
+            label: Work email
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @reg-account
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            icon: fa-envelope-o
+        }
+        validation {
+            valueRequired: true
+            maxLength: 320
+        }
+        advanced {
+            customAttributes: autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false"
+        }
+    )
+
+    pageItem P9101_PASSWORD (
+        type: password
+        label {
+            label: Create password
+            alignment: right
+        }
+        layout {
+            sequence: 30
+            region: @reg-account
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            icon: fa-key
+        }
+        validation {
+            valueRequired: true
+            maxLength: 128
+        }
+        advanced {
+            customAttributes: autocomplete="new-password"
+            cssClasses: af-pw
+        }
+        help {
+            inlineHelpText: Use a long passphrase you do not use anywhere else. Longer is stronger.
+        }
+    )
+
+    pageItem P9101_CONFIRM (
+        type: password
+        label {
+            label: Confirm password
+            alignment: right
+        }
+        layout {
+            sequence: 40
+            region: @reg-account
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            icon: fa-key
+        }
+        validation {
+            valueRequired: true
+            maxLength: 128
+        }
+        advanced {
+            customAttributes: autocomplete="new-password"
+        }
+    )
+
+    button next (
+        buttonName: NEXT
+        label: Continue
+        layout {
+            sequence: 50
+            region: @reg-account
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+            cssClasses: af-btn-block
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        advanced {
+            htmlDomId: af-next
+        }
+    )
+
+    region reg-links (
+        name: Links
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <p class="af-auth-links">Already have an account? <a href="f?p=&APP_ID.:LOGIN:&SESSION.">Sign in</a></p>
+                ```
+        }
+        layout {
+            sequence: 60
+            slot: subRegions
+            parentRegion: @form-panel
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    validation account-valid (
+        name: Account Valid
+        execution {
+            sequence: 10
+        }
+        validation {
+            type: functionBody
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                begin
+                  saas_registration.step1_account(:P9101_EMAIL, :P9101_FULL_NAME, :P9101_PASSWORD, :P9101_CONFIRM);
+                  return null;
+                exception when others then
+                  return saas_error.message_for(sqlcode, sqlerrm, dbms_utility.format_error_backtrace);
+                end;
+                ```
+        }
+        error {
+            displayLocation: inlineInNotification
+        }
+        serverSideCondition {
+            whenButtonPressed: @next
+        }
+    )
+
+    branch to-step-2 (
+        name: Go to step 2
+        behavior {
+            type: pageOrUrl
+            target: {
+                page: 9102
+            }
+        }
+        execution {
+            sequence: 10
+            point: afterProcessing
+        }
+        serverSideCondition {
+            whenButtonPressed: @next
+        }
+    )
+
+)
