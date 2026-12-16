@@ -23,3 +23,7 @@ al-fattah-erp.zip
 *.rar
 *.dmp
 *.bak
+
+# Python bytecode
+__pycache__/
+*.pyc
