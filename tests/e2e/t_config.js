@@ -39,6 +39,22 @@ async function openRow(page, text) {
   const {sessionId:sess} = await login(page, 'demo.owner@example.com', pw);
   const stamp = Date.now().toString().slice(-6);
 
+  // Home must show the existing module catalogue, with no links to planned modules.
+  await open(page,1,sess);
+  const moduleCards=page.locator('.af-module-directory .af-module-card');
+  await moduleCards.first().waitFor({state:'visible',timeout:15000});
+  check('module catalogue: ten seeded modules rendered',await moduleCards.count()===10);
+  check('module catalogue: Configuration landing link available',await page.locator('[data-module="CONFIG"] a').count()===1);
+  check('module catalogue: unreleased modules are not clickable',await page.locator('.af-module-card:not([data-module="CONFIG"]) a').count()===0);
+  const originalViewport=page.viewportSize();
+  await page.setViewportSize({width:390,height:844});
+  const moduleLayout=await page.locator('.af-module-grid').evaluate(el=>({
+    columns:getComputedStyle(el).gridTemplateColumns.split(' ').length,
+    width:el.clientWidth,scroll:el.scrollWidth
+  }));
+  check('module catalogue: mobile single-column without internal overflow',moduleLayout.columns===1&&moduleLayout.scroll<=moduleLayout.width+2);
+  await page.setViewportSize(originalViewport);
+
   // 1 settings (screen 18)
   await open(page, 1180, sess);
   await openRow(page, 'session timeout');
