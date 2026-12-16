@@ -1,0 +1,14 @@
+lov m-months (
+    name: MONTHS
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select to_char(to_date(level, 'MM'), 'Month', 'NLS_DATE_LANGUAGE=ENGLISH') d, level r from dual connect by level <= 12
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

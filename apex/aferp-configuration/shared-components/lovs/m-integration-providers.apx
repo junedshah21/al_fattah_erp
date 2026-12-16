@@ -1,0 +1,14 @@
+lov m-integration-providers (
+    name: INTEGRATION PROVIDERS
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select d, r from (select 'Email (SMTP via APEX)' d, 'APEX_MAIL' r from dual union all select 'Payment gateway', 'PAYMENT_GATEWAY' from dual union all select 'Accounting export', 'ACCOUNTING_EXPORT' from dual union all select 'Object storage', 'OBJECT_STORAGE' from dual union all select 'Custom REST endpoint', 'CUSTOM_REST' from dual) order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

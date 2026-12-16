@@ -1,0 +1,495 @@
+page 1401 (
+    name: Webhook
+    alias: CFG-WEBHOOKS-FORM
+    title: Webhook
+    pageGroup: @configuration
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+        width: 720
+        maxWidth: 960
+        resizable: true
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region buttons (
+        name: Buttons
+        type: staticContent
+        layout {
+            sequence: 20
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region record (
+        name: Webhook
+        type: form
+        source {
+            location: localDatabase
+            tableName: CFG_WEBHOOKS_V
+        }
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-form
+        }
+        edit {
+            enabled: true
+            allowedOperations: [
+                add
+                update
+                delete
+            ]
+        }
+    )
+
+    pageItem P1401_WEBHOOK_ID (
+        type: hidden
+        layout {
+            sequence: 10
+            region: @record
+            slot: regionBody
+        }
+        source {
+            formRegion: @record
+            column: WEBHOOK_ID
+            dataType: number
+            primaryKey: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P1401_WEBHOOK_NAME (
+        type: textField
+        label {
+            label: Webhook Name
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 100
+        }
+        source {
+            formRegion: @record
+            column: WEBHOOK_NAME
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1401_ENDPOINT_URL (
+        type: textarea
+        label {
+            label: Endpoint URL
+            alignment: right
+        }
+        layout {
+            sequence: 30
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            height: 4
+        }
+        settings {
+            autoHeight: true
+            resizable: true
+        }
+        validation {
+            valueRequired: true
+            maxLength: 1000
+        }
+        source {
+            formRegion: @record
+            column: ENDPOINT_URL
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1401_EVENT_CODES (
+        type: selectMany
+        label {
+            label: Event Subscriptions
+            alignment: right
+        }
+        layout {
+            sequence: 40
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-webhook-events
+        }
+        source {
+            formRegion: @record
+            column: EVENT_CODES
+            dataType: varchar2
+        }
+        multipleValues {
+            type: delimitedList
+            separator: ,
+        }
+    )
+
+    pageItem P1401_SIGNING_KEY_HINT (
+        type: displayOnly
+        label {
+            label: Signing Key
+            alignment: right
+        }
+        layout {
+            sequence: 50
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        source {
+            formRegion: @record
+            column: SIGNING_KEY_HINT
+            dataType: varchar2
+            queryOnly: true
+        }
+    )
+
+    pageItem P1401_MAX_RETRIES (
+        type: numberField
+        label {
+            label: Max Retries
+            alignment: right
+        }
+        layout {
+            sequence: 60
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        source {
+            formRegion: @record
+            column: MAX_RETRIES
+            dataType: number
+        }
+    )
+
+    pageItem P1401_BACKOFF_SECONDS (
+        type: numberField
+        label {
+            label: Backoff Seconds
+            alignment: right
+        }
+        layout {
+            sequence: 70
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        source {
+            formRegion: @record
+            column: BACKOFF_SECONDS
+            dataType: number
+        }
+    )
+
+    pageItem P1401_STATUS (
+        type: selectList
+        label {
+            label: Status
+            alignment: right
+        }
+        layout {
+            sequence: 80
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Disabled;DISABLED,Enabled;ENABLED
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        default {
+            type: static
+            staticValue: DISABLED
+        }
+        source {
+            formRegion: @record
+            column: STATUS
+            dataType: varchar2
+        }
+    )
+
+    region audit-info (
+        name: Record history
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l cfg_webhooks_v%rowtype;
+                begin
+                  if :P1401_WEBHOOK_ID is null then return null; end if;
+                  select * into l from cfg_webhooks_v where webhook_id = :P1401_WEBHOOK_ID;
+                  return '<p class="af-audit-line"><span class="fa fa-history" aria-hidden="true"></span> '
+                      || apex_escape.html('Created ' || to_char(l.created_at, 'YYYY-MM-DD HH24:MI') || ' UTC by ' || l.created_by
+                         || case when l.updated_at is not null then ' - updated ' || to_char(l.updated_at, 'YYYY-MM-DD HH24:MI')
+                                 || ' UTC by ' || l.updated_by end || ' - version ' || l.row_version) || '</p>';
+                exception when no_data_found then return null;
+                end;
+                ```
+        }
+        layout {
+            sequence: 15
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1401_ROW_VERSION (
+        type: hidden
+        layout {
+            sequence: 91
+            region: @record
+            slot: regionBody
+        }
+        source {
+            formRegion: @record
+            column: ROW_VERSION
+            dataType: number
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Cancel
+        layout {
+            sequence: 10
+            region: @buttons
+            slot: close
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+    )
+
+    button delete (
+        buttonName: DELETE
+        label: Delete
+        layout {
+            sequence: 20
+            region: @buttons
+            slot: delete
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: [
+                #DEFAULT#
+                t-Button--danger
+                t-Button--simple
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            executeValidations: false
+            databaseAction: delete
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Delete this record? If other records use it, deactivate it instead.
+            style: danger
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1401_WEBHOOK_ID is not null and saas_authz.page_perm_y(:APP_PAGE_ID, 'MANAGE') = 'Y'
+        }
+    )
+
+    button save (
+        buttonName: SAVE
+        label: Save changes
+        layout {
+            sequence: 30
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            databaseAction: update
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1401_WEBHOOK_ID is not null and saas_authz.page_perm_y(:APP_PAGE_ID, 'EDIT') = 'Y'
+        }
+    )
+
+    button create (
+        buttonName: CREATE
+        label: Create
+        layout {
+            sequence: 40
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            databaseAction: insert
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1401_WEBHOOK_ID is null and saas_authz.page_perm_y(:APP_PAGE_ID, 'CREATE') = 'Y'
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel Dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    process init-form (
+        name: Initialize form
+        type: formInitialization
+        formRegion: @record
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100003233519107014
+        }
+    )
+
+    process dml (
+        name: Save record
+        type: formAutoRowProcessing
+        formRegion: @record
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100000305323793008
+        }
+        successMessage {
+            successMessage: Saved.
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: CREATE,SAVE,DELETE
+        }
+    )
+
+    process close (
+        name: Close dialog
+        type: closeDialog
+        settings {
+            showSuccessMessages: true
+        }
+        execution {
+            sequence: 50
+        }
+        advanced {
+            executionMappingIdentifier: 9100000897341014010
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: CREATE,SAVE,DELETE
+        }
+    )
+
+)

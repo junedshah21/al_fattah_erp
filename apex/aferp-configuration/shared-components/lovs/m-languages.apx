@@ -1,0 +1,14 @@
+lov m-languages (
+    name: LANGUAGES
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select language_name d, language_code r from cfg_languages where status = 'ACTIVE' order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

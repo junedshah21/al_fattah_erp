@@ -1,0 +1,14 @@
+lov m-approval-levels (
+    name: APPROVAL LEVELS
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select 'Level ' || level_no || ' - ' || level_name d, level_id r from cfg_approval_levels_v where status = 'ACTIVE' order by workflow_id, level_no
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

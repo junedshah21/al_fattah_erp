@@ -1,0 +1,14 @@
+lov m-cities (
+    name: CITIES
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select city_name d, city_id r from cfg_cities_v where status = 'ACTIVE' order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

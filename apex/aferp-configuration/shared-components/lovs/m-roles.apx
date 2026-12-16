@@ -1,0 +1,14 @@
+lov m-roles (
+    name: ROLES
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select role_name d, role_id r from saas_roles_v where status = 'ACTIVE' order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

@@ -1,0 +1,610 @@
+page 1341 (
+    name: Regional Preference
+    alias: CFG-REGIONAL-PREFERENCES-FORM
+    title: Regional Preference
+    pageGroup: @configuration
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+        width: 720
+        maxWidth: 960
+        resizable: true
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region buttons (
+        name: Buttons
+        type: staticContent
+        layout {
+            sequence: 20
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region record (
+        name: Regional Preference
+        type: form
+        source {
+            location: localDatabase
+            tableName: CFG_REGIONAL_PREFERENCES_V
+        }
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-form
+        }
+        edit {
+            enabled: true
+            allowedOperations: [
+                add
+                update
+                delete
+            ]
+        }
+    )
+
+    pageItem P1341_PREF_ID (
+        type: hidden
+        layout {
+            sequence: 10
+            region: @record
+            slot: regionBody
+        }
+        source {
+            formRegion: @record
+            column: PREF_ID
+            dataType: number
+            primaryKey: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P1341_LANGUAGE_CODE (
+        type: selectList
+        label {
+            label: Language Code
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-languages
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: LANGUAGE_CODE
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1341_LOCALE_CODE (
+        type: textField
+        label {
+            label: Locale
+            alignment: right
+        }
+        layout {
+            sequence: 30
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 20
+        }
+        source {
+            formRegion: @record
+            column: LOCALE_CODE
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1341_TIME_ZONE (
+        type: selectList
+        label {
+            label: Time Zone
+            alignment: right
+        }
+        layout {
+            sequence: 40
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-time-zones
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: TIME_ZONE
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1341_DATE_FORMAT (
+        type: selectList
+        label {
+            label: Date Format
+            alignment: right
+        }
+        layout {
+            sequence: 50
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-date-formats
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: DATE_FORMAT
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1341_TIME_FORMAT (
+        type: selectList
+        label {
+            label: Time Format
+            alignment: right
+        }
+        layout {
+            sequence: 60
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Hh24:Mi;HH24:MI,Hh:Mi Am;HH:MI AM
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: TIME_FORMAT
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1341_NUMBER_FORMAT (
+        type: selectList
+        label {
+            label: Number Format
+            alignment: right
+        }
+        layout {
+            sequence: 70
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:1,234.56;1,234.56,1.234,56;1.234,56,1 234,56;1 234,56,1'234.56;1'234.56,12,34,567.89;12,34,567.89
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: NUMBER_FORMAT
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1341_DECIMAL_PLACES (
+        type: numberField
+        label {
+            label: Default Decimal Places
+            alignment: right
+        }
+        layout {
+            sequence: 80
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        source {
+            formRegion: @record
+            column: DECIMAL_PLACES
+            dataType: number
+        }
+    )
+
+    pageItem P1341_MEASUREMENT_SYSTEM (
+        type: selectList
+        label {
+            label: Measurement System
+            alignment: right
+        }
+        layout {
+            sequence: 90
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Metric;METRIC,Imperial;IMPERIAL,Us;US
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: MEASUREMENT_SYSTEM
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1341_WEEK_START_DAY (
+        type: selectList
+        label {
+            label: Week Start Day
+            alignment: right
+        }
+        layout {
+            sequence: 100
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Mon;MON,Sun;SUN,Sat;SAT
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: WEEK_START_DAY
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1341_STATUS (
+        type: selectList
+        label {
+            label: Status
+            alignment: right
+        }
+        layout {
+            sequence: 110
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Active;ACTIVE,Inactive;INACTIVE
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        default {
+            type: static
+            staticValue: ACTIVE
+        }
+        source {
+            formRegion: @record
+            column: STATUS
+            dataType: varchar2
+        }
+    )
+
+    region audit-info (
+        name: Record history
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l cfg_regional_preferences_v%rowtype;
+                begin
+                  if :P1341_PREF_ID is null then return null; end if;
+                  select * into l from cfg_regional_preferences_v where pref_id = :P1341_PREF_ID;
+                  return '<p class="af-audit-line"><span class="fa fa-history" aria-hidden="true"></span> '
+                      || apex_escape.html('Created ' || to_char(l.created_at, 'YYYY-MM-DD HH24:MI') || ' UTC by ' || l.created_by
+                         || case when l.updated_at is not null then ' - updated ' || to_char(l.updated_at, 'YYYY-MM-DD HH24:MI')
+                                 || ' UTC by ' || l.updated_by end || ' - version ' || l.row_version) || '</p>';
+                exception when no_data_found then return null;
+                end;
+                ```
+        }
+        layout {
+            sequence: 15
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1341_ROW_VERSION (
+        type: hidden
+        layout {
+            sequence: 121
+            region: @record
+            slot: regionBody
+        }
+        source {
+            formRegion: @record
+            column: ROW_VERSION
+            dataType: number
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Cancel
+        layout {
+            sequence: 10
+            region: @buttons
+            slot: close
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+    )
+
+    button delete (
+        buttonName: DELETE
+        label: Delete
+        layout {
+            sequence: 20
+            region: @buttons
+            slot: delete
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: [
+                #DEFAULT#
+                t-Button--danger
+                t-Button--simple
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            executeValidations: false
+            databaseAction: delete
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Delete this record? If other records use it, deactivate it instead.
+            style: danger
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1341_PREF_ID is not null and saas_authz.page_perm_y(:APP_PAGE_ID, 'MANAGE') = 'Y'
+        }
+    )
+
+    button save (
+        buttonName: SAVE
+        label: Save changes
+        layout {
+            sequence: 30
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            databaseAction: update
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1341_PREF_ID is not null and saas_authz.page_perm_y(:APP_PAGE_ID, 'EDIT') = 'Y'
+        }
+    )
+
+    button create (
+        buttonName: CREATE
+        label: Create
+        layout {
+            sequence: 40
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            databaseAction: insert
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1341_PREF_ID is null and saas_authz.page_perm_y(:APP_PAGE_ID, 'CREATE') = 'Y'
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel Dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    process init-form (
+        name: Initialize form
+        type: formInitialization
+        formRegion: @record
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100003201215268014
+        }
+    )
+
+    process dml (
+        name: Save record
+        type: formAutoRowProcessing
+        formRegion: @record
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100001275372425008
+        }
+        successMessage {
+            successMessage: Saved.
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: CREATE,SAVE,DELETE
+        }
+    )
+
+    process close (
+        name: Close dialog
+        type: closeDialog
+        settings {
+            showSuccessMessages: true
+        }
+        execution {
+            sequence: 50
+        }
+        advanced {
+            executionMappingIdentifier: 9100003579262309010
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: CREATE,SAVE,DELETE
+        }
+    )
+
+)

@@ -1,0 +1,486 @@
+page 1096 (
+    name: Region Location
+    alias: CFG-REGION-LOCATIONS-FORM
+    title: Region Location
+    pageGroup: @configuration
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+        width: 720
+        maxWidth: 960
+        resizable: true
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region buttons (
+        name: Buttons
+        type: staticContent
+        layout {
+            sequence: 20
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region record (
+        name: Region Location
+        type: form
+        source {
+            location: localDatabase
+            tableName: CFG_REGION_LOCATIONS_V
+        }
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-form
+        }
+        edit {
+            enabled: true
+            allowedOperations: [
+                add
+                update
+                delete
+            ]
+        }
+    )
+
+    pageItem P1096_REGION_LOCATION_ID (
+        type: hidden
+        layout {
+            sequence: 10
+            region: @record
+            slot: regionBody
+        }
+        source {
+            formRegion: @record
+            column: REGION_LOCATION_ID
+            dataType: number
+            primaryKey: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P1096_RECORD_OWNER (
+        type: hidden
+        layout {
+            sequence: 11
+            region: @record
+            slot: regionBody
+        }
+        source {
+            formRegion: @record
+            column: RECORD_OWNER
+            dataType: varchar2
+            queryOnly: true
+        }
+    )
+
+    pageItem P1096_REGION_ID (
+        type: selectList
+        label {
+            label: Region ID
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-regions
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: REGION_ID
+            dataType: number
+        }
+    )
+
+    pageItem P1096_COUNTRY_CODE (
+        type: selectList
+        label {
+            label: Country Code
+            alignment: right
+        }
+        layout {
+            sequence: 30
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-countries
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: COUNTRY_CODE
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1096_SUBDIVISION_ID (
+        type: selectList
+        label {
+            label: Subdivision ID
+            alignment: right
+        }
+        layout {
+            sequence: 40
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select subdivision_name d, subdivision_id r from cfg_subdivisions_v where status = 'ACTIVE' and country_code = :P1096_COUNTRY_CODE order by 1
+                ```
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: SUBDIVISION_ID
+            dataType: number
+        }
+        cascadingLov {
+            parentItems: P1096_COUNTRY_CODE
+            itemsToSubmit: P1096_COUNTRY_CODE
+            parentRequired: false
+        }
+    )
+
+    pageItem P1096_CITY_ID (
+        type: selectList
+        label {
+            label: City ID
+            alignment: right
+        }
+        layout {
+            sequence: 50
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select city_name d, city_id r from cfg_cities_v where status = 'ACTIVE' and country_code = :P1096_COUNTRY_CODE order by 1
+                ```
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: CITY_ID
+            dataType: number
+        }
+        cascadingLov {
+            parentItems: P1096_COUNTRY_CODE
+            itemsToSubmit: P1096_COUNTRY_CODE
+            parentRequired: false
+        }
+    )
+
+    pageItem P1096_BRANCH_ID (
+        type: selectList
+        label {
+            label: Branch ID
+            alignment: right
+        }
+        layout {
+            sequence: 60
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-branches
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: BRANCH_ID
+            dataType: number
+        }
+    )
+
+    region audit-info (
+        name: Record history
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l cfg_region_locations_v%rowtype;
+                begin
+                  if :P1096_REGION_LOCATION_ID is null then return null; end if;
+                  select * into l from cfg_region_locations_v where region_location_id = :P1096_REGION_LOCATION_ID;
+                  return '<p class="af-audit-line"><span class="fa fa-history" aria-hidden="true"></span> '
+                      || apex_escape.html('Created ' || to_char(l.created_at, 'YYYY-MM-DD HH24:MI') || ' UTC by ' || l.created_by
+                         || case when l.updated_at is not null then ' - updated ' || to_char(l.updated_at, 'YYYY-MM-DD HH24:MI')
+                                 || ' UTC by ' || l.updated_by end || ' - version ' || l.row_version) || '</p>';
+                exception when no_data_found then return null;
+                end;
+                ```
+        }
+        layout {
+            sequence: 15
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1096_ROW_VERSION (
+        type: hidden
+        layout {
+            sequence: 71
+            region: @record
+            slot: regionBody
+        }
+        source {
+            formRegion: @record
+            column: ROW_VERSION
+            dataType: number
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Cancel
+        layout {
+            sequence: 10
+            region: @buttons
+            slot: close
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+    )
+
+    button delete (
+        buttonName: DELETE
+        label: Delete
+        layout {
+            sequence: 20
+            region: @buttons
+            slot: delete
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: [
+                #DEFAULT#
+                t-Button--danger
+                t-Button--simple
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            executeValidations: false
+            databaseAction: delete
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Delete this record? If other records use it, deactivate it instead.
+            style: danger
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1096_REGION_LOCATION_ID is not null and saas_authz.page_perm_y(:APP_PAGE_ID, 'MANAGE') = 'Y' and nvl(:P1096_RECORD_OWNER, 'TENANT') = 'TENANT'
+        }
+    )
+
+    button save (
+        buttonName: SAVE
+        label: Save changes
+        layout {
+            sequence: 30
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            databaseAction: update
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1096_REGION_LOCATION_ID is not null and saas_authz.page_perm_y(:APP_PAGE_ID, 'EDIT') = 'Y' and nvl(:P1096_RECORD_OWNER, 'TENANT') = 'TENANT'
+        }
+    )
+
+    button create (
+        buttonName: CREATE
+        label: Create
+        layout {
+            sequence: 40
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            databaseAction: insert
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1096_REGION_LOCATION_ID is null and saas_authz.page_perm_y(:APP_PAGE_ID, 'CREATE') = 'Y'
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel Dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    process init-form (
+        name: Initialize form
+        type: formInitialization
+        formRegion: @record
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100003029390215014
+        }
+    )
+
+    process dml (
+        name: Save record
+        type: formAutoRowProcessing
+        formRegion: @record
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100001934784218008
+        }
+        successMessage {
+            successMessage: Saved.
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: CREATE,SAVE,DELETE
+        }
+    )
+
+    process close (
+        name: Close dialog
+        type: closeDialog
+        settings {
+            showSuccessMessages: true
+        }
+        execution {
+            sequence: 50
+        }
+        advanced {
+            executionMappingIdentifier: 9100002994217727010
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: CREATE,SAVE,DELETE
+        }
+    )
+
+)

@@ -1,0 +1,14 @@
+lov m-business-units (
+    name: BUSINESS UNITS
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select bu_name d, business_unit_id r from saas_business_units_v where status = 'ACTIVE' order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

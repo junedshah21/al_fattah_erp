@@ -100,3 +100,88 @@ authorization workspace-owner (
     }
 )
 
+authorization page-create (
+    name: Page Permission: Create
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return saas_authz.page_perm_y(:APP_PAGE_ID, 'CREATE') = 'Y';
+            ```
+    }
+    error {
+        errorMessage: You are not allowed to create records here.
+    }
+    advanced {
+        evaluationType: perPageView
+    }
+)
+
+authorization page-edit (
+    name: Page Permission: Edit
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return saas_authz.page_perm_y(:APP_PAGE_ID, 'EDIT') = 'Y';
+            ```
+    }
+    error {
+        errorMessage: You are not allowed to change records here.
+    }
+    advanced {
+        evaluationType: perPageView
+    }
+)
+
+authorization page-deactivate (
+    name: Page Permission: Deactivate
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return saas_authz.page_perm_y(:APP_PAGE_ID, 'DEACTIVATE') = 'Y';
+            ```
+    }
+    error {
+        errorMessage: You are not allowed to deactivate records here.
+    }
+    advanced {
+        evaluationType: perPageView
+    }
+)
+
+authorization page-manage (
+    name: Page Permission: Manage (delete)
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return saas_authz.page_perm_y(:APP_PAGE_ID, 'MANAGE') = 'Y';
+            ```
+    }
+    error {
+        errorMessage: You are not allowed to delete records here.
+    }
+    advanced {
+        evaluationType: perPageView
+    }
+)
+
+authorization page-export (
+    name: Page Permission: Export
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return saas_authz.page_perm_y(:APP_PAGE_ID, 'EXPORT') = 'Y' and nvl(saas_config.tenant_setting('EXPORT_ALLOWED'), 'Y') = 'Y';
+            ```
+    }
+    error {
+        errorMessage: You are not allowed to export data here.
+    }
+    advanced {
+        evaluationType: perPageView
+    }
+)
+

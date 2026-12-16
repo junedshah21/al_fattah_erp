@@ -113,3 +113,57 @@ select (select count(*) from saas_tenants where status <> 'DELETED') tenants_tot
        (select count(*) from saas_error_log where status = 'OPEN') errors_open
   from dual
  where (select saas_ctx.platform_read_allowed from dual) = 'Y';
+
+-- ------------------------------------------------------------------ configuration UI views (read-only)
+-- organization profile of the current tenant (writes go through saas_config.update_org_profile)
+create or replace force view saas_tenant_profile_v as
+select t.tenant_id, t.workspace_slug, t.org_name, t.industry_code, t.org_size, t.website, t.contact_name,
+       t.contact_email, t.contact_phone, t.country_code, t.language_code, t.time_zone, t.currency_code,
+       t.date_format, t.number_format, t.address_line1, t.address_line2, t.city_name, t.state_name, t.postal_code,
+       t.logo_mime, t.logo_filename, dbms_lob.getlength(t.logo_blob) logo_bytes, t.status, t.created_at,
+       t.updated_at, t.row_version
+  from saas_tenants t
+ where t.tenant_id = (select saas_ctx.tenant_id from dual);
+
+-- tenant settings with their definitions and effective values
+create or replace force view saas_tenant_settings_ui_v as
+select d.setting_code, d.category, d.label, d.data_type, d.default_value, d.allowed_values, d.description,
+       d.display_order, s.setting_value, nvl(s.setting_value, d.default_value) effective_value,
+       case when s.setting_value is null then 'Default' else 'Customized' end value_source
+  from saas_setting_definitions d
+  left join (select setting_code, setting_value from saas_tenant_settings
+              where tenant_id = (select saas_ctx.tenant_id from dual)) s on s.setting_code = d.setting_code
+ where (select saas_ctx.tenant_id from dual) is not null;
+
+-- errors raised while serving this tenant (public part only; technical detail stays with platform admins)
+create or replace force view saas_tenant_errors_v as
+select e.error_id, e.reference_code, e.occurred_at, e.severity, e.user_id, e.page_id, e.error_code,
+       e.public_message, e.status
+  from saas_error_log e
+ where e.tenant_id = (select saas_ctx.tenant_id from dual);
+
+-- who can access what: users x roles x company/branch scope
+create or replace force view saas_user_access_v as
+select ur.user_role_id, u.full_name, u.email, tu.status membership_status, tu.is_owner, r.role_name, r.scope_level,
+       c.legal_name company_name, b.branch_name, ur.valid_from, ur.valid_to, ur.status role_status, ur.granted_by,
+       u.last_login_at
+  from saas_user_roles ur
+  join saas_users u on u.user_id = ur.user_id
+  join saas_tenant_users tu on tu.tenant_id = ur.tenant_id and tu.user_id = ur.user_id
+  join saas_roles r on r.role_id = ur.role_id
+  left join saas_companies c on c.company_id = ur.company_id
+  left join saas_branches b on b.branch_id = ur.branch_id
+ where ur.tenant_id = (select saas_ctx.tenant_id from dual);
+
+-- page performance of this tenant's sessions (APEX activity log joined through the tenant's own sessions)
+create or replace force view saas_tenant_performance_v as
+select a.page_id, a.page_name, count(*) page_views, round(avg(a.elapsed_time), 3) avg_seconds,
+       round(max(a.elapsed_time), 3) max_seconds,
+       round(percentile_cont(0.95) within group (order by a.elapsed_time), 3) p95_seconds,
+       sum(case when a.error_message is not null then 1 else 0 end) errors, max(a.view_date) last_view
+  from apex_workspace_activity_log a
+  join saas_user_sessions s on s.apex_session_id = a.apex_session_id
+ where s.tenant_id = (select saas_ctx.tenant_id from dual)
+   and a.application_id = (select to_number(sys_context('APEX$SESSION', 'APP_ID')) from dual)
+   and a.view_date > sysdate - 30
+ group by a.page_id, a.page_name;

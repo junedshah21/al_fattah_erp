@@ -1,0 +1,14 @@
+lov m-tenants (
+    name: TENANTS
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select org_name || ' (' || workspace_slug || ')' d, tenant_id r from saas_tenants where (select saas_ctx.platform_read_allowed from dual) = 'Y' order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

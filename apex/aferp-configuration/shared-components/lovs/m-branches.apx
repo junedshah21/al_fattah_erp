@@ -1,0 +1,14 @@
+lov m-branches (
+    name: BRANCHES
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select branch_name || ' (' || branch_code || ')' d, branch_id r from saas_branches_v where status = 'ACTIVE' order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

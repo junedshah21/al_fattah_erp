@@ -1,0 +1,14 @@
+lov m-industries (
+    name: INDUSTRIES
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select d, r from (select 'Agriculture' d, 'AGRICULTURE' r from dual union all select 'Automotive', 'AUTOMOTIVE' from dual union all select 'Construction', 'CONSTRUCTION' from dual union all select 'Distribution & wholesale', 'DISTRIBUTION' from dual union all select 'Education', 'EDUCATION' from dual union all select 'Food & beverage', 'FOOD' from dual union all select 'Healthcare', 'HEALTHCARE' from dual union all select 'Hospitality', 'HOSPITALITY' from dual union all select 'Logistics', 'LOGISTICS' from dual union all select 'Manufacturing', 'MANUFACTURING' from dual union all select 'Non-profit', 'NON_PROFIT' from dual union all select 'Professional services', 'SERVICES' from dual union all select 'Real estate', 'REAL_ESTATE' from dual union all select 'Retail', 'RETAIL' from dual union all select 'Technology', 'TECHNOLOGY' from dual union all select 'Trading', 'TRADING' from dual union all select 'Other', 'OTHER' from dual) order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

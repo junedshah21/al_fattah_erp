@@ -1,0 +1,370 @@
+page 1160 (
+    name: Company & Branch Access
+    alias: SAAS-USER-COMPANIES
+    title: Company & Branch Access
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-users" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Users &amp; Access Management</span></nav><h1>Company &amp; Branch Access</h1><p>Which companies and branches each user may work in.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region report (
+        name: Company & Branch Access
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select user_company_id,
+                       tenant_id,
+                       user_id,
+                       company_id,
+                       is_default,
+                       status,
+                       to_char(created_at, 'YYYY-MM-DD HH24:MI') || ' UTC' created_at,
+                       created_by,
+                       to_char(updated_at, 'YYYY-MM-DD HH24:MI') || ' UTC' updated_at,
+                       updated_by,
+                       row_version
+                  from saas_user_companies_v
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
+            cssClasses: af-report
+        }
+        link {
+            linkColumn: customTarget
+            target: {
+                page: 1161
+                items: {
+                    P1161_USER_COMPANY_ID: \#USER_COMPANY_ID#\
+                }
+            }
+            linkIcon: <span class="fa fa-pencil-square-o" aria-hidden="true" title="Open"></span><span class="u-vh">Open</span>
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: No company & branch access yet. Use Create to add the first one.
+            whenMoreDataFound: More than #MAX_ROW_COUNT# rows. Please filter the report.
+        }
+        actionsMenu {
+            subscription: false
+            flashback: false
+            savePublicReport: false
+            download: true
+        }
+        advanced {
+            savedReportMappingIdentifier: 10679610952
+        }
+        download {
+            formats: [
+                csv
+                html
+                excel
+                pdf
+            ]
+            authorization: @page-export
+            filename: company_and_branch_access
+            sendAsEmail: false
+        }
+
+        column USER_COMPANY_ID (
+            type: hidden
+            heading {
+                heading: User Company Id
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: number
+                primaryKey: true
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column TENANT_ID (
+            type: hidden
+            heading {
+                heading: Tenant Id
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column USER_ID (
+            type: plainTextBasedOnLov
+            heading {
+                heading: User ID
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: number
+            }
+            lov {
+                lov: @m-tenant-users
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column COMPANY_ID (
+            type: hidden
+            heading {
+                heading: Company ID
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column IS_DEFAULT (
+            type: plainText
+            heading {
+                heading: Is Default
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-yn af-yn--#IS_DEFAULT#">#IS_DEFAULT#</span>
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column STATUS (
+            type: plainText
+            heading {
+                heading: Status
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-badge af-badge--#STATUS#">#STATUS#</span>
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column CREATED_AT (
+            type: plainText
+            heading {
+                heading: Created
+            }
+            layout {
+                sequence: 7
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column CREATED_BY (
+            type: plainText
+            heading {
+                heading: Created By
+            }
+            layout {
+                sequence: 8
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        column UPDATED_AT (
+            type: plainText
+            heading {
+                heading: Updated
+            }
+            layout {
+                sequence: 9
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: I
+            }
+        )
+
+        column UPDATED_BY (
+            type: plainText
+            heading {
+                heading: Updated By
+            }
+            layout {
+                sequence: 10
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: J
+            }
+        )
+
+        column ROW_VERSION (
+            type: hidden
+            heading {
+                heading: Row Version
+            }
+            layout {
+                sequence: 11
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: K
+            }
+        )
+
+        savedReport 10500706608 (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn USER_ID (
+                sequence: 1
+            )
+
+            displayColumn IS_DEFAULT (
+                sequence: 2
+            )
+
+            displayColumn STATUS (
+                sequence: 3
+            )
+
+        )
+
+    )
+
+    button create (
+        buttonName: CREATE
+        label: Create
+        layout {
+            sequence: 10
+            region: @report
+            slot: rightOfInteractiveReportSearchBar
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            icon: fa-plus
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            action: redirectThisApp
+            target: {
+                page: 1161
+                clearCache: 1161
+            }
+        }
+        security {
+            authorizationScheme: @page-create
+        }
+    )
+
+    dynamicAction dialog-closed (
+        name: Refresh after dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: apexafterclosedialog
+            selectionType: region
+            region: @report
+        }
+
+        action refresh (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @report
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+)

@@ -1,0 +1,14 @@
+lov m-notification-events (
+    name: NOTIFICATION EVENTS
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select d, r from (select 'Usage limit warning' d, 'USAGE_LIMIT' r from dual union all select 'Trial reminders', 'TRIAL_REMINDER' from dual union all select 'New user joined', 'USER_JOINED' from dual union all select 'Security alert', 'SECURITY_ALERT' from dual union all select 'Approval requested', 'APPROVAL_REQUESTED' from dual union all select 'Support request update', 'SUPPORT_UPDATE' from dual) order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

@@ -1,0 +1,14 @@
+lov m-workflows (
+    name: WORKFLOWS
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select workflow_name d, workflow_id r from cfg_approval_workflows_v where status = 'ACTIVE' order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

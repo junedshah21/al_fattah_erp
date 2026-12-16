@@ -1,0 +1,225 @@
+page 1420 (
+    name: Activity Logs
+    alias: CFG-42
+    title: Activity Logs
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-history" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Audit &amp; Monitoring</span></nav><h1>Activity Logs</h1><p>What people did in your workspace.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region report (
+        name: Activity Logs
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select activity_id,
+                       to_char(occurred_at, 'YYYY-MM-DD HH24:MI:SS') occurred_at,
+                       activity_type,
+                       description,
+                       user_id,
+                       page_id
+                  from saas_activity_log_v
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
+            cssClasses: af-report
+        }
+        link {
+            linkColumn: exclude
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: Nothing recorded yet.
+            whenMoreDataFound: More than #MAX_ROW_COUNT# rows. Please filter the report.
+        }
+        actionsMenu {
+            subscription: false
+            flashback: false
+            savePublicReport: false
+            download: true
+        }
+        advanced {
+            savedReportMappingIdentifier: 11486791229
+        }
+        download {
+            formats: [
+                csv
+                html
+                excel
+                pdf
+            ]
+            authorization: @page-export
+            filename: activity_logs
+            sendAsEmail: false
+        }
+
+        column ACTIVITY_ID (
+            type: hidden
+            heading {
+                heading: Activity Id
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: number
+                primaryKey: true
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column OCCURRED_AT (
+            type: plainText
+            heading {
+                heading: When (UTC)
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column ACTIVITY_TYPE (
+            type: plainText
+            heading {
+                heading: Activity
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column DESCRIPTION (
+            type: plainText
+            heading {
+                heading: Description
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column USER_ID (
+            type: plainTextBasedOnLov
+            heading {
+                heading: User
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: number
+            }
+            lov {
+                lov: @m-users
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column PAGE_ID (
+            type: plainText
+            heading {
+                heading: Page
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        savedReport 12464540440 (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn OCCURRED_AT (
+                sequence: 1
+            )
+
+            displayColumn ACTIVITY_TYPE (
+                sequence: 2
+            )
+
+            displayColumn DESCRIPTION (
+                sequence: 3
+            )
+
+            displayColumn USER_ID (
+                sequence: 4
+            )
+
+            displayColumn PAGE_ID (
+                sequence: 5
+            )
+
+        )
+
+    )
+
+)

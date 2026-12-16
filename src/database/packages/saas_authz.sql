@@ -10,6 +10,9 @@ create or replace package saas_authz authid definer as
   function branch_access(p_company_id in number, p_branch_id in number) return varchar2;
   function can_access_page(p_page_id in number) return boolean;
   function page_access_y(p_page_id in number) return varchar2;
+  -- Y when the current user holds p_action on the resource that protects the page (page registry);
+  -- used by the generic authorization schemes for create / edit / delete / export buttons
+  function page_perm_y(p_page_id in number, p_action in varchar2) return varchar2;
 
   procedure assert_perm(p_resource in varchar2, p_action in varchar2);
   procedure assert_write(p_resource in varchar2, p_action in varchar2, p_tenant_id in number,
@@ -191,6 +194,15 @@ create or replace package body saas_authz as
   begin
     return case when can_access_page(p_page_id) then 'Y' else 'N' end;
   end page_access_y;
+
+  function page_perm_y(p_page_id in number, p_action in varchar2) return varchar2 is
+    l_perm saas_page_registry.permission_code%type;
+  begin
+    select permission_code into l_perm from saas_page_registry where page_id = p_page_id and access_type = 'PERMISSION';
+    return case when saas_ctx.has_workspace = 'Y' and can(regexp_substr(l_perm, '^[^:]+'), p_action) then 'Y' else 'N' end;
+  exception when no_data_found then
+    return 'N';
+  end page_perm_y;
 
   procedure deny(p_code in varchar2, p_detail in varchar2, p_severity in varchar2 default 'LOW') is
   begin

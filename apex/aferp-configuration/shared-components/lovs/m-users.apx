@@ -1,0 +1,14 @@
+lov m-users (
+    name: USERS
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select full_name || ' <' || email || '>' d, user_id r from saas_tenant_user_directory_v order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

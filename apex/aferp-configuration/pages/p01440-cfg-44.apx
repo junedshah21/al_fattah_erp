@@ -1,0 +1,246 @@
+page 1440 (
+    name: Audit Trail
+    alias: CFG-44
+    title: Audit Trail
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-history" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Audit &amp; Monitoring</span></nav><h1>Audit Trail</h1><p>Every change to configuration records, with before and after values.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region report (
+        name: Audit Trail
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select audit_id,
+                       to_char(performed_at, 'YYYY-MM-DD HH24:MI:SS') performed_at,
+                       entity_name,
+                       entity_id,
+                       operation,
+                       performed_by,
+                       dbms_lob.substr(changed_fields, 1000, 1) changed_fields
+                  from saas_audit_log_v
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
+            cssClasses: af-report
+        }
+        link {
+            linkColumn: exclude
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: Nothing recorded yet.
+            whenMoreDataFound: More than #MAX_ROW_COUNT# rows. Please filter the report.
+        }
+        actionsMenu {
+            subscription: false
+            flashback: false
+            savePublicReport: false
+            download: true
+        }
+        advanced {
+            savedReportMappingIdentifier: 12066280143
+        }
+        download {
+            formats: [
+                csv
+                html
+                excel
+                pdf
+            ]
+            authorization: @page-export
+            filename: audit_trail
+            sendAsEmail: false
+        }
+
+        column AUDIT_ID (
+            type: hidden
+            heading {
+                heading: Audit Id
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: number
+                primaryKey: true
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column PERFORMED_AT (
+            type: plainText
+            heading {
+                heading: When (UTC)
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column ENTITY_NAME (
+            type: plainText
+            heading {
+                heading: Record type
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column ENTITY_ID (
+            type: plainText
+            heading {
+                heading: Record
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column OPERATION (
+            type: plainText
+            heading {
+                heading: Operation
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-badge af-badge--#OPERATION#">#OPERATION#</span>
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column PERFORMED_BY (
+            type: plainText
+            heading {
+                heading: By
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column CHANGED_FIELDS (
+            type: plainText
+            heading {
+                heading: Changes
+            }
+            layout {
+                sequence: 7
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        savedReport 10773405712 (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn PERFORMED_AT (
+                sequence: 1
+            )
+
+            displayColumn ENTITY_NAME (
+                sequence: 2
+            )
+
+            displayColumn ENTITY_ID (
+                sequence: 3
+            )
+
+            displayColumn OPERATION (
+                sequence: 4
+            )
+
+            displayColumn PERFORMED_BY (
+                sequence: 5
+            )
+
+            displayColumn CHANGED_FIELDS (
+                sequence: 6
+            )
+
+        )
+
+    )
+
+)

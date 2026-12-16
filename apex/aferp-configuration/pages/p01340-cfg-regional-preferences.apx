@@ -1,0 +1,529 @@
+page 1340 (
+    name: Regional Preferences
+    alias: CFG-REGIONAL-PREFERENCES
+    title: Regional Preferences
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-cogs" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>System Configuration</span></nav><h1>Regional Preferences</h1><p>Language, time zone, date and number formats of the current company.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region report (
+        name: Regional Preferences
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select pref_id,
+                       tenant_id,
+                       company_id,
+                       pref_scope,
+                       language_code,
+                       locale_code,
+                       time_zone,
+                       date_format,
+                       time_format,
+                       number_format,
+                       decimal_places,
+                       measurement_system,
+                       week_start_day,
+                       status,
+                       to_char(created_at, 'YYYY-MM-DD HH24:MI') || ' UTC' created_at,
+                       created_by,
+                       to_char(updated_at, 'YYYY-MM-DD HH24:MI') || ' UTC' updated_at,
+                       updated_by,
+                       row_version
+                  from cfg_regional_preferences_v
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
+            cssClasses: af-report
+        }
+        link {
+            linkColumn: customTarget
+            target: {
+                page: 1341
+                items: {
+                    P1341_PREF_ID: \#PREF_ID#\
+                }
+            }
+            linkIcon: <span class="fa fa-pencil-square-o" aria-hidden="true" title="Open"></span><span class="u-vh">Open</span>
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: No regional preferences yet. Use Create to add the first one.
+            whenMoreDataFound: More than #MAX_ROW_COUNT# rows. Please filter the report.
+        }
+        actionsMenu {
+            subscription: false
+            flashback: false
+            savePublicReport: false
+            download: true
+        }
+        advanced {
+            savedReportMappingIdentifier: 10262108858
+        }
+        download {
+            formats: [
+                csv
+                html
+                excel
+                pdf
+            ]
+            authorization: @page-export
+            filename: regional_preferences
+            sendAsEmail: false
+        }
+
+        column PREF_ID (
+            type: hidden
+            heading {
+                heading: Pref Id
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: number
+                primaryKey: true
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column TENANT_ID (
+            type: hidden
+            heading {
+                heading: Tenant Id
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column COMPANY_ID (
+            type: hidden
+            heading {
+                heading: Company Id
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column PREF_SCOPE (
+            type: hidden
+            heading {
+                heading: Pref Scope
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column LANGUAGE_CODE (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Language Code
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: varchar2
+            }
+            lov {
+                lov: @m-languages
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column LOCALE_CODE (
+            type: plainText
+            heading {
+                heading: Locale
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column TIME_ZONE (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Time Zone
+            }
+            layout {
+                sequence: 7
+            }
+            source {
+                dataType: varchar2
+            }
+            lov {
+                lov: @m-time-zones
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column DATE_FORMAT (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Date Format
+            }
+            layout {
+                sequence: 8
+            }
+            source {
+                dataType: varchar2
+            }
+            lov {
+                lov: @m-date-formats
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        column TIME_FORMAT (
+            type: plainText
+            heading {
+                heading: Time Format
+            }
+            layout {
+                sequence: 9
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: I
+            }
+        )
+
+        column NUMBER_FORMAT (
+            type: plainText
+            heading {
+                heading: Number Format
+            }
+            layout {
+                sequence: 10
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: J
+            }
+        )
+
+        column DECIMAL_PLACES (
+            type: plainText
+            heading {
+                heading: Default Decimal Places
+            }
+            layout {
+                sequence: 11
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: K
+            }
+        )
+
+        column MEASUREMENT_SYSTEM (
+            type: plainText
+            heading {
+                heading: Measurement System
+            }
+            layout {
+                sequence: 12
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: L
+            }
+        )
+
+        column WEEK_START_DAY (
+            type: plainText
+            heading {
+                heading: Week Start Day
+            }
+            layout {
+                sequence: 13
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: M
+            }
+        )
+
+        column STATUS (
+            type: plainText
+            heading {
+                heading: Status
+            }
+            layout {
+                sequence: 14
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-badge af-badge--#STATUS#">#STATUS#</span>
+            }
+            advanced {
+                endUserAlias: N
+            }
+        )
+
+        column CREATED_AT (
+            type: plainText
+            heading {
+                heading: Created
+            }
+            layout {
+                sequence: 15
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: O
+            }
+        )
+
+        column CREATED_BY (
+            type: plainText
+            heading {
+                heading: Created By
+            }
+            layout {
+                sequence: 16
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: P
+            }
+        )
+
+        column UPDATED_AT (
+            type: plainText
+            heading {
+                heading: Updated
+            }
+            layout {
+                sequence: 17
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: Q
+            }
+        )
+
+        column UPDATED_BY (
+            type: plainText
+            heading {
+                heading: Updated By
+            }
+            layout {
+                sequence: 18
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: R
+            }
+        )
+
+        column ROW_VERSION (
+            type: hidden
+            heading {
+                heading: Row Version
+            }
+            layout {
+                sequence: 19
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: S
+            }
+        )
+
+        savedReport 11291797108 (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn LANGUAGE_CODE (
+                sequence: 1
+            )
+
+            displayColumn LOCALE_CODE (
+                sequence: 2
+            )
+
+            displayColumn TIME_ZONE (
+                sequence: 3
+            )
+
+            displayColumn DATE_FORMAT (
+                sequence: 4
+            )
+
+            displayColumn TIME_FORMAT (
+                sequence: 5
+            )
+
+            displayColumn NUMBER_FORMAT (
+                sequence: 6
+            )
+
+            displayColumn DECIMAL_PLACES (
+                sequence: 7
+            )
+
+            displayColumn STATUS (
+                sequence: 8
+            )
+
+        )
+
+    )
+
+    button create (
+        buttonName: CREATE
+        label: Create
+        layout {
+            sequence: 10
+            region: @report
+            slot: rightOfInteractiveReportSearchBar
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            icon: fa-plus
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            action: redirectThisApp
+            target: {
+                page: 1341
+                clearCache: 1341
+            }
+        }
+        security {
+            authorizationScheme: @page-create
+        }
+    )
+
+    dynamicAction dialog-closed (
+        name: Refresh after dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: apexafterclosedialog
+            selectionType: region
+            region: @report
+        }
+
+        action refresh (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @report
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+)

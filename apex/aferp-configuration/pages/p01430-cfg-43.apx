@@ -1,0 +1,267 @@
+page 1430 (
+    name: Login History
+    alias: CFG-43
+    title: Login History
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-history" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Audit &amp; Monitoring</span></nav><h1>Login History</h1><p>Sign-ins and failed attempts of your workspace members.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region report (
+        name: Login History
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select login_id,
+                       to_char(occurred_at, 'YYYY-MM-DD HH24:MI:SS') occurred_at,
+                       full_name,
+                       email,
+                       event_type,
+                       failure_reason,
+                       ip_masked,
+                       user_agent
+                  from saas_login_history_v
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
+            cssClasses: af-report
+        }
+        link {
+            linkColumn: exclude
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: Nothing recorded yet.
+            whenMoreDataFound: More than #MAX_ROW_COUNT# rows. Please filter the report.
+        }
+        actionsMenu {
+            subscription: false
+            flashback: false
+            savePublicReport: false
+            download: true
+        }
+        advanced {
+            savedReportMappingIdentifier: 9767735765
+        }
+        download {
+            formats: [
+                csv
+                html
+                excel
+                pdf
+            ]
+            authorization: @page-export
+            filename: login_history
+            sendAsEmail: false
+        }
+
+        column LOGIN_ID (
+            type: hidden
+            heading {
+                heading: Login Id
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: number
+                primaryKey: true
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column OCCURRED_AT (
+            type: plainText
+            heading {
+                heading: When (UTC)
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column FULL_NAME (
+            type: plainText
+            heading {
+                heading: User
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column EMAIL (
+            type: plainText
+            heading {
+                heading: Email
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column EVENT_TYPE (
+            type: plainText
+            heading {
+                heading: Event
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-badge af-badge--#EVENT_TYPE#">#EVENT_TYPE#</span>
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column FAILURE_REASON (
+            type: plainText
+            heading {
+                heading: Reason
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column IP_MASKED (
+            type: plainText
+            heading {
+                heading: Network (masked)
+            }
+            layout {
+                sequence: 7
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column USER_AGENT (
+            type: plainText
+            heading {
+                heading: Device
+            }
+            layout {
+                sequence: 8
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        savedReport 10227258459 (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn OCCURRED_AT (
+                sequence: 1
+            )
+
+            displayColumn FULL_NAME (
+                sequence: 2
+            )
+
+            displayColumn EMAIL (
+                sequence: 3
+            )
+
+            displayColumn EVENT_TYPE (
+                sequence: 4
+            )
+
+            displayColumn FAILURE_REASON (
+                sequence: 5
+            )
+
+            displayColumn IP_MASKED (
+                sequence: 6
+            )
+
+            displayColumn USER_AGENT (
+                sequence: 7
+            )
+
+        )
+
+    )
+
+)

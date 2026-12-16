@@ -1,0 +1,529 @@
+page 1300 (
+    name: Company Bank Accounts
+    alias: CFG-COMPANY-BANK-ACCOUNTS
+    title: Company Bank Accounts
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-bank" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Financial Configuration</span></nav><h1>Company Bank Accounts</h1><p>Bank accounts of the current company. Account numbers are encrypted.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region report (
+        name: Company Bank Accounts
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select bank_account_id,
+                       tenant_id,
+                       company_id,
+                       account_code,
+                       bank_id,
+                       bank_branch_name,
+                       bank_branch_address,
+                       account_holder,
+                       account_number_masked,
+                       iban_masked,
+                       currency_code,
+                       account_type,
+                       is_primary,
+                       status,
+                       to_char(created_at, 'YYYY-MM-DD HH24:MI') || ' UTC' created_at,
+                       created_by,
+                       to_char(updated_at, 'YYYY-MM-DD HH24:MI') || ' UTC' updated_at,
+                       updated_by,
+                       row_version
+                  from cfg_company_bank_accounts_v
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
+            cssClasses: af-report
+        }
+        link {
+            linkColumn: customTarget
+            target: {
+                page: 1301
+                items: {
+                    P1301_BANK_ACCOUNT_ID: \#BANK_ACCOUNT_ID#\
+                }
+            }
+            linkIcon: <span class="fa fa-pencil-square-o" aria-hidden="true" title="Open"></span><span class="u-vh">Open</span>
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: No company bank accounts yet. Use Create to add the first one.
+            whenMoreDataFound: More than #MAX_ROW_COUNT# rows. Please filter the report.
+        }
+        actionsMenu {
+            subscription: false
+            flashback: false
+            savePublicReport: false
+            download: true
+        }
+        advanced {
+            savedReportMappingIdentifier: 12242599897
+        }
+        download {
+            formats: [
+                csv
+                html
+                excel
+                pdf
+            ]
+            authorization: @page-export
+            filename: company_bank_accounts
+            sendAsEmail: false
+        }
+
+        column BANK_ACCOUNT_ID (
+            type: hidden
+            heading {
+                heading: Bank Account Id
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: number
+                primaryKey: true
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column TENANT_ID (
+            type: hidden
+            heading {
+                heading: Tenant Id
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column COMPANY_ID (
+            type: hidden
+            heading {
+                heading: Company Id
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column ACCOUNT_CODE (
+            type: plainText
+            heading {
+                heading: Account Code
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column BANK_ID (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Bank ID
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: number
+            }
+            lov {
+                lov: @m-banks
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column BANK_BRANCH_NAME (
+            type: plainText
+            heading {
+                heading: Bank Branch
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column BANK_BRANCH_ADDRESS (
+            type: hidden
+            heading {
+                heading: Bank Branch Address
+            }
+            layout {
+                sequence: 7
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column ACCOUNT_HOLDER (
+            type: plainText
+            heading {
+                heading: Account Holder
+            }
+            layout {
+                sequence: 8
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        column ACCOUNT_NUMBER_MASKED (
+            type: plainText
+            heading {
+                heading: Account Number
+            }
+            layout {
+                sequence: 9
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: I
+            }
+        )
+
+        column IBAN_MASKED (
+            type: plainText
+            heading {
+                heading: IBAN
+            }
+            layout {
+                sequence: 10
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: J
+            }
+        )
+
+        column CURRENCY_CODE (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Currency Code
+            }
+            layout {
+                sequence: 11
+            }
+            source {
+                dataType: varchar2
+            }
+            lov {
+                lov: @m-currencies
+            }
+            advanced {
+                endUserAlias: K
+            }
+        )
+
+        column ACCOUNT_TYPE (
+            type: plainText
+            heading {
+                heading: Account Type
+            }
+            layout {
+                sequence: 12
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: L
+            }
+        )
+
+        column IS_PRIMARY (
+            type: plainText
+            heading {
+                heading: Is Primary
+            }
+            layout {
+                sequence: 13
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-yn af-yn--#IS_PRIMARY#">#IS_PRIMARY#</span>
+            }
+            advanced {
+                endUserAlias: M
+            }
+        )
+
+        column STATUS (
+            type: plainText
+            heading {
+                heading: Status
+            }
+            layout {
+                sequence: 14
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-badge af-badge--#STATUS#">#STATUS#</span>
+            }
+            advanced {
+                endUserAlias: N
+            }
+        )
+
+        column CREATED_AT (
+            type: plainText
+            heading {
+                heading: Created
+            }
+            layout {
+                sequence: 15
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: O
+            }
+        )
+
+        column CREATED_BY (
+            type: plainText
+            heading {
+                heading: Created By
+            }
+            layout {
+                sequence: 16
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: P
+            }
+        )
+
+        column UPDATED_AT (
+            type: plainText
+            heading {
+                heading: Updated
+            }
+            layout {
+                sequence: 17
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: Q
+            }
+        )
+
+        column UPDATED_BY (
+            type: plainText
+            heading {
+                heading: Updated By
+            }
+            layout {
+                sequence: 18
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: R
+            }
+        )
+
+        column ROW_VERSION (
+            type: hidden
+            heading {
+                heading: Row Version
+            }
+            layout {
+                sequence: 19
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: S
+            }
+        )
+
+        savedReport 13220660667 (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn ACCOUNT_CODE (
+                sequence: 1
+            )
+
+            displayColumn BANK_ID (
+                sequence: 2
+            )
+
+            displayColumn BANK_BRANCH_NAME (
+                sequence: 3
+            )
+
+            displayColumn ACCOUNT_HOLDER (
+                sequence: 4
+            )
+
+            displayColumn ACCOUNT_NUMBER_MASKED (
+                sequence: 5
+            )
+
+            displayColumn IBAN_MASKED (
+                sequence: 6
+            )
+
+            displayColumn CURRENCY_CODE (
+                sequence: 7
+            )
+
+            displayColumn STATUS (
+                sequence: 8
+            )
+
+        )
+
+    )
+
+    button create (
+        buttonName: CREATE
+        label: Create
+        layout {
+            sequence: 10
+            region: @report
+            slot: rightOfInteractiveReportSearchBar
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            icon: fa-plus
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            action: redirectThisApp
+            target: {
+                page: 1301
+                clearCache: 1301
+            }
+        }
+        security {
+            authorizationScheme: @page-create
+        }
+    )
+
+    dynamicAction dialog-closed (
+        name: Refresh after dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: apexafterclosedialog
+            selectionType: region
+            region: @report
+        }
+
+        action refresh (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @report
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+)

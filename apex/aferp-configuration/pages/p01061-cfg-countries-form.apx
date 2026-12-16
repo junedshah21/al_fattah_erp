@@ -1,0 +1,482 @@
+page 1061 (
+    name: Country
+    alias: CFG-COUNTRIES-FORM
+    title: Country
+    pageGroup: @configuration
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+        width: 720
+        maxWidth: 960
+        resizable: true
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region buttons (
+        name: Buttons
+        type: staticContent
+        layout {
+            sequence: 20
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region record (
+        name: Country
+        type: form
+        source {
+            location: localDatabase
+            tableName: CFG_COUNTRIES_V
+        }
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-form
+        }
+        edit {
+            enabled: false
+        }
+    )
+
+    pageItem P1061_COUNTRY_CODE (
+        type: hidden
+        layout {
+            sequence: 10
+            region: @record
+            slot: regionBody
+        }
+        source {
+            formRegion: @record
+            column: COUNTRY_CODE
+            dataType: varchar2
+            primaryKey: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P1061_ISO3_CODE (
+        type: textField
+        label {
+            label: ISO Alpha-3
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 3
+        }
+        settings {
+            textCase: upper
+        }
+        source {
+            formRegion: @record
+            column: ISO3_CODE
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1061_NUMERIC_CODE (
+        type: textField
+        label {
+            label: ISO Numeric
+            alignment: right
+        }
+        layout {
+            sequence: 30
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 3
+        }
+        source {
+            formRegion: @record
+            column: NUMERIC_CODE
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1061_COUNTRY_NAME (
+        type: textField
+        label {
+            label: Country Name
+            alignment: right
+        }
+        layout {
+            sequence: 40
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 200
+        }
+        source {
+            formRegion: @record
+            column: COUNTRY_NAME
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1061_OFFICIAL_NAME (
+        type: textField
+        label {
+            label: Official Name
+            alignment: right
+        }
+        layout {
+            sequence: 50
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 300
+        }
+        source {
+            formRegion: @record
+            column: OFFICIAL_NAME
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1061_DIALING_CODE (
+        type: textField
+        label {
+            label: Dialing Code
+            alignment: right
+        }
+        layout {
+            sequence: 60
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 10
+        }
+        source {
+            formRegion: @record
+            column: DIALING_CODE
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1061_DEFAULT_CURRENCY (
+        type: selectList
+        label {
+            label: Default Currency
+            alignment: right
+        }
+        layout {
+            sequence: 70
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-currencies
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: DEFAULT_CURRENCY
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1061_REQUIRES_SUBDIVISION (
+        type: switch
+        label {
+            label: State Required
+            alignment: right
+        }
+        layout {
+            sequence: 80
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        settings {
+            useDefaults: false
+            onValue: Y
+            onLabel: Yes
+            offValue: N
+            offLabel: No
+        }
+        source {
+            formRegion: @record
+            column: REQUIRES_SUBDIVISION
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1061_POSTAL_CODE_REGEX (
+        type: textField
+        label {
+            label: Postal Code Regex
+            alignment: right
+        }
+        layout {
+            sequence: 90
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 200
+        }
+        source {
+            formRegion: @record
+            column: POSTAL_CODE_REGEX
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1061_MEASUREMENT_SYSTEM (
+        type: selectList
+        label {
+            label: Measurement System
+            alignment: right
+        }
+        layout {
+            sequence: 100
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Metric;METRIC,Imperial;IMPERIAL,Us;US
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: MEASUREMENT_SYSTEM
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1061_STATUS (
+        type: selectList
+        label {
+            label: Status
+            alignment: right
+        }
+        layout {
+            sequence: 110
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Active;ACTIVE,Inactive;INACTIVE
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        default {
+            type: static
+            staticValue: ACTIVE
+        }
+        source {
+            formRegion: @record
+            column: STATUS
+            dataType: varchar2
+        }
+    )
+
+    region audit-info (
+        name: Record history
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l cfg_countries_v%rowtype;
+                begin
+                  if :P1061_COUNTRY_CODE is null then return null; end if;
+                  select * into l from cfg_countries_v where country_code = :P1061_COUNTRY_CODE;
+                  return '<p class="af-audit-line"><span class="fa fa-history" aria-hidden="true"></span> '
+                      || apex_escape.html('Created ' || to_char(l.created_at, 'YYYY-MM-DD HH24:MI') || ' UTC by ' || l.created_by
+                         || case when l.updated_at is not null then ' - updated ' || to_char(l.updated_at, 'YYYY-MM-DD HH24:MI')
+                                 || ' UTC by ' || l.updated_by end || ' - version ' || l.row_version) || '</p>';
+                exception when no_data_found then return null;
+                end;
+                ```
+        }
+        layout {
+            sequence: 15
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1061_ROW_VERSION (
+        type: hidden
+        layout {
+            sequence: 121
+            region: @record
+            slot: regionBody
+        }
+        source {
+            formRegion: @record
+            column: ROW_VERSION
+            dataType: number
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Cancel
+        layout {
+            sequence: 10
+            region: @buttons
+            slot: close
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel Dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    process init-form (
+        name: Initialize form
+        type: formInitialization
+        formRegion: @record
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100004013906293014
+        }
+    )
+
+    process close (
+        name: Close dialog
+        type: closeDialog
+        settings {
+            showSuccessMessages: true
+        }
+        execution {
+            sequence: 50
+        }
+        advanced {
+            executionMappingIdentifier: 9100002935951069010
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: CREATE,SAVE,DELETE
+        }
+    )
+
+)

@@ -1,0 +1,434 @@
+page 1400 (
+    name: Webhooks
+    alias: CFG-WEBHOOKS
+    title: Webhooks
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-plug" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Integrations &amp; Automation</span></nav><h1>Webhooks</h1><p>HTTPS endpoints notified of events in your workspace.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region report (
+        name: Webhooks
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select webhook_id,
+                       tenant_id,
+                       webhook_name,
+                       endpoint_url,
+                       event_codes,
+                       signing_key_hint,
+                       max_retries,
+                       backoff_seconds,
+                       status,
+                       to_char(created_at, 'YYYY-MM-DD HH24:MI') || ' UTC' created_at,
+                       created_by,
+                       to_char(updated_at, 'YYYY-MM-DD HH24:MI') || ' UTC' updated_at,
+                       updated_by,
+                       row_version
+                  from cfg_webhooks_v
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
+            cssClasses: af-report
+        }
+        link {
+            linkColumn: customTarget
+            target: {
+                page: 1401
+                items: {
+                    P1401_WEBHOOK_ID: \#WEBHOOK_ID#\
+                }
+            }
+            linkIcon: <span class="fa fa-pencil-square-o" aria-hidden="true" title="Open"></span><span class="u-vh">Open</span>
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: No webhooks yet. Use Create to add the first one.
+            whenMoreDataFound: More than #MAX_ROW_COUNT# rows. Please filter the report.
+        }
+        actionsMenu {
+            subscription: false
+            flashback: false
+            savePublicReport: false
+            download: true
+        }
+        advanced {
+            savedReportMappingIdentifier: 10019207084
+        }
+        download {
+            formats: [
+                csv
+                html
+                excel
+                pdf
+            ]
+            authorization: @page-export
+            filename: webhooks
+            sendAsEmail: false
+        }
+
+        column WEBHOOK_ID (
+            type: hidden
+            heading {
+                heading: Webhook Id
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: number
+                primaryKey: true
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column TENANT_ID (
+            type: hidden
+            heading {
+                heading: Tenant Id
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column WEBHOOK_NAME (
+            type: plainText
+            heading {
+                heading: Webhook Name
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column ENDPOINT_URL (
+            type: plainText
+            heading {
+                heading: Endpoint URL
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column EVENT_CODES (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Event Subscriptions
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: varchar2
+            }
+            lov {
+                lov: @m-webhook-events
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column SIGNING_KEY_HINT (
+            type: plainText
+            heading {
+                heading: Signing Key
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column MAX_RETRIES (
+            type: plainText
+            heading {
+                heading: Max Retries
+            }
+            layout {
+                sequence: 7
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column BACKOFF_SECONDS (
+            type: plainText
+            heading {
+                heading: Backoff Seconds
+            }
+            layout {
+                sequence: 8
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        column STATUS (
+            type: plainText
+            heading {
+                heading: Status
+            }
+            layout {
+                sequence: 9
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-badge af-badge--#STATUS#">#STATUS#</span>
+            }
+            advanced {
+                endUserAlias: I
+            }
+        )
+
+        column CREATED_AT (
+            type: plainText
+            heading {
+                heading: Created
+            }
+            layout {
+                sequence: 10
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: J
+            }
+        )
+
+        column CREATED_BY (
+            type: plainText
+            heading {
+                heading: Created By
+            }
+            layout {
+                sequence: 11
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: K
+            }
+        )
+
+        column UPDATED_AT (
+            type: plainText
+            heading {
+                heading: Updated
+            }
+            layout {
+                sequence: 12
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: L
+            }
+        )
+
+        column UPDATED_BY (
+            type: plainText
+            heading {
+                heading: Updated By
+            }
+            layout {
+                sequence: 13
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: M
+            }
+        )
+
+        column ROW_VERSION (
+            type: hidden
+            heading {
+                heading: Row Version
+            }
+            layout {
+                sequence: 14
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: N
+            }
+        )
+
+        savedReport 9448537055 (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn WEBHOOK_NAME (
+                sequence: 1
+            )
+
+            displayColumn ENDPOINT_URL (
+                sequence: 2
+            )
+
+            displayColumn EVENT_CODES (
+                sequence: 3
+            )
+
+            displayColumn SIGNING_KEY_HINT (
+                sequence: 4
+            )
+
+            displayColumn MAX_RETRIES (
+                sequence: 5
+            )
+
+            displayColumn BACKOFF_SECONDS (
+                sequence: 6
+            )
+
+            displayColumn STATUS (
+                sequence: 7
+            )
+
+        )
+
+    )
+
+    button create (
+        buttonName: CREATE
+        label: Create
+        layout {
+            sequence: 10
+            region: @report
+            slot: rightOfInteractiveReportSearchBar
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            icon: fa-plus
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            action: redirectThisApp
+            target: {
+                page: 1401
+                clearCache: 1401
+            }
+        }
+        security {
+            authorizationScheme: @page-create
+        }
+    )
+
+    dynamicAction dialog-closed (
+        name: Refresh after dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: apexafterclosedialog
+            selectionType: region
+            region: @report
+        }
+
+        action refresh (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @report
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+)

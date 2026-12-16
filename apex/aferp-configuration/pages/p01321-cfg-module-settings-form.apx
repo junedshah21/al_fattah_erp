@@ -1,0 +1,385 @@
+page 1321 (
+    name: Module Setting
+    alias: CFG-MODULE-SETTINGS-FORM
+    title: Module Setting
+    pageGroup: @configuration
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+        width: 720
+        maxWidth: 960
+        resizable: true
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region buttons (
+        name: Buttons
+        type: staticContent
+        layout {
+            sequence: 20
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region record (
+        name: Module Setting
+        type: form
+        source {
+            location: localDatabase
+            tableName: CFG_MODULE_SETTINGS_V
+        }
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-form
+        }
+        edit {
+            enabled: true
+            allowedOperations: [
+                add
+                update
+                delete
+            ]
+        }
+    )
+
+    pageItem P1321_MODULE_SETTING_ID (
+        type: hidden
+        layout {
+            sequence: 10
+            region: @record
+            slot: regionBody
+        }
+        source {
+            formRegion: @record
+            column: MODULE_SETTING_ID
+            dataType: number
+            primaryKey: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P1321_MODULE_CODE (
+        type: selectList
+        label {
+            label: Module Code
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-modules
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: MODULE_CODE
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1321_IS_ENABLED (
+        type: switch
+        label {
+            label: Is Enabled
+            alignment: right
+        }
+        layout {
+            sequence: 30
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        settings {
+            useDefaults: false
+            onValue: Y
+            onLabel: Yes
+            offValue: N
+            offLabel: No
+        }
+        source {
+            formRegion: @record
+            column: IS_ENABLED
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1321_PARAMETERS (
+        type: textarea
+        label {
+            label: Parameters (JSON)
+            alignment: right
+        }
+        layout {
+            sequence: 40
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 4
+        }
+        settings {
+            autoHeight: true
+            resizable: true
+        }
+        validation {
+            valueRequired: false
+            maxLength: 4000
+        }
+        source {
+            formRegion: @record
+            column: PARAMETERS
+            dataType: varchar2
+        }
+    )
+
+    region audit-info (
+        name: Record history
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l cfg_module_settings_v%rowtype;
+                begin
+                  if :P1321_MODULE_SETTING_ID is null then return null; end if;
+                  select * into l from cfg_module_settings_v where module_setting_id = :P1321_MODULE_SETTING_ID;
+                  return '<p class="af-audit-line"><span class="fa fa-history" aria-hidden="true"></span> '
+                      || apex_escape.html('Created ' || to_char(l.created_at, 'YYYY-MM-DD HH24:MI') || ' UTC by ' || l.created_by
+                         || case when l.updated_at is not null then ' - updated ' || to_char(l.updated_at, 'YYYY-MM-DD HH24:MI')
+                                 || ' UTC by ' || l.updated_by end || ' - version ' || l.row_version) || '</p>';
+                exception when no_data_found then return null;
+                end;
+                ```
+        }
+        layout {
+            sequence: 15
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1321_ROW_VERSION (
+        type: hidden
+        layout {
+            sequence: 51
+            region: @record
+            slot: regionBody
+        }
+        source {
+            formRegion: @record
+            column: ROW_VERSION
+            dataType: number
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Cancel
+        layout {
+            sequence: 10
+            region: @buttons
+            slot: close
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+    )
+
+    button delete (
+        buttonName: DELETE
+        label: Delete
+        layout {
+            sequence: 20
+            region: @buttons
+            slot: delete
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: [
+                #DEFAULT#
+                t-Button--danger
+                t-Button--simple
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            executeValidations: false
+            databaseAction: delete
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Delete this record? If other records use it, deactivate it instead.
+            style: danger
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1321_MODULE_SETTING_ID is not null and saas_authz.page_perm_y(:APP_PAGE_ID, 'MANAGE') = 'Y'
+        }
+    )
+
+    button save (
+        buttonName: SAVE
+        label: Save changes
+        layout {
+            sequence: 30
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            databaseAction: update
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1321_MODULE_SETTING_ID is not null and saas_authz.page_perm_y(:APP_PAGE_ID, 'EDIT') = 'Y'
+        }
+    )
+
+    button create (
+        buttonName: CREATE
+        label: Create
+        layout {
+            sequence: 40
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            databaseAction: insert
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1321_MODULE_SETTING_ID is null and saas_authz.page_perm_y(:APP_PAGE_ID, 'CREATE') = 'Y'
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel Dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    process init-form (
+        name: Initialize form
+        type: formInitialization
+        formRegion: @record
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100001374883524014
+        }
+    )
+
+    process dml (
+        name: Save record
+        type: formAutoRowProcessing
+        formRegion: @record
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100002589802644008
+        }
+        successMessage {
+            successMessage: Saved.
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: CREATE,SAVE,DELETE
+        }
+    )
+
+    process close (
+        name: Close dialog
+        type: closeDialog
+        settings {
+            showSuccessMessages: true
+        }
+        execution {
+            sequence: 50
+        }
+        advanced {
+            executionMappingIdentifier: 9100000322452706010
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: CREATE,SAVE,DELETE
+        }
+    )
+
+)

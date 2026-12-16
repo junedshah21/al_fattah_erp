@@ -1,0 +1,14 @@
+lov m-tenant-users (
+    name: TENANT USERS
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select full_name || ' <' || email || '>' d, user_id r from saas_tenant_user_directory_v where membership_status = 'ACTIVE' order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

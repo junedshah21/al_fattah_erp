@@ -1,0 +1,765 @@
+page 1031 (
+    name: Branch
+    alias: SAAS-BRANCHES-FORM
+    title: Branch
+    pageGroup: @configuration
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+        width: 720
+        maxWidth: 960
+        resizable: true
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region buttons (
+        name: Buttons
+        type: staticContent
+        layout {
+            sequence: 20
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region record (
+        name: Branch
+        type: form
+        source {
+            location: localDatabase
+            tableName: SAAS_BRANCHES_V
+        }
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: af-form
+        }
+        edit {
+            enabled: true
+            allowedOperations: [
+                add
+                update
+                delete
+            ]
+        }
+    )
+
+    pageItem P1031_BRANCH_ID (
+        type: hidden
+        layout {
+            sequence: 10
+            region: @record
+            slot: regionBody
+        }
+        source {
+            formRegion: @record
+            column: BRANCH_ID
+            dataType: number
+            primaryKey: true
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P1031_BRANCH_CODE (
+        type: textField
+        label {
+            label: Branch Code
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 30
+        }
+        settings {
+            textCase: upper
+        }
+        source {
+            formRegion: @record
+            column: BRANCH_CODE
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1031_BRANCH_NAME (
+        type: textField
+        label {
+            label: Branch Name
+            alignment: right
+        }
+        layout {
+            sequence: 30
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 200
+        }
+        source {
+            formRegion: @record
+            column: BRANCH_NAME
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1031_BRANCH_TYPE (
+        type: selectList
+        label {
+            label: Branch Type
+            alignment: right
+        }
+        layout {
+            sequence: 40
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Office;OFFICE,Warehouse;WAREHOUSE,Store;STORE,Factory;FACTORY,Service Center;SERVICE_CENTER,Other;OTHER
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: BRANCH_TYPE
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1031_COUNTRY_CODE (
+        type: selectList
+        label {
+            label: Country Code
+            alignment: right
+        }
+        layout {
+            sequence: 50
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-countries
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: COUNTRY_CODE
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1031_ADDRESS_LINE1 (
+        type: textField
+        label {
+            label: Address Line 1
+            alignment: right
+        }
+        layout {
+            sequence: 60
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 200
+        }
+        source {
+            formRegion: @record
+            column: ADDRESS_LINE1
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1031_ADDRESS_LINE2 (
+        type: textField
+        label {
+            label: Address Line 2
+            alignment: right
+        }
+        layout {
+            sequence: 70
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 200
+        }
+        source {
+            formRegion: @record
+            column: ADDRESS_LINE2
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1031_CITY_NAME (
+        type: textField
+        label {
+            label: City
+            alignment: right
+        }
+        layout {
+            sequence: 80
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 120
+        }
+        source {
+            formRegion: @record
+            column: CITY_NAME
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1031_STATE_NAME (
+        type: textField
+        label {
+            label: State / Province
+            alignment: right
+        }
+        layout {
+            sequence: 90
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 120
+        }
+        source {
+            formRegion: @record
+            column: STATE_NAME
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1031_POSTAL_CODE (
+        type: textField
+        label {
+            label: Postal Code
+            alignment: right
+        }
+        layout {
+            sequence: 100
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 20
+        }
+        source {
+            formRegion: @record
+            column: POSTAL_CODE
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1031_CONTACT_PERSON (
+        type: textField
+        label {
+            label: Contact Person
+            alignment: right
+        }
+        layout {
+            sequence: 110
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 200
+        }
+        source {
+            formRegion: @record
+            column: CONTACT_PERSON
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1031_EMAIL (
+        type: textField
+        label {
+            label: Email
+            alignment: right
+        }
+        layout {
+            sequence: 120
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 320
+        }
+        settings {
+            subtype: email
+            textCase: lower
+        }
+        source {
+            formRegion: @record
+            column: EMAIL
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1031_PHONE (
+        type: textField
+        label {
+            label: Phone
+            alignment: right
+        }
+        layout {
+            sequence: 130
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 40
+        }
+        source {
+            formRegion: @record
+            column: PHONE
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1031_TIME_ZONE (
+        type: selectList
+        label {
+            label: Time Zone
+            alignment: right
+        }
+        layout {
+            sequence: 140
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-time-zones
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: TIME_ZONE
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1031_REGION_ID (
+        type: selectList
+        label {
+            label: Region ID
+            alignment: right
+        }
+        layout {
+            sequence: 150
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-regions
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+        source {
+            formRegion: @record
+            column: REGION_ID
+            dataType: number
+        }
+    )
+
+    pageItem P1031_IS_HEAD_OFFICE (
+        type: switch
+        label {
+            label: Is Head Office
+            alignment: right
+        }
+        layout {
+            sequence: 160
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        settings {
+            useDefaults: false
+            onValue: Y
+            onLabel: Yes
+            offValue: N
+            offLabel: No
+        }
+        source {
+            formRegion: @record
+            column: IS_HEAD_OFFICE
+            dataType: varchar2
+        }
+    )
+
+    pageItem P1031_STATUS (
+        type: selectList
+        label {
+            label: Status
+            alignment: right
+        }
+        layout {
+            sequence: 170
+            region: @record
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Active;ACTIVE,Inactive;INACTIVE
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        default {
+            type: static
+            staticValue: ACTIVE
+        }
+        source {
+            formRegion: @record
+            column: STATUS
+            dataType: varchar2
+        }
+    )
+
+    region audit-info (
+        name: Record history
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l saas_branches_v%rowtype;
+                begin
+                  if :P1031_BRANCH_ID is null then return null; end if;
+                  select * into l from saas_branches_v where branch_id = :P1031_BRANCH_ID;
+                  return '<p class="af-audit-line"><span class="fa fa-history" aria-hidden="true"></span> '
+                      || apex_escape.html('Created ' || to_char(l.created_at, 'YYYY-MM-DD HH24:MI') || ' UTC by ' || l.created_by
+                         || case when l.updated_at is not null then ' - updated ' || to_char(l.updated_at, 'YYYY-MM-DD HH24:MI')
+                                 || ' UTC by ' || l.updated_by end || ' - version ' || l.row_version) || '</p>';
+                exception when no_data_found then return null;
+                end;
+                ```
+        }
+        layout {
+            sequence: 15
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1031_ROW_VERSION (
+        type: hidden
+        layout {
+            sequence: 181
+            region: @record
+            slot: regionBody
+        }
+        source {
+            formRegion: @record
+            column: ROW_VERSION
+            dataType: number
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Cancel
+        layout {
+            sequence: 10
+            region: @buttons
+            slot: close
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+    )
+
+    button delete (
+        buttonName: DELETE
+        label: Delete
+        layout {
+            sequence: 20
+            region: @buttons
+            slot: delete
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: [
+                #DEFAULT#
+                t-Button--danger
+                t-Button--simple
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            executeValidations: false
+            databaseAction: delete
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Delete this record? If other records use it, deactivate it instead.
+            style: danger
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1031_BRANCH_ID is not null and saas_authz.page_perm_y(:APP_PAGE_ID, 'MANAGE') = 'Y'
+        }
+    )
+
+    button save (
+        buttonName: SAVE
+        label: Save changes
+        layout {
+            sequence: 30
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            databaseAction: update
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1031_BRANCH_ID is not null and saas_authz.page_perm_y(:APP_PAGE_ID, 'EDIT') = 'Y'
+        }
+    )
+
+    button create (
+        buttonName: CREATE
+        label: Create
+        layout {
+            sequence: 40
+            region: @buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            databaseAction: insert
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P1031_BRANCH_ID is null and saas_authz.page_perm_y(:APP_PAGE_ID, 'CREATE') = 'Y'
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel Dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    process init-form (
+        name: Initialize form
+        type: formInitialization
+        formRegion: @record
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100002006724197014
+        }
+    )
+
+    process dml (
+        name: Save record
+        type: formAutoRowProcessing
+        formRegion: @record
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100001625917868008
+        }
+        successMessage {
+            successMessage: Saved.
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: CREATE,SAVE,DELETE
+        }
+    )
+
+    process close (
+        name: Close dialog
+        type: closeDialog
+        settings {
+            showSuccessMessages: true
+        }
+        execution {
+            sequence: 50
+        }
+        advanced {
+            executionMappingIdentifier: 9100003860791481010
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: CREATE,SAVE,DELETE
+        }
+    )
+
+)

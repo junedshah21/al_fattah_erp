@@ -1,0 +1,345 @@
+page 1450 (
+    name: User Access Reports
+    alias: CFG-45
+    title: User Access Reports
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-history" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Audit &amp; Monitoring</span></nav><h1>User Access Reports</h1><p>Users, roles and the companies and branches they can access.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region report (
+        name: User Access Reports
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select user_role_id,
+                       full_name,
+                       email,
+                       role_name,
+                       scope_level,
+                       company_name,
+                       branch_name,
+                       valid_from,
+                       valid_to,
+                       role_status,
+                       is_owner,
+                       to_char(last_login_at, 'YYYY-MM-DD HH24:MI') last_login_at
+                  from saas_user_access_v
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
+            cssClasses: af-report
+        }
+        link {
+            linkColumn: exclude
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: Nothing recorded yet.
+            whenMoreDataFound: More than #MAX_ROW_COUNT# rows. Please filter the report.
+        }
+        actionsMenu {
+            subscription: false
+            flashback: false
+            savePublicReport: false
+            download: true
+        }
+        advanced {
+            savedReportMappingIdentifier: 9255353639
+        }
+        download {
+            formats: [
+                csv
+                html
+                excel
+                pdf
+            ]
+            authorization: @page-export
+            filename: user_access_reports
+            sendAsEmail: false
+        }
+
+        column USER_ROLE_ID (
+            type: hidden
+            heading {
+                heading: User Role Id
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: number
+                primaryKey: true
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column FULL_NAME (
+            type: plainText
+            heading {
+                heading: User
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column EMAIL (
+            type: plainText
+            heading {
+                heading: Email
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column ROLE_NAME (
+            type: plainText
+            heading {
+                heading: Role
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column SCOPE_LEVEL (
+            type: plainText
+            heading {
+                heading: Scope
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column COMPANY_NAME (
+            type: plainText
+            heading {
+                heading: Company
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column BRANCH_NAME (
+            type: plainText
+            heading {
+                heading: Branch
+            }
+            layout {
+                sequence: 7
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column VALID_FROM (
+            type: plainText
+            heading {
+                heading: From
+            }
+            layout {
+                sequence: 8
+            }
+            source {
+                dataType: date
+            }
+            appearance {
+                formatMask: YYYY-MM-DD
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        column VALID_TO (
+            type: plainText
+            heading {
+                heading: To
+            }
+            layout {
+                sequence: 9
+            }
+            source {
+                dataType: date
+            }
+            appearance {
+                formatMask: YYYY-MM-DD
+            }
+            advanced {
+                endUserAlias: I
+            }
+        )
+
+        column ROLE_STATUS (
+            type: plainText
+            heading {
+                heading: Status
+            }
+            layout {
+                sequence: 10
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-badge af-badge--#ROLE_STATUS#">#ROLE_STATUS#</span>
+            }
+            advanced {
+                endUserAlias: J
+            }
+        )
+
+        column IS_OWNER (
+            type: plainText
+            heading {
+                heading: Owner
+            }
+            layout {
+                sequence: 11
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: K
+            }
+        )
+
+        column LAST_LOGIN_AT (
+            type: plainText
+            heading {
+                heading: Last sign-in (UTC)
+            }
+            layout {
+                sequence: 12
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: L
+            }
+        )
+
+        savedReport 12994209619 (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn FULL_NAME (
+                sequence: 1
+            )
+
+            displayColumn EMAIL (
+                sequence: 2
+            )
+
+            displayColumn ROLE_NAME (
+                sequence: 3
+            )
+
+            displayColumn SCOPE_LEVEL (
+                sequence: 4
+            )
+
+            displayColumn COMPANY_NAME (
+                sequence: 5
+            )
+
+            displayColumn BRANCH_NAME (
+                sequence: 6
+            )
+
+            displayColumn VALID_FROM (
+                sequence: 7
+            )
+
+            displayColumn VALID_TO (
+                sequence: 8
+            )
+
+        )
+
+    )
+
+)

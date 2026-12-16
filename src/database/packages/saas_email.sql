@@ -122,7 +122,8 @@ create or replace package body saas_email as
     insert into saas_email_queue (idempotency_key, template_code, language_code, tenant_id, user_id, to_address, subject,
                                   body_html_enc, body_text_enc, contains_secret, priority, attempts,
                                   max_attempts, next_attempt_at, expires_at, provider_code, created_at, status)
-    values (p_idempotency_key, l_tpl.template_code, l_tpl.language_code, p_tenant_id, p_user_id, lower(trim(p_to)), l_subject,
+    values (coalesce(p_idempotency_key, 'AUTO-' || rawtohex(sys_guid())),   -- one-off messages get a unique key
+            l_tpl.template_code, l_tpl.language_code, p_tenant_id, p_user_id, lower(trim(p_to)), l_subject,
             saas_crypto.encrypt_clob(l_html), saas_crypto.encrypt_clob(l_text), l_tpl.is_sensitive, p_priority, 0,
             nvl(saas_util.setting_num('EMAIL_MAX_ATTEMPTS'), 5), saas_util.utc_now,
             case when p_ttl_minutes is not null then saas_util.utc_now + numtodsinterval(p_ttl_minutes, 'MINUTE') end,

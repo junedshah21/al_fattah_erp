@@ -1,0 +1,14 @@
+lov m-fin-years (
+    name: FIN YEARS
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select fy_name || ' (' || to_char(start_date, 'YYYY-MM-DD') || ' - ' || to_char(end_date, 'YYYY-MM-DD') || ')' d, fy_id r from cfg_financial_years_v order by start_date desc
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

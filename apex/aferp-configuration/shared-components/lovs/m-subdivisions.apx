@@ -1,0 +1,14 @@
+lov m-subdivisions (
+    name: SUBDIVISIONS
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select subdivision_name d, subdivision_id r from cfg_subdivisions_v where status = 'ACTIVE' order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

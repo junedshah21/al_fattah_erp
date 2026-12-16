@@ -1,0 +1,14 @@
+lov m-date-formats (
+    name: DATE FORMATS
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select d, r from (select '2026-12-31 (ISO)' d, 'YYYY-MM-DD' r, 1 o from dual union all select '31/12/2026', 'DD/MM/YYYY', 2 from dual union all select '12/31/2026', 'MM/DD/YYYY', 3 from dual union all select '31.12.2026', 'DD.MM.YYYY', 4 from dual union all select '31-Dec-2026', 'DD-Mon-YYYY', 5 from dual) order by o
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

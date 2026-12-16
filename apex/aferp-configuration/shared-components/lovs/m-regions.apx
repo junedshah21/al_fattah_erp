@@ -1,0 +1,14 @@
+lov m-regions (
+    name: REGIONS
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select region_name d, region_id r from cfg_regions_v where status = 'ACTIVE' order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

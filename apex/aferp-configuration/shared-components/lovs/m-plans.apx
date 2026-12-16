@@ -1,0 +1,14 @@
+lov m-plans (
+    name: PLANS
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select plan_name d, plan_id r from saas_plans order by display_order
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

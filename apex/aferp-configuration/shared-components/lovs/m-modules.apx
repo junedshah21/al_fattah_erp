@@ -1,0 +1,14 @@
+lov m-modules (
+    name: MODULES
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select module_name || case when release_status <> 'RELEASED' then ' (not released)' end d, module_code r from saas_modules order by display_order
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

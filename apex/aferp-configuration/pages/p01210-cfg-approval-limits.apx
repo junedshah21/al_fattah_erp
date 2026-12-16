@@ -1,0 +1,504 @@
+page 1210 (
+    name: Approval Limits
+    alias: CFG-APPROVAL-LIMITS
+    title: Approval Limits
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-random" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Workflow &amp; Approvals</span></nav><h1>Approval Limits</h1><p>Amount limits per role and document type.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region report (
+        name: Approval Limits
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select limit_id,
+                       tenant_id,
+                       company_id,
+                       role_id,
+                       user_id,
+                       document_type,
+                       currency_code,
+                       min_amount,
+                       max_amount,
+                       effective_from,
+                       effective_to,
+                       status,
+                       to_char(created_at, 'YYYY-MM-DD HH24:MI') || ' UTC' created_at,
+                       created_by,
+                       to_char(updated_at, 'YYYY-MM-DD HH24:MI') || ' UTC' updated_at,
+                       updated_by,
+                       row_version
+                  from cfg_approval_limits_v
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
+            cssClasses: af-report
+        }
+        link {
+            linkColumn: customTarget
+            target: {
+                page: 1211
+                items: {
+                    P1211_LIMIT_ID: \#LIMIT_ID#\
+                }
+            }
+            linkIcon: <span class="fa fa-pencil-square-o" aria-hidden="true" title="Open"></span><span class="u-vh">Open</span>
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: No approval limits yet. Use Create to add the first one.
+            whenMoreDataFound: More than #MAX_ROW_COUNT# rows. Please filter the report.
+        }
+        actionsMenu {
+            subscription: false
+            flashback: false
+            savePublicReport: false
+            download: true
+        }
+        advanced {
+            savedReportMappingIdentifier: 12604311968
+        }
+        download {
+            formats: [
+                csv
+                html
+                excel
+                pdf
+            ]
+            authorization: @page-export
+            filename: approval_limits
+            sendAsEmail: false
+        }
+
+        column LIMIT_ID (
+            type: hidden
+            heading {
+                heading: Limit Id
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: number
+                primaryKey: true
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column TENANT_ID (
+            type: hidden
+            heading {
+                heading: Tenant Id
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column COMPANY_ID (
+            type: hidden
+            heading {
+                heading: Company Id
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column ROLE_ID (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Role ID
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: number
+            }
+            lov {
+                lov: @m-roles
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column USER_ID (
+            type: plainTextBasedOnLov
+            heading {
+                heading: User ID
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: number
+            }
+            lov {
+                lov: @m-tenant-users
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column DOCUMENT_TYPE (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Document Type
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: varchar2
+            }
+            lov {
+                lov: @m-document-types
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column CURRENCY_CODE (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Currency Code
+            }
+            layout {
+                sequence: 7
+            }
+            source {
+                dataType: varchar2
+            }
+            lov {
+                lov: @m-currencies
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column MIN_AMOUNT (
+            type: plainText
+            heading {
+                heading: Min Amount
+            }
+            layout {
+                sequence: 8
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        column MAX_AMOUNT (
+            type: plainText
+            heading {
+                heading: Max Amount
+            }
+            layout {
+                sequence: 9
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: I
+            }
+        )
+
+        column EFFECTIVE_FROM (
+            type: plainText
+            heading {
+                heading: Effective From
+            }
+            layout {
+                sequence: 10
+            }
+            source {
+                dataType: date
+            }
+            appearance {
+                formatMask: DD-MON-YYYY
+            }
+            advanced {
+                endUserAlias: J
+            }
+        )
+
+        column EFFECTIVE_TO (
+            type: plainText
+            heading {
+                heading: Effective To
+            }
+            layout {
+                sequence: 11
+            }
+            source {
+                dataType: date
+            }
+            appearance {
+                formatMask: DD-MON-YYYY
+            }
+            advanced {
+                endUserAlias: K
+            }
+        )
+
+        column STATUS (
+            type: plainText
+            heading {
+                heading: Status
+            }
+            layout {
+                sequence: 12
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-badge af-badge--#STATUS#">#STATUS#</span>
+            }
+            advanced {
+                endUserAlias: L
+            }
+        )
+
+        column CREATED_AT (
+            type: plainText
+            heading {
+                heading: Created
+            }
+            layout {
+                sequence: 13
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: M
+            }
+        )
+
+        column CREATED_BY (
+            type: plainText
+            heading {
+                heading: Created By
+            }
+            layout {
+                sequence: 14
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: N
+            }
+        )
+
+        column UPDATED_AT (
+            type: plainText
+            heading {
+                heading: Updated
+            }
+            layout {
+                sequence: 15
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: O
+            }
+        )
+
+        column UPDATED_BY (
+            type: plainText
+            heading {
+                heading: Updated By
+            }
+            layout {
+                sequence: 16
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: P
+            }
+        )
+
+        column ROW_VERSION (
+            type: hidden
+            heading {
+                heading: Row Version
+            }
+            layout {
+                sequence: 17
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: Q
+            }
+        )
+
+        savedReport 11472957465 (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn ROLE_ID (
+                sequence: 1
+            )
+
+            displayColumn USER_ID (
+                sequence: 2
+            )
+
+            displayColumn DOCUMENT_TYPE (
+                sequence: 3
+            )
+
+            displayColumn CURRENCY_CODE (
+                sequence: 4
+            )
+
+            displayColumn MIN_AMOUNT (
+                sequence: 5
+            )
+
+            displayColumn MAX_AMOUNT (
+                sequence: 6
+            )
+
+            displayColumn EFFECTIVE_FROM (
+                sequence: 7
+            )
+
+            displayColumn STATUS (
+                sequence: 8
+            )
+
+        )
+
+    )
+
+    button create (
+        buttonName: CREATE
+        label: Create
+        layout {
+            sequence: 10
+            region: @report
+            slot: rightOfInteractiveReportSearchBar
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            icon: fa-plus
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            action: redirectThisApp
+            target: {
+                page: 1211
+                clearCache: 1211
+            }
+        }
+        security {
+            authorizationScheme: @page-create
+        }
+    )
+
+    dynamicAction dialog-closed (
+        name: Refresh after dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: apexafterclosedialog
+            selectionType: region
+            region: @report
+        }
+
+        action refresh (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @report
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+)

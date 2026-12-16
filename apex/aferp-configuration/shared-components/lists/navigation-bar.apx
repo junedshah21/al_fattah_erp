@@ -72,7 +72,7 @@ list navigation-bar (
         }
         link {
             target: {
-                page: 1300
+                page: 9210
             }
         }
         serverSideCondition {

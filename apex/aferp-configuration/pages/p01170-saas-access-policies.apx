@@ -1,0 +1,518 @@
+page 1170 (
+    name: Access Policies
+    alias: SAAS-ACCESS-POLICIES
+    title: Access Policies
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-users" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Users &amp; Access Management</span></nav><h1>Access Policies</h1><p>Additional rules that restrict access by resource, role or time.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region report (
+        name: Access Policies
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select policy_id,
+                       tenant_id,
+                       policy_code,
+                       policy_name,
+                       policy_type,
+                       target_type,
+                       target_user_id,
+                       target_role_id,
+                       resource_code,
+                       valid_from,
+                       valid_to,
+                       description,
+                       status,
+                       to_char(created_at, 'YYYY-MM-DD HH24:MI') || ' UTC' created_at,
+                       created_by,
+                       to_char(updated_at, 'YYYY-MM-DD HH24:MI') || ' UTC' updated_at,
+                       updated_by,
+                       row_version
+                  from saas_access_policies_v
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
+            cssClasses: af-report
+        }
+        link {
+            linkColumn: customTarget
+            target: {
+                page: 1171
+                items: {
+                    P1171_POLICY_ID: \#POLICY_ID#\
+                }
+            }
+            linkIcon: <span class="fa fa-pencil-square-o" aria-hidden="true" title="Open"></span><span class="u-vh">Open</span>
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: No access policies yet. Use Create to add the first one.
+            whenMoreDataFound: More than #MAX_ROW_COUNT# rows. Please filter the report.
+        }
+        actionsMenu {
+            subscription: false
+            flashback: false
+            savePublicReport: false
+            download: true
+        }
+        advanced {
+            savedReportMappingIdentifier: 12722907552
+        }
+        download {
+            formats: [
+                csv
+                html
+                excel
+                pdf
+            ]
+            authorization: @page-export
+            filename: access_policies
+            sendAsEmail: false
+        }
+
+        column POLICY_ID (
+            type: hidden
+            heading {
+                heading: Policy Id
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: number
+                primaryKey: true
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column TENANT_ID (
+            type: hidden
+            heading {
+                heading: Tenant Id
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column POLICY_CODE (
+            type: plainText
+            heading {
+                heading: Policy Code
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column POLICY_NAME (
+            type: plainText
+            heading {
+                heading: Policy Name
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column POLICY_TYPE (
+            type: plainText
+            heading {
+                heading: Policy Type
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column TARGET_TYPE (
+            type: plainText
+            heading {
+                heading: Target Type
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column TARGET_USER_ID (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Target User ID
+            }
+            layout {
+                sequence: 7
+            }
+            source {
+                dataType: number
+            }
+            lov {
+                lov: @m-tenant-users
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column TARGET_ROLE_ID (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Target Role ID
+            }
+            layout {
+                sequence: 8
+            }
+            source {
+                dataType: number
+            }
+            lov {
+                lov: @m-roles
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        column RESOURCE_CODE (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Resource Code
+            }
+            layout {
+                sequence: 9
+            }
+            source {
+                dataType: varchar2
+            }
+            lov {
+                lov: @m-resources
+            }
+            advanced {
+                endUserAlias: I
+            }
+        )
+
+        column VALID_FROM (
+            type: plainText
+            heading {
+                heading: Valid From
+            }
+            layout {
+                sequence: 10
+            }
+            source {
+                dataType: date
+            }
+            appearance {
+                formatMask: DD-MON-YYYY
+            }
+            advanced {
+                endUserAlias: J
+            }
+        )
+
+        column VALID_TO (
+            type: plainText
+            heading {
+                heading: Valid To
+            }
+            layout {
+                sequence: 11
+            }
+            source {
+                dataType: date
+            }
+            appearance {
+                formatMask: DD-MON-YYYY
+            }
+            advanced {
+                endUserAlias: K
+            }
+        )
+
+        column DESCRIPTION (
+            type: hidden
+            heading {
+                heading: Description
+            }
+            layout {
+                sequence: 12
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: L
+            }
+        )
+
+        column STATUS (
+            type: plainText
+            heading {
+                heading: Status
+            }
+            layout {
+                sequence: 13
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-badge af-badge--#STATUS#">#STATUS#</span>
+            }
+            advanced {
+                endUserAlias: M
+            }
+        )
+
+        column CREATED_AT (
+            type: plainText
+            heading {
+                heading: Created
+            }
+            layout {
+                sequence: 14
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: N
+            }
+        )
+
+        column CREATED_BY (
+            type: plainText
+            heading {
+                heading: Created By
+            }
+            layout {
+                sequence: 15
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: O
+            }
+        )
+
+        column UPDATED_AT (
+            type: plainText
+            heading {
+                heading: Updated
+            }
+            layout {
+                sequence: 16
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: P
+            }
+        )
+
+        column UPDATED_BY (
+            type: plainText
+            heading {
+                heading: Updated By
+            }
+            layout {
+                sequence: 17
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: Q
+            }
+        )
+
+        column ROW_VERSION (
+            type: hidden
+            heading {
+                heading: Row Version
+            }
+            layout {
+                sequence: 18
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: R
+            }
+        )
+
+        savedReport 12738451059 (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn POLICY_CODE (
+                sequence: 1
+            )
+
+            displayColumn POLICY_NAME (
+                sequence: 2
+            )
+
+            displayColumn POLICY_TYPE (
+                sequence: 3
+            )
+
+            displayColumn TARGET_TYPE (
+                sequence: 4
+            )
+
+            displayColumn TARGET_USER_ID (
+                sequence: 5
+            )
+
+            displayColumn TARGET_ROLE_ID (
+                sequence: 6
+            )
+
+            displayColumn RESOURCE_CODE (
+                sequence: 7
+            )
+
+            displayColumn STATUS (
+                sequence: 8
+            )
+
+        )
+
+    )
+
+    button create (
+        buttonName: CREATE
+        label: Create
+        layout {
+            sequence: 10
+            region: @report
+            slot: rightOfInteractiveReportSearchBar
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            icon: fa-plus
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            action: redirectThisApp
+            target: {
+                page: 1171
+                clearCache: 1171
+            }
+        }
+        security {
+            authorizationScheme: @page-create
+        }
+    )
+
+    dynamicAction dialog-closed (
+        name: Refresh after dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: apexafterclosedialog
+            selectionType: region
+            region: @report
+        }
+
+        action refresh (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @report
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+)

@@ -1,0 +1,14 @@
+lov m-webhook-events (
+    name: WEBHOOK EVENTS
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select d, r from (select 'Company created' d, 'COMPANY.CREATED' r from dual union all select 'Branch created', 'BRANCH.CREATED' from dual union all select 'User joined', 'USER.JOINED' from dual union all select 'Approval completed', 'APPROVAL.COMPLETED' from dual) order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

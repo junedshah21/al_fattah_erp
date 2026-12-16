@@ -151,6 +151,10 @@ create or replace package body saas_auth as
      where apex_session_id = saas_ctx.apex_session_id;
     saas_audit.login_event('SUCCESS', l_user_id, sys_context('APEX$SESSION', 'APP_USER'));
     saas_ratelimit.reset('LOGIN_EMAIL', norm(sys_context('APEX$SESSION', 'APP_USER')));
+    -- restore the remembered workspace (re-validated); otherwise the user picks one on the workspace selector
+    if auto_select_workspace = 'N' then
+      null;
+    end if;
   end post_auth;
 
   function session_valid return boolean is

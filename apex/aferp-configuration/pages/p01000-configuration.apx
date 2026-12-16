@@ -1,0 +1,112 @@
+page 1000 (
+    name: Configuration
+    alias: CONFIGURATION
+    title: Configuration
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-sliders" aria-hidden="true"></span></div><div class="af-page-head__text"><h1>Configuration</h1><p>Everything your workspace needs before you start working: organization, users, workflows, finance and system settings.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region kpis (
+        name: Key Figures
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare
+                  l_t number := saas_ctx.tenant_id;
+                  function n(p_sql in varchar2) return varchar2 is l number;
+                  begin execute immediate p_sql into l; return to_char(l, 'FM999G999G990'); exception when others then return '-'; end;
+                  function tile(p_label in varchar2, p_value in varchar2, p_hint in varchar2, p_icon in varchar2) return varchar2 is
+                  begin
+                    return '<div class="af-kpi"><span class="af-kpi__icon fa ' || p_icon || '" aria-hidden="true"></span><div><span class="af-kpi__label">'
+                        || p_label || '</span><strong class="af-kpi__value">' || p_value || '</strong><span class="af-kpi__hint">' || p_hint || '</span></div></div>';
+                  end;
+                begin
+                  return '<div class="af-kpis">'
+                    || tile('Setup progress', saas_onboard.progress_pct || '%', 'of the 11 setup steps', 'fa-rocket')
+                    || tile('Companies', n('select count(*) from saas_companies_v where status = ''ACTIVE'''), 'active legal entities', 'fa-building-o')
+                    || tile('Users', n('select count(*) from saas_tenant_user_directory_v where membership_status = ''ACTIVE'''), 'active members', 'fa-users')
+                    || tile('Plan', apex_escape.html(nvl(saas_subscription.current_plan_code(l_t), '-')),
+                            case when saas_subscription.days_remaining(l_t) is not null then saas_subscription.days_remaining(l_t) || ' days remaining' else 'no end date' end,
+                            'fa-credit-card')
+                    || '</div>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region sections (
+        name: Sections
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare
+                  l_out clob;
+                  procedure add(p in varchar2) is begin l_out := l_out || p; end;
+                  function cnt(p_sql in varchar2) return number is l number;
+                  begin execute immediate p_sql into l; return l; exception when others then return null; end;
+                begin
+                  add('<div class="af-cfg-grid">');
+                  for s in (select * from json_table('[{"k": "org", "l": "A", "t": "Organization Management", "i": "fa-building-o", "d": "Organization profile, companies, branches, departments and business units.", "p": 1010, "n": 5}, {"k": "ref", "l": "B", "t": "Global Reference Data", "i": "fa-globe", "d": "Countries, states, cities, regions, currencies, languages and units.", "p": 1060, "n": 7}, {"k": "usr", "l": "C", "t": "Users & Access Management", "i": "fa-users", "d": "Users, invitations, roles, permissions and security settings.", "p": 1130, "n": 6}, {"k": "wf", "l": "D", "t": "Workflow & Approvals", "i": "fa-random", "d": "Approval workflows, levels, limits, approvers and delegations.", "p": 1190, "n": 6}, {"k": "fin", "l": "E", "t": "Financial Configuration", "i": "fa-bank", "d": "Financial years, periods, taxes, exchange rates and bank accounts.", "p": 1250, "n": 6}, {"k": "sys", "l": "F", "t": "System Configuration", "i": "fa-cogs", "d": "General and module settings, numbering, regional preferences and templates.", "p": 1310, "n": 6}, {"k": "int", "l": "G", "t": "Integrations & Automation", "i": "fa-plug", "d": "API keys, integrations, email configuration, webhooks and scheduled tasks.", "p": 1370, "n": 5}, {"k": "aud", "l": "H", "t": "Audit & Monitoring", "i": "fa-history", "d": "Activity, sign-ins, audit trail, access reports, errors and performance.", "p": 1420, "n": 6}, {"k": "sub", "l": "I", "t": "Subscription & Billing", "i": "fa-credit-card", "d": "Your plan, available plans, usage and limits, billing and payment methods.", "p": 1480, "n": 5}, {"k": "hlp", "l": "J", "t": "Help & Support", "i": "fa-life-ring", "d": "Getting started, tutorials, knowledge base, AI assistant and support.", "p": 1530, "n": 5}]', '$[*]' columns (k varchar2(10) path '$.k', l varchar2(2) path '$.l',
+                                   t varchar2(100) path '$.t', i varchar2(40) path '$.i', d varchar2(300) path '$.d',
+                                   p number path '$.p', n number path '$.n'))) loop
+                    if saas_authz.page_access_y(s.p) = 'Y' then
+                      add('<a class="af-cfg-card" href="' || apex_page.get_url(p_page => s.p) || '">'
+                       || '<span class="af-cfg-card__icon"><span class="fa ' || s.i || '" aria-hidden="true"></span></span>'
+                       || '<span class="af-cfg-card__body"><span class="af-cfg-card__eyebrow">' || s.l || ' - ' || s.n || ' screens</span>'
+                       || '<strong>' || apex_escape.html(s.t) || '</strong><span>' || apex_escape.html(s.d) || '</span></span>'
+                       || '<span class="fa fa-angle-right af-cfg-card__go" aria-hidden="true"></span></a>');
+                    end if;
+                  end loop;
+                  add('</div>');
+                  return l_out;
+                end;
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+)

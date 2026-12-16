@@ -1,0 +1,14 @@
+lov m-companies (
+    name: COMPANIES
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select legal_name || ' (' || company_code || ')' d, company_id r from saas_companies_v where status = 'ACTIVE' order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

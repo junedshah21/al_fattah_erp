@@ -1,5 +1,5 @@
 lov countries (
-    name: COUNTRIES
+    name: COUNTRIES PUBLIC
     source {
         type: sqlQuery
         sqlQuery:

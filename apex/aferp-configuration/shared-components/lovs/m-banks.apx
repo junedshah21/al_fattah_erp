@@ -1,0 +1,14 @@
+lov m-banks (
+    name: BANKS
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select bank_name || nvl2(swift_bic, ' (' || swift_bic || ')', null) d, bank_id r from cfg_banks_v where status = 'ACTIVE' order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

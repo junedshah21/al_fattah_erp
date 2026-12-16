@@ -1,10 +1,10 @@
 lov languages (
-    name: LANGUAGES
+    name: LANGUAGES PUBLIC
     source {
         type: sqlQuery
         sqlQuery:
             ```sql
-            select language_name || case when native_name is not null and native_name <> language_name then ' - ' || native_name end d, language_code r from cfg_languages where status = 'ACTIVE' order by 1
+            select language_name d, language_code r from cfg_languages where status = 'ACTIVE' order by 1
             ```
     }
     columnMapping {

@@ -1,4 +1,4 @@
-lov currencies (
+lov m-currencies (
     name: CURRENCIES
     source {
         type: sqlQuery

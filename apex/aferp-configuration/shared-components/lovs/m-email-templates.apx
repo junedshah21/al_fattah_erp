@@ -1,0 +1,14 @@
+lov m-email-templates (
+    name: EMAIL TEMPLATES
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select template_name d, template_code r from (select distinct template_code, template_name from saas_email_templates where status = 'ACTIVE') order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

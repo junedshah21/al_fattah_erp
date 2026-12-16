@@ -129,7 +129,8 @@ def item(name, typ, seq, region, label=None, **groups):
         it.add(g("label", label=label, alignment="right"))
     it.add(g("layout", sequence=seq, region=f"@{region}", slot="regionBody", alignment="left"))
     for gname, props in groups.items():
-        it.add(g(gname, **props))
+        if props:
+            it.add(g(gname, **props))
     return it
 
 
@@ -147,9 +148,11 @@ def button(ident, name, label, seq, region, slot="next", hot=False, action=None,
            css=None, static_id=None):
     b = c("button", ident, buttonName=name, label=label)
     b.add(g("layout", sequence=seq, region=f"@{region}", slot=slot))
+    if icon and template == "@/text" and options == "#DEFAULT#":
+        options = ["#DEFAULT#", "t-Button--iconLeft"]   # text-with-icon renders both icon slots; pick one
     b.add(g("appearance", buttonTemplate=("@/text-with-icon" if icon and template == "@/text" else template),
             hot=hot if hot else None, icon=icon, templateOptions=options, cssClasses=css))
-    beh = {"warnOnUnsavedChanges": "doNotCheck"}
+    beh = {} if action == "definedByDynamicAction" else {"warnOnUnsavedChanges": "doNotCheck"}
     if action:
         beh["action"] = action
     if target:
@@ -263,7 +266,7 @@ def app_page(page_id, name, alias, title, access, permission=None, area="APP", m
               g("dialog", chained=False, width="720", maxWidth="960", resizable=True))
     else:
         p.add(g("appearance", pageTemplate=template or "@/standard", templateOptions="#DEFAULT#"))
-    p.add(g("navigation", warnOnUnsavedChanges=True if modal else None),
+    p.add(g("navigation", warnOnUnsavedChanges=None),
           g("security", pageAccessProtection="argumentsMustHaveChecksum"),
           g("css", inline=ML(inline_css, "css") if inline_css else None),
           g("javaScript", executeWhenPageLoads=js(onload) if onload else None),
@@ -337,6 +340,18 @@ AUTHZ = [
      "This action requires the platform super administrator role.", "perPageView"),
     ("workspace-owner", "Workspace Owner", "return saas_authz.is_owner = 'Y';",
      "Only the workspace owner can do this.", "perPageView"),
+    # generic action schemes: the resource comes from the page registry entry of the current page
+    ("page-create", "Page Permission: Create", "return saas_authz.page_perm_y(:APP_PAGE_ID, 'CREATE') = 'Y';",
+     "You are not allowed to create records here.", "perPageView"),
+    ("page-edit", "Page Permission: Edit", "return saas_authz.page_perm_y(:APP_PAGE_ID, 'EDIT') = 'Y';",
+     "You are not allowed to change records here.", "perPageView"),
+    ("page-deactivate", "Page Permission: Deactivate", "return saas_authz.page_perm_y(:APP_PAGE_ID, 'DEACTIVATE') = 'Y';",
+     "You are not allowed to deactivate records here.", "perPageView"),
+    ("page-manage", "Page Permission: Manage (delete)", "return saas_authz.page_perm_y(:APP_PAGE_ID, 'MANAGE') = 'Y';",
+     "You are not allowed to delete records here.", "perPageView"),
+    ("page-export", "Page Permission: Export",
+     "return saas_authz.page_perm_y(:APP_PAGE_ID, 'EXPORT') = 'Y' and nvl(saas_config.tenant_setting('EXPORT_ALLOWED'), 'Y') = 'Y';",
+     "You are not allowed to export data here.", "perPageView"),
 ]
 
 
@@ -503,7 +518,7 @@ def entry(ident, label, seq, page=None, url=None, icon=None, parent=None, authz=
     elif url is not None:
         e.add(g("link", target={"type": "url", "url": url}))
     if current_pages:
-        e.add(g("isCurrent", type="pages", pages=current_pages))
+        e.add(g("isCurrent", type="pages", pages=[int(x) for x in str(current_pages).split(",")]))
     if authz:
         e.add(g("security", authorizationScheme=f"@{authz}"))
     if cond:
@@ -522,7 +537,7 @@ def navigation_bar():
               cond=cond_expr("saas_ctx.has_workspace = 'Y'")),
         entry("user", "&AF_USER_NAME.", 30, url="#", icon="fa-user-circle-o",
               cond=g("serverSideCondition", type="userIsAuthenticated"), attrs={"2": "has-username"}),
-        entry("profile", "My Profile", 40, page=1300, parent="user", icon="fa-id-card-o",
+        entry("profile", "My Profile", 40, page=9210, parent="user", icon="fa-id-card-o",
               cond=cond_expr("saas_ctx.has_workspace = 'Y'")),
         entry("theme-light", "Light theme", 50, url="javascript:AF.setTheme('LIGHT');", parent="user", icon="fa-sun-o"),
         entry("theme-dark", "Dark theme", 60, url="javascript:AF.setTheme('DARK');", parent="user", icon="fa-moon-o"),

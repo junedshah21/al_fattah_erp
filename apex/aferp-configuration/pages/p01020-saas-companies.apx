@@ -1,0 +1,708 @@
+page 1020 (
+    name: Legal Entities / Companies
+    alias: SAAS-COMPANIES
+    title: Legal Entities / Companies
+    pageGroup: @configuration
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-building-o" aria-hidden="true"></span></div><div class="af-page-head__text"><nav class="af-crumbs" aria-label="Breadcrumb"><a href="f?p=&APP_ID.:1000:&SESSION.">Configuration</a><span aria-hidden="true">/</span><span>Organization Management</span></nav><h1>Legal Entities / Companies</h1><p>Legal entities in your organization, with registration, tax and currency details.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region report (
+        name: Legal Entities / Companies
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select company_id,
+                       tenant_id,
+                       company_code,
+                       legal_name,
+                       trading_name,
+                       company_type,
+                       registration_no,
+                       tax_registration_no,
+                       country_code,
+                       address_line1,
+                       address_line2,
+                       city_name,
+                       state_name,
+                       postal_code,
+                       phone,
+                       email,
+                       website,
+                       logo_mime,
+                       logo_filename,
+                       base_currency,
+                       fy_start_month,
+                       incorporation_date,
+                       time_zone,
+                       status,
+                       to_char(created_at, 'YYYY-MM-DD HH24:MI') || ' UTC' created_at,
+                       created_by,
+                       to_char(updated_at, 'YYYY-MM-DD HH24:MI') || ' UTC' updated_at,
+                       updated_by,
+                       row_version
+                  from saas_companies_v
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
+            cssClasses: af-report
+        }
+        link {
+            linkColumn: customTarget
+            target: {
+                page: 1021
+                items: {
+                    P1021_COMPANY_ID: \#COMPANY_ID#\
+                }
+            }
+            linkIcon: <span class="fa fa-pencil-square-o" aria-hidden="true" title="Open"></span><span class="u-vh">Open</span>
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: No legal entities / companies yet. Use Create to add the first one.
+            whenMoreDataFound: More than #MAX_ROW_COUNT# rows. Please filter the report.
+        }
+        actionsMenu {
+            subscription: false
+            flashback: false
+            savePublicReport: false
+            download: true
+        }
+        advanced {
+            savedReportMappingIdentifier: 10074274490
+        }
+        download {
+            formats: [
+                csv
+                html
+                excel
+                pdf
+            ]
+            authorization: @page-export
+            filename: legal_entities_/_companies
+            sendAsEmail: false
+        }
+
+        column COMPANY_ID (
+            type: hidden
+            heading {
+                heading: Company Id
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: number
+                primaryKey: true
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column TENANT_ID (
+            type: hidden
+            heading {
+                heading: Tenant Id
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column COMPANY_CODE (
+            type: plainText
+            heading {
+                heading: Company Code
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column LEGAL_NAME (
+            type: plainText
+            heading {
+                heading: Legal Name
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column TRADING_NAME (
+            type: plainText
+            heading {
+                heading: Trading Name
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column COMPANY_TYPE (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Company Type
+            }
+            layout {
+                sequence: 6
+            }
+            source {
+                dataType: varchar2
+            }
+            lov {
+                lov: @m-company-types
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column REGISTRATION_NO (
+            type: plainText
+            heading {
+                heading: Registration Number
+            }
+            layout {
+                sequence: 7
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column TAX_REGISTRATION_NO (
+            type: plainText
+            heading {
+                heading: Tax Registration Number
+            }
+            layout {
+                sequence: 8
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        column COUNTRY_CODE (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Country Code
+            }
+            layout {
+                sequence: 9
+            }
+            source {
+                dataType: varchar2
+            }
+            lov {
+                lov: @m-countries
+            }
+            advanced {
+                endUserAlias: I
+            }
+        )
+
+        column ADDRESS_LINE1 (
+            type: plainText
+            heading {
+                heading: Address Line 1
+            }
+            layout {
+                sequence: 10
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: J
+            }
+        )
+
+        column ADDRESS_LINE2 (
+            type: hidden
+            heading {
+                heading: Address Line 2
+            }
+            layout {
+                sequence: 11
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: K
+            }
+        )
+
+        column CITY_NAME (
+            type: plainText
+            heading {
+                heading: City
+            }
+            layout {
+                sequence: 12
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: L
+            }
+        )
+
+        column STATE_NAME (
+            type: plainText
+            heading {
+                heading: State / Province
+            }
+            layout {
+                sequence: 13
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: M
+            }
+        )
+
+        column POSTAL_CODE (
+            type: hidden
+            heading {
+                heading: Postal Code
+            }
+            layout {
+                sequence: 14
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: N
+            }
+        )
+
+        column PHONE (
+            type: plainText
+            heading {
+                heading: Phone
+            }
+            layout {
+                sequence: 15
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: O
+            }
+        )
+
+        column EMAIL (
+            type: plainText
+            heading {
+                heading: Email
+            }
+            layout {
+                sequence: 16
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: P
+            }
+        )
+
+        column WEBSITE (
+            type: hidden
+            heading {
+                heading: Website
+            }
+            layout {
+                sequence: 17
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: Q
+            }
+        )
+
+        column LOGO_MIME (
+            type: hidden
+            heading {
+                heading: Logo Mime
+            }
+            layout {
+                sequence: 18
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: R
+            }
+        )
+
+        column LOGO_FILENAME (
+            type: hidden
+            heading {
+                heading: Logo Filename
+            }
+            layout {
+                sequence: 19
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: S
+            }
+        )
+
+        column BASE_CURRENCY (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Base Currency
+            }
+            layout {
+                sequence: 20
+            }
+            source {
+                dataType: varchar2
+            }
+            lov {
+                lov: @m-currencies
+            }
+            advanced {
+                endUserAlias: T
+            }
+        )
+
+        column FY_START_MONTH (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Financial Year Start Month
+            }
+            layout {
+                sequence: 21
+            }
+            source {
+                dataType: number
+            }
+            lov {
+                lov: @m-months
+            }
+            advanced {
+                endUserAlias: U
+            }
+        )
+
+        column INCORPORATION_DATE (
+            type: plainText
+            heading {
+                heading: Incorporation Date
+            }
+            layout {
+                sequence: 22
+            }
+            source {
+                dataType: date
+            }
+            appearance {
+                formatMask: DD-MON-YYYY
+            }
+            advanced {
+                endUserAlias: V
+            }
+        )
+
+        column TIME_ZONE (
+            type: plainTextBasedOnLov
+            heading {
+                heading: Time Zone
+            }
+            layout {
+                sequence: 23
+            }
+            source {
+                dataType: varchar2
+            }
+            lov {
+                lov: @m-time-zones
+            }
+            advanced {
+                endUserAlias: W
+            }
+        )
+
+        column STATUS (
+            type: plainText
+            heading {
+                heading: Status
+            }
+            layout {
+                sequence: 24
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-badge af-badge--#STATUS#">#STATUS#</span>
+            }
+            advanced {
+                endUserAlias: X
+            }
+        )
+
+        column CREATED_AT (
+            type: plainText
+            heading {
+                heading: Created
+            }
+            layout {
+                sequence: 25
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: Y
+            }
+        )
+
+        column CREATED_BY (
+            type: plainText
+            heading {
+                heading: Created By
+            }
+            layout {
+                sequence: 26
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: Z
+            }
+        )
+
+        column UPDATED_AT (
+            type: plainText
+            heading {
+                heading: Updated
+            }
+            layout {
+                sequence: 27
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: AA
+            }
+        )
+
+        column UPDATED_BY (
+            type: plainText
+            heading {
+                heading: Updated By
+            }
+            layout {
+                sequence: 28
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: AB
+            }
+        )
+
+        column ROW_VERSION (
+            type: hidden
+            heading {
+                heading: Row Version
+            }
+            layout {
+                sequence: 29
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: AC
+            }
+        )
+
+        savedReport 12307759134 (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn COMPANY_CODE (
+                sequence: 1
+            )
+
+            displayColumn LEGAL_NAME (
+                sequence: 2
+            )
+
+            displayColumn TRADING_NAME (
+                sequence: 3
+            )
+
+            displayColumn COMPANY_TYPE (
+                sequence: 4
+            )
+
+            displayColumn REGISTRATION_NO (
+                sequence: 5
+            )
+
+            displayColumn TAX_REGISTRATION_NO (
+                sequence: 6
+            )
+
+            displayColumn COUNTRY_CODE (
+                sequence: 7
+            )
+
+            displayColumn STATUS (
+                sequence: 8
+            )
+
+        )
+
+    )
+
+    button create (
+        buttonName: CREATE
+        label: Create
+        layout {
+            sequence: 10
+            region: @report
+            slot: rightOfInteractiveReportSearchBar
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            icon: fa-plus
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            action: redirectThisApp
+            target: {
+                page: 1021
+                clearCache: 1021
+            }
+        }
+        security {
+            authorizationScheme: @page-create
+        }
+    )
+
+    dynamicAction dialog-closed (
+        name: Refresh after dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: apexafterclosedialog
+            selectionType: region
+            region: @report
+        }
+
+        action refresh (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @report
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+)

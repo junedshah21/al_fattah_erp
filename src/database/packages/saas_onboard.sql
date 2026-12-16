@@ -26,11 +26,11 @@ create or replace package body saas_onboard as
     s(3,  'COMPANY',       'Complete company information',    1020, 'Legal name, registration number and address.');
     s(4,  'BRANCH',        'Create your first branch',        1030, 'Add the address of your head office or first location.');
     s(5,  'COUNTRY_LANG',  'Select country and language',     1010, 'Country and preferred language of the workspace.');
-    s(6,  'CURRENCY',      'Select currency',                 1110, 'Base currency and the currencies your company uses.');
-    s(7,  'TIME_ZONE',     'Configure time zone',             1560, 'Workspace time zone for dates and schedules.');
-    s(8,  'FIN_YEAR',      'Configure financial year',        1400, 'Financial year dates and accounting periods.');
-    s(9,  'REGIONAL',      'Configure regional preferences',  1560, 'Date, time and number formats.');
-    s(10, 'BUSINESS',      'Complete business setup',         1540, 'Document numbering, tax codes or departments.');
+    s(6,  'CURRENCY',      'Select currency',                 1100, 'Base currency and the currencies your company uses.');
+    s(7,  'TIME_ZONE',     'Configure time zone',             1340, 'Workspace time zone for dates and schedules.');
+    s(8,  'FIN_YEAR',      'Configure financial year',        1250, 'Financial year dates and accounting periods.');
+    s(9,  'REGIONAL',      'Configure regional preferences',  1340, 'Date, time and number formats.');
+    s(10, 'BUSINESS',      'Complete business setup',         1330, 'Document numbering, tax codes or departments.');
     s(11, 'DASHBOARD',     'Open the Configuration Dashboard',1000, 'Finish the wizard and explore all settings.');
     return l;
   end steps;

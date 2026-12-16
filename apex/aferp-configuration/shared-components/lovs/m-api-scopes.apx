@@ -1,0 +1,14 @@
+lov m-api-scopes (
+    name: API SCOPES
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select initcap(replace(resource_name, '_', ' ')) || ' (read)' d, resource_code || ':READ' r from (select distinct resource_code, resource_name from saas_permissions where is_platform = 'N') order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

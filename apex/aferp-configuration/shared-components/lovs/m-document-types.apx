@@ -1,0 +1,14 @@
+lov m-document-types (
+    name: DOCUMENT TYPES
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select type_name d, document_type r from cfg_document_types_v where status = 'ACTIVE' order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

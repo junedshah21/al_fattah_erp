@@ -1,0 +1,14 @@
+lov m-resources (
+    name: RESOURCES
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select distinct resource_name || ' (' || resource_code || ')' d, resource_code r from saas_permissions where is_platform = 'N' order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

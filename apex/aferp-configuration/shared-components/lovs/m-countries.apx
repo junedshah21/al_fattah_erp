@@ -1,0 +1,14 @@
+lov m-countries (
+    name: COUNTRIES
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select country_name d, country_code r from cfg_countries where status = 'ACTIVE' order by 1
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

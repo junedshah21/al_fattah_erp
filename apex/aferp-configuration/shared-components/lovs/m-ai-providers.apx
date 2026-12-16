@@ -1,0 +1,14 @@
+lov m-ai-providers (
+    name: AI PROVIDERS
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select 'Not configured' d, 'NONE' r from dual union all select 'OCI Generative AI', 'OCI_GENAI' from dual union all select 'OpenAI-compatible endpoint', 'OPENAI_COMPATIBLE' from dual
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)

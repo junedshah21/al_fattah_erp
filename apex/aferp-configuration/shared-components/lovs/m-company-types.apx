@@ -1,0 +1,14 @@
+lov m-company-types (
+    name: COMPANY TYPES
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select d, r from (select 'Limited liability company' d, 'LLC' r, 1 o from dual union all select 'Public limited company', 'PLC', 2 from dual union all select 'Private limited company', 'PRIVATE_LTD', 3 from dual union all select 'Sole proprietorship', 'SOLE_PROPRIETOR', 4 from dual union all select 'Partnership', 'PARTNERSHIP', 5 from dual union all select 'Branch of a foreign company', 'FOREIGN_BRANCH', 6 from dual union all select 'Free zone establishment', 'FREE_ZONE', 7 from dual union all select 'Non-profit organization', 'NON_PROFIT', 8 from dual union all select 'Government entity', 'GOVERNMENT', 9 from dual union all select 'Other', 'OTHER', 10 from dual) order by o
+            ```
+    }
+    columnMapping {
+        return: R
+        display: D
+    }
+)
