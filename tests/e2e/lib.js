@@ -52,7 +52,7 @@ async function login(page, email, pw) {
     await submit(page, '#af-login-btn');
     stage = 'verify authenticated document';
     // Exact synthetic identity and non-login page required. Do not retry credentials.
-    await apexState(page,{email});
+    return await apexState(page,{email});
   } catch (e) {
     throw Error('APEX login failed at '+stage+' ('+e.name+')');
   }
