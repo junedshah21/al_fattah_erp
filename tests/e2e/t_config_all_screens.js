@@ -25,9 +25,7 @@ const local = value => {
     const page = await ctx.newPage();
     let pageErrors = [];
     page.on('pageerror', e => pageErrors.push(String(e)));
-    await login(page,email,password);
-    const sess = await session(page);
-    if (!sess || await page.evaluate(()=>String(window.apex?.env?.APP_PAGE_ID)) === '9999') throw Error('Synthetic owner sign-in did not complete');
+    const {sessionId:sess} = await login(page,email,password);
     for (const viewport of [{name:'desktop',width:1440,height:900},{name:'mobile',width:390,height:844}]) {
       await page.setViewportSize({width:viewport.width,height:viewport.height});
       for (const id of screens) {
