@@ -255,6 +255,20 @@ async function modal(page, id) {
           if(!state.controls.includes('Create'))reasons.push('Missing create action');
           if(state.fields===0)reasons.push('No editable visible fields');
         }
+        if(c.form===1156){
+          const role=frame.locator('#P1156_ROLE_ID');
+          const perm=frame.locator('#P1156_PERMISSION_CODE');
+          if(await role.count()!==1||await perm.count()!==1)reasons.push('Missing role or permission LOV');
+          else{
+            const state=await frame.evaluate(()=>{
+              const r=document.querySelector('#P1156_ROLE_ID'),p=document.querySelector('#P1156_PERMISSION_CODE');
+              return {role:r.tagName,permission:p.tagName,roleChoices:[...r.options||[]].filter(o=>o.value).length,
+                permissionChoices:[...p.options||[]].filter(o=>o.value).length};
+            });
+            if(state.role!=='SELECT'||state.permission!=='SELECT'||!state.roleChoices||!state.permissionChoices)
+              reasons.push('Role permission controls must be populated native select lists');
+          }
+        }
         // Test every actual form dialog at desktop and mobile widths before closing it.
         for(const vp of [{name:'desktop',width:1440,height:900},{name:'mobile',width:390,height:844}]){
           await page.setViewportSize({width:vp.width,height:vp.height});
