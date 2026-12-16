@@ -237,8 +237,15 @@ create or replace package body saas_lifecycle as
     end if;
     saas_authz.assert_platform('SUPER_ADMIN');
     select * into l_q from saas_deletion_queue where deletion_id = p_deletion_id for update;
-    select legal_hold into l_hold from saas_tenants where tenant_id = l_q.tenant_id;
-    if l_q.status <> 'APPROVED' or l_q.dry_run_at < saas_util.utc_now - interval '1' day then saas_util.raise_error('DEL-001'); end if;
+    -- Lock the tenant as well as the queue entry so a concurrent legal hold
+    -- cannot race the destructive path. This does not enable execution.
+    if l_q.tenant_id is null or l_q.status <> 'APPROVED'
+       or l_q.eligible_at > saas_util.utc_now
+       or l_q.dry_run_at is null or l_q.dry_run_at > saas_util.utc_now
+       or l_q.dry_run_at < saas_util.utc_now - interval '1' day then
+      saas_util.raise_error('DEL-001');
+    end if;
+    select legal_hold into l_hold from saas_tenants where tenant_id = l_q.tenant_id for update;
     if l_hold = 'Y' then saas_util.raise_error('DEL-002'); end if;
     saas_ctx.begin_system;
     update saas_deletion_queue set status = 'EXECUTING' where deletion_id = p_deletion_id;
