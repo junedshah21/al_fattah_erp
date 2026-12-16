@@ -58,7 +58,8 @@ jobs:
           cp "$RUNNER_TEMP/af-hardened/"* "$RUNNER_TEMP/af-download/"
           cp docs/PHASE01_QA_CONTINUATION.md "$RUNNER_TEMP/af-download/ACCEPTANCE.md"
           cp docs/CONFIGURATION_ACCEPTANCE_MATRIX.md "$RUNNER_TEMP/af-download/CONFIGURATION_ACCEPTANCE_MATRIX.md"
-          printf '%s\n' 'UNVALIDATED QA CANDIDATE. Do not install in production or the legacy ERP. SQLcl only; isolated AFERP_QA schema.' > "$RUNNER_TEMP/af-download/READ_FIRST.txt"
+          cp docs/PHASE01_INSTALLATION.md "$RUNNER_TEMP/af-download/INSTALLATION.md"
+          printf '%s\n' 'QA CANDIDATE. Consult acceptance evidence for exact commit. Do not install in production or the legacy ERP. SQLcl only; isolated AFERP_QA schema.' > "$RUNNER_TEMP/af-download/READ_FIRST.txt"
           cd "$RUNNER_TEMP/af-download"
           sha256sum * > SHA256SUMS.txt
       - name: Upload non-production candidate
