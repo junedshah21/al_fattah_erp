@@ -210,14 +210,20 @@ begin
     rows.sort(key=lambda x:order[x[0]])
     counts={t:sum(a==t for a,_ in rows) for t in order}
     assert all(v>0 for v in counts.values()),counts
-    seedguard="""declare n number;
-begin
-  if sys_context('USERENV','CURRENT_SCHEMA') <> 'WKSP_LABAIK' then raise_application_error(-20001,'Wrong schema.'); end if;
-"""
-    seedguard+="\n".join(f"  select count(*) into n from {table_name(t)}; if n<>0 then raise_application_error(-20002,'Reference table already populated: {t}'); end if;" for t in order)
-    # Separate guarded per-table blocks; stop on any error. Do not rerun over partial seeds.
-    (out/"02_LOAD_REFERENCE_DATA.sql").write_text("-- Run only after successful stage 01. Stop on any error.\n"+seedguard+"\nend;\n/\n"+
-        "\n".join("begin\n"+"\n".join("  "+q for _,q in rows[i:i+100])+"\nend;\n/" for i in range(0,len(rows),100))+"\ncommit;\n")
+    # Every chunk is separately guarded and atomic. A failed or out-of-order chunk
+    # cannot be followed by a later successful chunk on a partially seeded schema.
+    seen={t:0 for t in order}; blocks=[]
+    for i in range(0,len(rows),100):
+        chunk=rows[i:i+100]
+        guard=["declare n number;","begin",
+          "  if sys_context('USERENV','CURRENT_SCHEMA') <> 'WKSP_LABAIK' then raise_application_error(-20001,'Wrong schema.'); end if;"]
+        for t in order:
+            guard.append(f"  select count(*) into n from {table_name(t)}; if n<>{seen[t]} then raise_application_error(-20002,'Seed order or prior failure: {t}'); end if;")
+        guard.extend("  "+sql for _,sql in chunk)
+        guard.extend(["  commit;","exception when others then rollback; raise;","end;","/"])
+        blocks.append("\n".join(guard))
+        for t,_ in chunk: seen[t]+=1
+    (out/"02_LOAD_REFERENCE_DATA.sql").write_text("-- Run only after successful stage 01. Stop on any error; do not rerun.\n"+"\n".join(blocks)+"\n")
     (out/"03_VERIFY_DEVELOPMENT.sql").write_text("select object_name,object_type,status from user_objects where object_name like 'AFD\\_%' escape '\\' order by object_type,object_name;\n"+
        "\nunion all\n".join("select "+quote(e.table)+" table_name,count(*) row_count from "+e.table for e in entities.values())+";\n")
     return counts
