@@ -651,3 +651,37 @@ button.af-ws-card { width: 100%; text-align: start; font: inherit; cursor: point
 .af-module-state{align-self:flex-start;border:1px solid var(--af-border);border-radius:6px;color:var(--af-text-2);padding:3px 8px;font-size:.75rem;font-weight:600}
 .af-module-card .af-btn{margin-top:auto;align-self:flex-start;min-height:44px;max-width:100%;white-space:normal}
 @media(max-width:767px){.af-module-grid{grid-template-columns:minmax(0,1fr);gap:12px}.af-module-card{padding:16px}}
+
+
+/* Visual QA, run 49806415098: preserve readable floating labels and consistent
+   dark surfaces in Universal Theme reports and footer. Scope to dark mode. */
+html.af-dark .t-Form-fieldContainer .t-Form-label,
+html.af-dark .t-Form-fieldContainer .t-Form-labelContainer,
+html.af-dark .t-Form-fieldContainer .a-Form-label {
+  color: var(--af-text-2);
+}
+html.af-dark .t-Form-fieldContainer:focus-within .t-Form-label {
+  color: var(--af-primary);
+}
+html.af-dark .t-Footer,
+html.af-dark .t-Footer-body {
+  background-color: var(--af-bg);
+  color: var(--af-text-2);
+  border-color: var(--af-border);
+}
+html.af-dark .a-IRR-table th,
+html.af-dark .a-IRR-header,
+html.af-dark .a-IRR-headerLink {
+  background-color: var(--af-surface-2);
+  color: var(--af-text);
+  border-color: var(--af-border);
+}
+html.af-dark .a-IRR-toolbar .a-Button:not(.a-Button--hot):not(.t-Button--hot) {
+  background-color: var(--af-surface-2);
+  color: var(--af-text);
+  border-color: var(--af-border-strong);
+}
+.af-config-section { margin-block: 24px 32px; }
+.af-config-section > h2 { margin: 0 0 6px; color: var(--af-text); font-size: 1.125rem; line-height: 1.4; }
+.af-config-section > p { margin: 0 0 14px; color: var(--af-text-2); line-height: 1.5; }
+.af-config-section .af-cfg-card:focus-visible { outline: 2px solid var(--af-primary); outline-offset: 3px; }
