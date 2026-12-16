@@ -1,0 +1,103 @@
+name: Phase 01 disposable Oracle runtime
+on:
+  push:
+    branches: [review/phase01-release-gates]
+    paths: ['.github/workflows/phase01-oracle-runtime.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: phase01-disposable-oracle
+  cancel-in-progress: false
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build current isolated database candidate
+        run: |
+          python3 -m venv "$RUNNER_TEMP/af-venv"
+          "$RUNNER_TEMP/af-venv/bin/pip" install --disable-pip-version-check Pillow==11.3.0
+          "$RUNNER_TEMP/af-venv/bin/python" tools/afgen/build.py
+          node scripts/build_phase01_sql.mjs --schema AFERP_QA --mode qa --output "$RUNNER_TEMP/af-db"
+          node scripts/build_phase01_sql.mjs --schema AFERP_QA --mode hardened --output "$RUNNER_TEMP/af-hardened"
+      - name: Fetch pinned APEX archive and Oracle Free image
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 1 --max-time 240 \
+            https://download.oracle.com/otn_software/apex/apex_26.2_en.zip -o "$RUNNER_TEMP/apex.zip"
+          echo "9b94ef21c2c33bb4a48488e44435d528768944af68e12002751fe70891c44e01  $RUNNER_TEMP/apex.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/apex.zip" -d "$RUNNER_TEMP/af-apex"
+          chmod -R a+rX "$RUNNER_TEMP/af-apex" "$RUNNER_TEMP/af-db"
+          docker pull ghcr.io/gvenzl/oracle-free:23.26.4-slim-faststart
+      - name: Start disposable database (no published ports)
+        run: |
+          set -euo pipefail
+          sys_pw="QaA1$(openssl rand -hex 18)"
+          app_pw="QaB2$(openssl rand -hex 18)"
+          echo "::add-mask::$sys_pw"
+          echo "::add-mask::$app_pw"
+          echo "AF_SYS_PW=$sys_pw" >> "$GITHUB_ENV"
+          echo "AF_APP_PW=$app_pw" >> "$GITHUB_ENV"
+          docker run --detach --name af-oracle \
+            --env ORACLE_PASSWORD="$sys_pw" \
+            --volume "$RUNNER_TEMP/af-apex/apex:/af-apex:ro" \
+            --volume "$RUNNER_TEMP/af-db:/af-db:ro" \
+            ghcr.io/gvenzl/oracle-free:23.26.4-slim-faststart
+          for i in $(seq 1 90); do
+            if docker exec af-oracle healthcheck.sh >/dev/null 2>&1; then echo "Disposable DB ready"; exit 0; fi
+            sleep 5
+          done
+          echo "Database readiness timed out"; exit 1
+      - name: Install APEX 26.2 inside disposable PDB
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'alter session set container=FREEPDB1;' '@apexins.sql SYSAUX SYSAUX TEMP /i/' 'exit' \
+            | docker exec -i -w /af-apex af-oracle sqlplus -s '/ as sysdba' > "$RUNNER_TEMP/af-apex-install.log" 2>&1
+          printf '%s\n' 'whenever sqlerror exit sql.sqlcode' 'alter session set container=FREEPDB1;' \
+            "declare n number; begin select count(*) into n from dba_registry where comp_id='APEX' and status='VALID' and version like '26.2%'; if n<>1 then raise_application_error(-20990,'APEX installation not valid'); end if; end;" '/' \
+            "select comp_id,version,status from dba_registry where comp_id='APEX';" 'exit' \
+            | docker exec -i af-oracle sqlplus -s '/ as sysdba'
+      - name: Create empty dedicated schema
+        run: |
+          set -euo pipefail
+          {
+            printf '%s\n' 'whenever sqlerror exit sql.sqlcode' 'alter session set container=FREEPDB1;' 'set echo off' 'set verify off'
+            printf 'create user AFERP_QA identified by "%s" default tablespace users quota unlimited on users;\n' "$AF_APP_PW"
+            printf '%s\n' 'grant create session, create table, create view, create procedure, create trigger, create sequence, create type, create job to AFERP_QA;' \
+              'grant execute on sys.dbms_crypto to AFERP_QA;' 'grant execute on sys.utl_compress to AFERP_QA;' 'grant execute on sys.dbms_xmlgen to AFERP_QA;' 'exit'
+          } | docker exec -i af-oracle sqlplus -s '/ as sysdba' > "$RUNNER_TEMP/af-schema-create.log" 2>&1
+          echo "Empty QA schema created"
+      - name: Execute actual installation and verify
+        run: |
+          set -euo pipefail
+          {
+            printf 'connect AFERP_QA/"%s"@//localhost:1521/FREEPDB1\n' "$AF_APP_PW"
+            printf '%s\n' 'whenever sqlerror exit sql.sqlcode rollback' '@/af-db/INSTALL_SQLCL.sql' 'exit'
+          } | docker exec -i af-oracle sqlplus -s /nolog > "$RUNNER_TEMP/af-install.log" 2>&1 || {
+            grep -E 'INVALID |ORA-[0-9]+|PLS-[0-9]+|SP2-[0-9]+|[0-9]+/[0-9]+ ' "$RUNNER_TEMP/af-install.log" | tail -80 || true
+            exit 1
+          }
+          if grep -Eq '^SP2-[0-9]+|^ORA-[0-9]+' "$RUNNER_TEMP/af-install.log"; then
+            echo "SQL execution errors detected"; exit 1
+          fi
+          echo "Actual Oracle database installation and verification succeeded"
+      - name: Execute existing and new DEV-only regression suite
+        run: |
+          set -euo pipefail
+          {
+            printf 'connect AFERP_QA/"%s"@//localhost:1521/FREEPDB1\n' "$AF_APP_PW"
+            printf '%s\n' 'whenever sqlerror exit sql.sqlcode rollback' '@/af-db/04_RUNTIME_TESTS_DEV_ONLY.sql' 'exit'
+          } | docker exec -i af-oracle sqlplus -s /nolog > "$RUNNER_TEMP/af-runtime.log" 2>&1 || {
+            grep -E '^(PASS|FAIL|SKIP|INFO|ORA-|PLS-|SP2-|[[:space:]]*Passed|[[:space:]]*Failed)' "$RUNNER_TEMP/af-runtime.log" | tail -100 || true
+            exit 1
+          }
+          grep -E '^(PASS|FAIL|SKIP|INFO|[[:space:]]*Passed|[[:space:]]*Failed)' "$RUNNER_TEMP/af-runtime.log" | tail -180
+          if grep -Eq '^(FAIL|ORA-[0-9]+|SP2-[0-9]+|PLS-[0-9]+)' "$RUNNER_TEMP/af-runtime.log"; then exit 1; fi
+          test "$(grep -c '^PASS' "$RUNNER_TEMP/af-runtime.log")" -ge 140
+      - name: Destroy disposable database
+        if: always()
+        run: docker rm -f -v af-oracle >/dev/null 2>&1 || true
