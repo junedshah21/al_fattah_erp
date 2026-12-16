@@ -1,0 +1,41 @@
+/* LABAIK evaluation: mobile-only shell, with the desktop Universal Theme preserved. */
+.af-mobile-nav-region,.af-mobile-nav{display:none}
+.af-mobile-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px}
+.af-mobile-settings .af-card{padding:20px;min-width:0}
+.af-mobile-settings h2{font-size:1.05rem;margin:0 0 10px}
+.af-theme-options{display:flex;flex-wrap:wrap;gap:8px}
+.af-touch{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.af-theme-options [aria-pressed=true]{outline:2px solid var(--af-teal,#167E70);outline-offset:2px}
+@media(max-width:767px){
+  .af-mobile-nav-region{display:block!important;margin:0!important;padding:0!important;min-height:0!important}
+  .af-mobile-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));position:fixed;inset:auto 0 0;z-index:500;background:var(--af-surface,#fff);border-top:1px solid var(--af-border,#dce4e7);padding:5px 8px calc(5px + env(safe-area-inset-bottom,0px));box-shadow:0 -5px 24px rgba(16,27,45,.1)}
+  html.af-dark .af-mobile-nav{background:#101B2D;border-color:#334155}
+  .af-mobile-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:52px;color:var(--af-text-2,#334155);font-size:11px;font-weight:600;text-decoration:none;border-radius:12px;line-height:1.25;padding:5px 2px}
+  .af-mobile-tab .fa{font-size:19px;line-height:1.1}
+  .af-mobile-tab.is-current{background:#e2f3ef;color:#125e55}
+  html.af-dark .af-mobile-tab.is-current{background:#234c4c;color:#8ce9d9}
+  .af-mobile-tab:focus-visible{outline:2px solid #167E70;outline-offset:1px}
+  body.af-mobile-shell .t-Body-content{padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+  .af-mobile-shell .af-page-head{margin-bottom:12px;align-items:center;gap:10px}
+  .af-mobile-shell .af-page-head h1{font-size:1.3rem;line-height:1.25;overflow-wrap:anywhere}
+  .af-mobile-shell .af-page-head p{font-size:.875rem;line-height:1.5}
+  .af-mobile-shell .af-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+  .af-mobile-shell .af-kpis .af-kpi{padding:12px;min-width:0}
+  .af-mobile-shell .af-kpi__label{font-size:.78rem;overflow-wrap:anywhere}
+  .af-mobile-shell .af-kpi__value{font-size:1.55rem}
+  .af-mobile-shell .af-cfg-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+  .af-mobile-shell .af-cfg-card{min-height:68px;padding:12px;gap:10px;min-width:0}
+  .af-mobile-shell .af-cfg-card strong,.af-mobile-shell .af-cfg-card span{overflow-wrap:anywhere}
+  .af-mobile-shell .af-callout{font-size:.8rem;padding:10px 12px}
+  .af-mobile-shell .af-env-ribbon{font-size:.72rem;line-height:1.4}
+  .af-mobile-shell .t-Form-inputContainer input:not([type=checkbox]):not([type=radio]),.af-mobile-shell .t-Form-inputContainer select,.af-mobile-shell .t-Form-inputContainer textarea{font-size:16px;min-height:44px;max-width:100%;box-sizing:border-box}
+  .af-mobile-shell .t-Button{min-height:44px}
+  .af-mobile-shell .a-IRR-tableContainer{overflow-x:auto;max-width:100%;overscroll-behavior-inline:contain}
+  .af-mobile-shell .a-IRR-toolbar{flex-wrap:wrap}
+  .af-mobile-settings{grid-template-columns:minmax(0,1fr)}
+  .af-mobile-settings .af-card{padding:16px}
+  .af-auth-page input{font-size:16px;min-height:44px}
+  .af-auth-page .t-Button{min-height:44px}
+}
+@media(display-mode:standalone){.af-mobile-nav{padding-bottom:calc(7px + env(safe-area-inset-bottom,0px))}}
+@media print{.af-mobile-nav,.af-mobile-nav-region{display:none!important}}
