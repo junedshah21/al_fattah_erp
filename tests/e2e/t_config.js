@@ -200,6 +200,87 @@ async function openRow(page, text) {
   check('crud: stored with audit stamp', db('sql', `select status || ':' || nvl2(updated_by, 'Y', 'N') from saas_departments where department_code = '${code}'`) === 'INACTIVE:Y');
   check('crud: audit trail recorded', +db('sql', `select count(*) from saas_audit_log where entity_name = 'SAAS_DEPARTMENTS' and entity_id = (select to_char(department_id) from saas_departments where department_code = '${code}')`) >= 2);
 
+
+  // Additional real CRUD acceptance, isolated synthetic workspace only.
+  // The model supplies native controls; every successful write is independently read from Oracle.
+  const cases = [
+    {p:1050,f:1051,t:'saas_business_units',key:'bu_code',name:'bu_name',fields:{BU_NAME:'QA business unit',DESCRIPTION:'Synthetic acceptance record',STATUS:'ACTIVE'},status:'INACTIVE'},
+    {p:1090,f:1091,t:'cfg_regions',key:'region_code',name:'region_name',fields:{REGION_NAME:'QA region',DESCRIPTION:'Synthetic acceptance record',STATUS:'ACTIVE'},status:'INACTIVE'},
+    {p:1120,f:1121,t:'cfg_units',key:'unit_code',name:'unit_name',fields:{UNIT_NAME:'QA count unit',CATEGORY:'COUNT',UNIT_SYSTEM:'METRIC',BASE_UNIT_CODE:'EA',CONVERSION_FACTOR:'1',CONVERSION_OFFSET:'0',STATUS:'ACTIVE'},status:'INACTIVE',bad:{CONVERSION_FACTOR:'-1'}},
+    {p:1250,f:1251,t:'cfg_financial_years',key:'fy_code',name:'fy_name',fields:{FY_NAME:'QA financial year',START_DATE:'2035-04-01',END_DATE:'2036-03-31',STATUS:'DRAFT'},status:'DRAFT',bad:{END_DATE:'2035-03-31'}},
+    {p:1270,f:1271,t:'cfg_tax_codes',key:'tax_code',name:'tax_name',fields:{COUNTRY_CODE:'IN',TAX_NAME:'QA tax',TAX_TYPE:'GST',TAX_RATE:'10',EFFECTIVE_FROM:'2035-04-01',STATUS:'ACTIVE'},status:'INACTIVE',bad:{TAX_RATE:'101'}},
+    {p:1290,f:1291,t:'cfg_banks',key:'bank_code',name:'bank_name',fields:{BANK_NAME:'QA synthetic bank',COUNTRY_CODE:'IN',STATUS:'ACTIVE'},status:'INACTIVE',bad:{SWIFT_BIC:'INVALID'}}
+  ];
+  async function putFields(frame, c, values) {
+    for(const [k,v] of Object.entries(values)) {
+      const id='P'+c.f+'_'+k;
+      const item=frame.locator('#'+id);
+      await item.waitFor({state:'visible',timeout:10000});
+      const tag=await item.evaluate(el=>el.tagName);
+      if(tag==='SELECT') await item.selectOption(v);
+      else {
+        await frame.evaluate(({id,v})=>apex.item(id).setValue(v),{id,v});
+        const actual=await frame.evaluate(id=>String(apex.item(id).getValue()),id);
+        if(actual!==v) throw Error('Unexpected item value '+id);
+      }
+    }
+  }
+  async function selectRow(code) {
+    const row=page.locator('.a-IRR-table tr',{hasText:code}).first();
+    if(!(await row.count())){
+      const search=page.locator('.a-IRR-search-field:visible').first();
+      await search.fill(code);
+      await page.locator('.a-IRR-button--search:visible').first().click();
+    }
+    await row.waitFor({state:'visible',timeout:15000});
+    await row.locator('td.a-IRR-linkCol a').click();
+  }
+  for(const c of cases) {
+    const tag='master '+c.p;
+    const code='QA'+c.p+stamp;
+    const where="tenant_id="+tenantId+" and "+c.key+"='"+code+"'";
+    const count=()=>db('sql',"select count(*) from "+c.t+" where "+where);
+    const stored=()=>db('sql',"select "+c.name+"||':'||status from "+c.t+" where "+where);
+    const original=c.fields[c.name.toUpperCase()];
+    const renamed=original+' updated';
+    const openCreate=async()=>{await open(page,c.p,sess);await page.getByRole('button',{name:'Create',exact:true}).click();return dialog(page,c.f)};
+    try {
+      if(count()!=='0')throw Error('Synthetic record collision');
+      let frame=await openCreate();
+      await putFields(frame,c,{[c.key.toUpperCase()]:code,...c.fields});
+      if(c.bad){
+        await putFields(frame,c,c.bad);
+        await frame.getByRole('button',{name:'Create',exact:true}).click();
+        const error=frame.locator('.t-Alert--danger:visible,.a-Notification--error:visible,.t-Form-error:visible,.apex-page-error:visible').first();
+        await error.waitFor({state:'visible',timeout:15000});
+        check(tag+' invalid input rejected',count()==='0');
+        // Reset optional bad values as well as values overwritten by the invalid case.
+        const reset={};for(const k of Object.keys(c.bad))reset[k]=c.fields[k]||'';
+        await putFields(frame,c,reset);
+      }
+      check(tag+' create closes modal',await dlgSubmit(page,frame,'Create'));
+      check(tag+' create persisted',count()==='1'&&stored()===original+':'+c.fields.STATUS);
+      await open(page,c.p,sess);
+      await selectRow(code);
+      frame=await dialog(page,c.f);
+      check(tag+' edit reload shows saved name',await frame.locator('#P'+c.f+'_'+c.name.toUpperCase()).inputValue()===original);
+      await putFields(frame,c,{[c.name.toUpperCase()]:renamed,STATUS:c.status});
+      check(tag+' update closes modal',await dlgSubmit(page,frame,'Save changes'));
+      check(tag+' update persisted',count()==='1'&&stored()===renamed+':'+c.status);
+      await open(page,c.p,sess);
+      await selectRow(code);
+      frame=await dialog(page,c.f);
+      check(tag+' second reopen retains saved value',await frame.locator('#P'+c.f+'_'+c.name.toUpperCase()).inputValue()===renamed);
+      await frame.getByRole('button',{name:'Cancel',exact:true}).click();
+      for(let i=0;i<40&&!frame.isDetached();i++)await page.waitForTimeout(250);
+      check(tag+' cancel closes modal',frame.isDetached());
+    }catch(e){
+      check(tag+' workflow completed',false,e.name);
+      // No direct DML or cleanup against the application. The whole isolated DB is discarded.
+      await open(page,1000,sess).catch(()=>{});
+    }
+  }
+
   check('no JavaScript errors', errs.length === 0, errs.slice(0, 3).join(' / '));
   const failed = results.filter(r => !r[1]).length;
   console.log(`\n${results.length - failed} passed, ${failed} failed`);
