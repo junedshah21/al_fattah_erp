@@ -102,7 +102,7 @@ begin
       end if;
       if l_enabled > 0 and (m.required_feature is null or saas_subscription.has_feature(saas_ctx.tenant_id,m.required_feature)='Y') then
         select max(page_id) into l_page from saas_page_registry
-         where page_id=m.page_from and module_code=m.module_code and is_modal='N'
+         where page_id=m.page_from and (module_code=m.module_code or (m.module_code='CONFIG' and module_code='CORE' and page_area='CONFIG')) and is_modal='N'
            and access_type in ('WORKSPACE','PERMISSION');
         if l_page is not null and saas_authz.page_access_y(l_page)='Y' then
           l_state := 'Available';
