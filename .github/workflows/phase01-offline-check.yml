@@ -32,6 +32,7 @@ jobs:
           node scripts/check_phase01_release.mjs --self-test
           python3 scripts/prepare_phase01_qa.py --self-test
           python3 scripts/verify_oracle_test_evidence.py --self-test
+          node --check tests/e2e/lib.js
           node --check tests/e2e/t_config_all_screens.js
           node --check tests/e2e/t_config.js
           python3 -m py_compile tests/e2e/dbhelper.py tests/e2e/provision_browser_fixture.py
