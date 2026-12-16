@@ -61,7 +61,7 @@ create or replace package body saas_lifecycle as
            tpl.subject, null, saas_util.utc_now
       from saas_tenants t
       cross join (select max(subject) keep (dense_rank last order by version_no) subject
-                    from saas_email_templates where template_code = p_template and language_code = 'en') tpl
+                    from saas_email_templates where template_code = p_template and language_code = 'en' and status = 'ACTIVE') tpl
      where t.tenant_id = p_tenant_id;
   exception when no_data_found then
     null;   -- tenant without an owner account: nothing to notify
@@ -117,8 +117,12 @@ create or replace package body saas_lifecycle as
   function run_policies(p_as_of in date default null, p_dry_run in boolean default false) return pls_integer is
     l_today date := coalesce(p_as_of, trunc(sys_extract_utc(systimestamp)));
     l_n pls_integer := 0;
+    l_system boolean := false;
   begin
-    saas_ctx.begin_system;
+    if saas_ctx.apex_session_id is not null or saas_ctx.user_id is not null then
+      raise_application_error(-20001,'Lifecycle policy execution is restricted to the database scheduler.');
+    end if;
+    saas_ctx.begin_system; l_system:=true;
     -- trial expiry: anchored on the trial subscription start date
     for t in (select s.tenant_id, s.start_date, s.end_date, s.subscription_id
                 from saas_subscriptions s join saas_tenants tn on tn.tenant_id = s.tenant_id
@@ -150,10 +154,10 @@ create or replace package body saas_lifecycle as
         end if;
       end loop;
     end loop;
-    saas_ctx.end_system;
+    saas_ctx.end_system; l_system:=false;
     return l_n;
   exception when others then
-    saas_ctx.end_system;
+    if l_system then saas_ctx.end_system; end if;
     raise;
   end run_policies;
 
