@@ -285,7 +285,7 @@ def app_page(page_id, name, alias, title, access, permission=None, area="APP", m
 
 # ----------------------------------------------------------------------------- shared components
 def application():
-    app = c("app", APP_ALIAS, name=APP_NAME, version="Phase 01 - Configuration 1.0")
+    app = c("app", APP_ALIAS, name=APP_NAME, version="Phase 01 - Configuration modular QA 1.2")
     app.add(
         g("logo", type="custom", customHtml=LOGO_HTML),
         g("navigation", homeUrl={"page": 1}, loginUrl={"page": "LOGIN"}),
@@ -308,9 +308,9 @@ def application():
         g("sessionStateProtection", enabled=True),
         g("errorHandling", defaultDisplayLocation="inlineWithFieldAndInNotification",
           errorHandlingFunctionName="saas_error.handle"),
-        g("css", fileUrls="#APP_FILES#css/aferp#MIN#.css?v=1.0.0"),
+        g("css", fileUrls="#APP_FILES#css/aferp#MIN#.css?v=1.2.0"),
         g("javaScript", fileUrls="#APP_FILES#js/aferp#MIN#.js?v=1.0.0"),
-        g("progressiveWebApp", enable=True, appShortName="Al Fattah", installable=False),
+        g("progressiveWebApp", enable=True, appShortName="Al Fattah", installable=True, display="standalone", themeColor="#101B2D", backgroundColor="#F4F7FA"),
         g("reportPrinting", type="useInstanceSettings"),
         g("runtime", friendlyUrls=True, allowFeedback=False, debugging=False),
     )
