@@ -184,3 +184,12 @@ select t.task_code, t.task_name, t.repeat_interval, t.is_destructive, t.last_run
        t.status
   from saas_scheduled_tasks t
  where (select saas_ctx.tenant_id from dual) is not null;
+
+-- Named, unexpired ticket consent allows reading the customer-visible conversation only.
+-- No internal notes, other ticket data, user email, impersonation or write access.
+create or replace force view saas_consented_ticket_replies_v as
+select r.reply_id, r.ticket_id, t.ticket_no, r.is_staff, r.body, r.created_at
+  from saas_support_replies r
+  join saas_support_requests t on t.tenant_id=r.tenant_id and t.ticket_id=r.ticket_id
+ where r.is_internal='N'
+   and saas_platform.ticket_access_y(r.ticket_id)='Y';
