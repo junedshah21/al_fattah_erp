@@ -885,6 +885,73 @@ end;
 /
 
 
+prompt == 19. Ticket consent isolation ============================================
+declare
+  l_tenant number; l_owner number; l_company number;
+  l_other_tenant number; l_other_owner number; l_other_company number;
+  l_admin number; l_ticket number; l_other_ticket number; l_grant number; l_n number;
+begin
+  select tenant_id,owner_user_id into l_tenant,l_owner from saas_tenants
+   where contact_email='aferp.test.owner.a@example.com';
+  select company_id into l_company from saas_companies where tenant_id=l_tenant and rownum=1;
+  select tenant_id,owner_user_id into l_other_tenant,l_other_owner from saas_tenants
+   where contact_email='aferp.test.owner.b@example.com';
+  select company_id into l_other_company from saas_companies where tenant_id=l_other_tenant and rownum=1;
+  select user_id into l_admin from saas_users where email='aferp.test.admin@example.com' and is_test_user='Y';
+  savepoint consent_test;
+  saas_ctx.begin_system;
+  insert into saas_support_requests (tenant_id,ticket_no,company_id,requester_user_id,category,subject,description,status)
+  values(l_tenant,'QA-CONSENT-A',l_company,l_owner,'GENERAL','Synthetic ticket A','Synthetic content','OPEN')
+  returning ticket_id into l_ticket;
+  insert into saas_support_requests (tenant_id,ticket_no,company_id,requester_user_id,category,subject,description,status)
+  values(l_other_tenant,'QA-CONSENT-B',l_other_company,l_other_owner,'GENERAL','Synthetic ticket B','Synthetic content','OPEN')
+  returning ticket_id into l_other_ticket;
+  saas_ctx.end_system;
+  saas_ctx.set_test_context(l_admin);
+  aferp_test.ok('CONS-01 admin without grant denied',saas_platform.ticket_access_y(l_ticket)='N');
+  saas_ctx.set_test_context(l_owner,l_tenant,l_company);
+  l_grant:=saas_platform.grant_ticket_access(l_tenant,l_ticket,l_admin,'Synthetic QA consent',1);
+  select count(*) into l_n from saas_support_access
+   where grant_id=l_grant and admin_user_id=l_admin and tenant_id=l_tenant and ticket_id=l_ticket
+     and access_scope='READ_ONLY' and status='APPROVED';
+  aferp_test.ok('CONS-02 named ticket grant stored',l_n=1);
+  begin
+    l_n:=saas_platform.grant_ticket_access(l_tenant,l_other_ticket,l_admin,'Wrong tenant',1);
+    aferp_test.no_error('CONS-03 cross-tenant ticket refused');
+  exception when no_data_found then
+    aferp_test.ok('CONS-03 cross-tenant ticket refused',true);
+  end;
+  saas_ctx.set_test_context(l_admin);
+  aferp_test.ok('CONS-04 only shared ticket visible',saas_platform.ticket_access_y(l_ticket)='Y'
+    and saas_platform.ticket_access_y(l_other_ticket)='N');
+  saas_ctx.set_test_context(l_other_owner,l_other_tenant,l_other_company);
+  begin
+    saas_platform.revoke_support_access(l_grant);
+    aferp_test.no_error('CONS-05 other workspace cannot revoke');
+  exception when others then
+    aferp_test.ok('CONS-05 other workspace cannot revoke',sqlcode=-20001);
+  end;
+  saas_ctx.set_test_context(l_owner,l_tenant,l_company);
+  saas_platform.revoke_support_access(l_grant);
+  saas_ctx.set_test_context(l_admin);
+  aferp_test.ok('CONS-06 revoked access denied',saas_platform.ticket_access_y(l_ticket)='N');
+  saas_ctx.set_test_context(l_owner,l_tenant,l_company);
+  l_grant:=saas_platform.grant_ticket_access(l_tenant,l_ticket,l_admin,'Synthetic expiry test',1);
+  saas_ctx.begin_system;
+  update saas_support_access set expires_at=saas_util.utc_now-numtodsinterval(1,'SECOND') where grant_id=l_grant;
+  saas_ctx.end_system;
+  saas_ctx.set_test_context(l_admin);
+  aferp_test.ok('CONS-07 expired access denied',saas_platform.ticket_access_y(l_ticket)='N');
+  rollback to consent_test;
+  saas_ctx.clear_test_context;
+exception when others then
+  rollback;
+  saas_ctx.clear_test_context;
+  aferp_test.fail_unexpected('CONS-08 ticket consent continuation',sqlerrm);
+end;
+/
+
+
 exec aferp_test.cleanup
 exec aferp_test.summary
 begin
