@@ -12,7 +12,7 @@ concurrency:
 jobs:
   runtime:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -167,6 +167,76 @@ jobs:
           if grep -Eq '^SP2-[0-9]+|^ORA-[0-9]+' "$RUNNER_TEMP/af-import.log"; then exit 1; fi
           grep -E '260101|PAGE_COUNT|[Ii]mport|[Vv]alidation' "$RUNNER_TEMP/af-import.log" | tail -30
           echo "Hardened schema and QA ZIP import passed"
+      - name: Import separate DEV browser application
+        id: browser_import
+        if: ${{ !cancelled() && steps.dev_install.outcome == 'success' && steps.apex_import.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'whenever sqlerror exit sql.sqlcode' 'alter session set container=FREEPDB1;' "begin apex_instance_admin.add_workspace(p_workspace=>'AFERP_DEV_WORKSPACE',p_primary_schema=>'AFERP_QA'); commit; end;" '/' 'exit' | docker exec -i af-oracle sqlplus -s '/ as sysdba'
+          db_ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' af-oracle)"
+          {
+            printf 'connect AFERP_QA/"%s"@//%s:1521/FREEPDB1\n' "$AF_APP_PW" "$db_ip"
+            printf '%s\n' 'whenever sqlerror exit sql.sqlcode rollback'
+            printf '%s\n' "begin apex_application_install.set_workspace('AFERP_DEV_WORKSPACE'); apex_application_install.set_schema('AFERP_QA'); apex_application_install.set_application_id(260102); apex_application_install.generate_offset; end;" '/'
+            printf 'apex import -input %s -id 260102\n' "$RUNNER_TEMP/af-apx-package/AL_FATTAH_ERP_CONFIGURATION_QA_CANDIDATE.zip"
+            printf '%s\n' "begin apex_util.set_security_group_id(apex_util.find_security_group_id(p_workspace=>'AFERP_DEV_WORKSPACE')); end;" '/' "declare n number; begin select count(*) into n from apex_application_pages where application_id=260102; if n<>150 then raise_application_error(-20997,'Browser application page count mismatch'); end if; end;" '/' 'exit'
+          } | "$RUNNER_TEMP/af-sqlcl/sqlcl/bin/sql" -S /nolog > "$RUNNER_TEMP/af-browser-import.log" 2>&1 || {
+            grep -E 'ORA-|PLS-|SP2-|[Ee]rror|[Ff]ail' "$RUNNER_TEMP/af-browser-import.log" | tail -50 || true
+            exit 1
+          }
+          if grep -Eq '^SP2-|^ORA-' "$RUNNER_TEMP/af-browser-import.log"; then exit 1; fi
+      - name: Set up local ORDS and browser test environment
+        id: browser_setup
+        if: ${{ !cancelled() && steps.browser_import.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          db_ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' af-oracle)"
+          curl --fail --silent --show-error --location --retry 1 --max-time 180 'https://download.oracle.com/otn_software/java/ords/ords-26.3.2.329.1616.zip' -o "$RUNNER_TEMP/af-ords.zip"
+          echo "03e4b90c067611897b3ab1de7b9c3f8da5ba076d  $RUNNER_TEMP/af-ords.zip" | sha1sum -c -
+          unzip -q "$RUNNER_TEMP/af-ords.zip" -d "$RUNNER_TEMP/af-ords"
+          ords="$RUNNER_TEMP/af-ords/bin/ords"
+          proxy_pw="QaD4$(openssl rand -hex 18)"
+          echo "::add-mask::$proxy_pw"
+          printf '%s\n' "$AF_SYS_PW" "$proxy_pw" | "$ords" --config "$RUNNER_TEMP/af-ords-config" install --admin-user SYS --proxy-user --db-hostname "$db_ip" --db-port 1521 --db-servicename FREEPDB1 --feature-sdw false --password-stdin > "$RUNNER_TEMP/af-ords-install.log" 2>&1 || {
+            grep -E 'ORA-|[Ee]rror|[Ff]ail' "$RUNNER_TEMP/af-ords-install.log" | tail -40 || true
+            exit 1
+          }
+          "$ords" --config "$RUNNER_TEMP/af-ords-config" config set plsql.gateway.mode proxied
+          "$ords" --config "$RUNNER_TEMP/af-ords-config" config set standalone.static.path "$RUNNER_TEMP/af-apex/apex/images"
+          "$ords" --config "$RUNNER_TEMP/af-ords-config" config set standalone.binds 127.0.0.1
+          "$ords" --config "$RUNNER_TEMP/af-ords-config" config set standalone.http.port 8181
+          "$ords" --config "$RUNNER_TEMP/af-ords-config" serve > "$RUNNER_TEMP/af-ords-serve.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/af-ords.pid"
+          for i in $(seq 1 60); do
+            if curl -fsS -o /dev/null 'http://127.0.0.1:8181/ords/'; then break; fi
+            if [ "$i" = 60 ]; then echo "ORDS did not start"; exit 1; fi
+            sleep 3
+          done
+          "$RUNNER_TEMP/af-venv/bin/pip" install --disable-pip-version-check oracledb==3.3.0
+          mkdir -m 700 "$RUNNER_TEMP/af-browser-secrets"
+          printf '%s' "$AF_APP_PW" > "$RUNNER_TEMP/af-browser-secrets/aferp_pw"
+          export AF_TEST_SECRETS="$RUNNER_TEMP/af-browser-secrets" AF_DB_USER=AFERP_QA AF_DB_DSN="$db_ip:1521/FREEPDB1"
+          "$RUNNER_TEMP/af-venv/bin/python" tests/e2e/provision_browser_fixture.py
+          echo "AF_TEST_SECRETS=$AF_TEST_SECRETS" >> "$GITHUB_ENV"
+          echo "AF_DB_USER=$AF_DB_USER" >> "$GITHUB_ENV"
+          echo "AF_DB_DSN=$AF_DB_DSN" >> "$GITHUB_ENV"
+          echo "AF_PYTHON=$RUNNER_TEMP/af-venv/bin/python" >> "$GITHUB_ENV"
+          echo "AF_BASE_URL=http://127.0.0.1:8181/ords/r/aferp_dev_workspace/al-fattah-erp" >> "$GITHUB_ENV"
+          echo "AF_F_URL=http://127.0.0.1:8181/ords/f?p=260102" >> "$GITHUB_ENV"
+          npm install --prefix "$RUNNER_TEMP/af-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/af-browser/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/af-browser/node_modules" >> "$GITHUB_ENV"
+      - name: Execute all Configuration desktop and mobile screen smoke checks
+        id: config_browser
+        if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
+        run: |
+          AF_SCREEN_TEST_RESULT="$RUNNER_TEMP/af-config-browser.json" node tests/e2e/t_config_all_screens.js
+      - name: Execute all Platform Admin route authorization checks
+        id: platform_browser
+        if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
+        run: |
+          AF_PLATFORM_TEST_RESULT="$RUNNER_TEMP/af-platform-browser.json" node tests/e2e/t_platform_access.js
       - name: Record independent acceptance outcomes
         if: always()
         env:
@@ -174,6 +244,9 @@ jobs:
           DEV_REGRESSION: ${{ steps.dev_regression.outcome }}
           HARDENED_INSTALL: ${{ steps.hardened_install.outcome }}
           APEX_IMPORT: ${{ steps.apex_import.outcome }}
+          BROWSER_SETUP: ${{ steps.browser_setup.outcome }}
+          CONFIG_BROWSER: ${{ steps.config_browser.outcome }}
+          PLATFORM_BROWSER: ${{ steps.platform_browser.outcome }}
         run: |
           {
             printf '## Phase 01 Oracle acceptance (%s)\n\n' "$GITHUB_SHA"
@@ -182,11 +255,17 @@ jobs:
             printf '| DEV regression | %s |\n' "$DEV_REGRESSION"
             printf '| Hardened install | %s |\n' "$HARDENED_INSTALL"
             printf '| APEX ZIP import | %s |\n' "$APEX_IMPORT"
-            printf '\nBrowser and real email acceptance remain separate.\n'
+            printf '| Browser setup | %s |\n' "$BROWSER_SETUP"
+            printf '| Configuration smoke | %s |\n' "$CONFIG_BROWSER"
+            printf '| Platform route checks | %s |\n' "$PLATFORM_BROWSER"
+            printf '\nDetailed CRUD, visual and real email acceptance remain separate.\n'
           } >> "$GITHUB_STEP_SUMMARY"
-          for result in "$DEV_INSTALL" "$DEV_REGRESSION" "$HARDENED_INSTALL" "$APEX_IMPORT"; do
+          for result in "$DEV_INSTALL" "$DEV_REGRESSION" "$HARDENED_INSTALL" "$APEX_IMPORT" "$BROWSER_SETUP" "$CONFIG_BROWSER" "$PLATFORM_BROWSER"; do
             if [ "$result" != success ]; then exit 1; fi
           done
       - name: Destroy disposable database
         if: always()
-        run: docker rm -f -v af-oracle >/dev/null 2>&1 || true
+        run: |
+          if [ -f "$RUNNER_TEMP/af-ords.pid" ]; then kill "$(cat "$RUNNER_TEMP/af-ords.pid")" 2>/dev/null || true; fi
+          rm -rf "$RUNNER_TEMP/af-browser-secrets" "$RUNNER_TEMP/af-ords-config"
+          docker rm -f -v af-oracle >/dev/null 2>&1 || true
