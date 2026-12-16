@@ -2,7 +2,7 @@ name: Phase 01 disposable Oracle runtime
 on:
   push:
     branches: [review/phase01-release-gates]
-    paths: ['.github/workflows/phase01-oracle-runtime.yml']
+    paths: ['.github/workflows/phase01-oracle-runtime.yml', 'src/ui/css/aferp.css', 'tests/e2e/t_config.js']
   workflow_dispatch:
 permissions:
   contents: read
