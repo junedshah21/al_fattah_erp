@@ -60,6 +60,7 @@ jobs:
           cp docs/CONFIGURATION_ACCEPTANCE_MATRIX.md "$RUNNER_TEMP/af-download/CONFIGURATION_ACCEPTANCE_MATRIX.md"
           cp docs/PHASE01_INSTALLATION.md "$RUNNER_TEMP/af-download/INSTALLATION.md"
           cp docs/PHASE01_DATA_DICTIONARY.md "$RUNNER_TEMP/af-download/DATA_DICTIONARY.md"
+          cp docs/PHASE01_ERD.md "$RUNNER_TEMP/af-download/ERD.md"
           cp docs/PHASE01_SCREEN_ACCEPTANCE_REGISTER.md "$RUNNER_TEMP/af-download/SCREEN_ACCEPTANCE_REGISTER.md"
           printf '%s\n' 'QA CANDIDATE. Consult acceptance evidence for exact commit. Do not install in production or the legacy ERP. SQLcl only; isolated AFERP_QA schema.' > "$RUNNER_TEMP/af-download/READ_FIRST.txt"
           cd "$RUNNER_TEMP/af-download"
