@@ -120,7 +120,7 @@ def sandbox(no,pid,title,labels):
               lov_sql=f"select c001||' / '||c002 d,seq_id r from apex_collections where collection_name='{col}' order by seq_id"),
             P.text(pfx+"_CODE",20,"sample-editor",code,required=False,maxlen=30),
             P.text(pfx+"_NAME",30,"sample-editor",name,required=False,maxlen=100),
-            P.select(pfx+"_STATUS",40,"sample-editor","Status",required=False,static="STATIC:Active;ACTIVE,Inactive;INACTIVE"),
+            P.select(pfx+"_STATUS",40,"sample-editor","Status",required=False,static="STATIC2:Active;ACTIVE,Inactive;INACTIVE"),
             A.button("add-sample","ADD_SAMPLE","Add sample",50,"sample-editor",hot=True,validate=False),
             A.button("update-sample","UPDATE_SAMPLE","Update selected",60,"sample-editor",validate=False),
             A.button("remove-sample","REMOVE_SAMPLE","Remove selected",70,"sample-editor",validate=False,confirm="Remove only this session sample?")]
