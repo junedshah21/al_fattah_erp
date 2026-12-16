@@ -2,7 +2,7 @@ name: Phase 01 disposable Oracle runtime
 on:
   push:
     branches: [review/phase01-release-gates]
-    paths: ['.github/workflows/phase01-oracle-runtime.yml', 'src/ui/css/aferp.css', 'tests/e2e/t_config.js']
+    paths: ['.github/workflows/phase01-oracle-runtime.yml', 'src/ui/css/aferp.css', 'tools/afgen/apex_pages_app.py', 'tests/e2e/t_config*.js', 'tests/e2e/t_generated_forms.js']
   workflow_dispatch:
 permissions:
   contents: read
@@ -243,7 +243,7 @@ jobs:
         id: generated_forms
         if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
         run: |
-          AF_FORM_TEST_RESULT="$RUNNER_TEMP/af-generated-forms.json" node tests/e2e/t_generated_forms.js
+          AF_FORM_TEST_RESULT="$RUNNER_TEMP/af-generated-forms.json" AF_VISUAL_DIR="$RUNNER_TEMP/af-visual" node tests/e2e/t_generated_forms.js
       - name: Reuse existing Claude functional Configuration workflows
         id: config_functional
         if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
