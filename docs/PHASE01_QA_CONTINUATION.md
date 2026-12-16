@@ -39,3 +39,17 @@ The last command is expected to fail until actual final release artifacts and te
 10. Keep live payments, paid AI, production deletion and unapproved outbound automation disabled. Use a private commercial repository and complete historical credential remediation.
 
 No production deployment, real customer data, paid API execution or destructive job is authorized by this branch.
+
+## Continuation after initial review (16 December 2026)
+
+GitHub Actions run 49761679027 completed successfully: the real source generator emitted 150 APEX page files (149 registry entries, excluding global page 0), all 57 configuration entry pages and 21 platform-range pages. Six structural assertions and five packaging fixture checks passed in the runner. The subsequent run 49761955111 also passed after the additional administration workflows.
+
+The platform area now includes grouped navigation cards, filtered trial/inactivity policy reports, guarded deletion preview and cancellation, and a versioned USD price-draft action. Price activation, resource-limit publication, payment processing, and deletion execution are not exposed. Other administrative mutation workflows remain pending.
+
+The SQLcl candidate builder generates fresh-schema installation, ordered seed and verification scripts. Its hardened mode strips the known test APIs from the CAPTCHA, OTP and context packages, makes the context test switch constant false, and excludes the dev runtime harness. This is a source transformation, not a compiled production-security guarantee.
+
+The candidate workflow builds a downloadable QA archive. It must not be imported into the legacy application or production. Run SQLcl with a dedicated empty AFERP_QA schema, appropriate direct grants, a compatible Oracle/APEX version and SMTP still disabled (LOG_ONLY). For a different schema, regenerate with the exact schema argument. Browser SQL Workshop compatibility and final App Builder ZIP import are not yet established. Oracle DDL auto-commits; discard a failed disposable QA schema rather than trying to rerun over partially installed objects.
+
+To initialize a QA platform administrator after a successful install, the authorized schema owner must issue a one-time initialization token using the existing saas_platform.issue_admin_init_token API from a controlled database session, commit the transaction, and redeem it on page 9900. Never log, share or commit the actual token or password.
+
+Actual SQLcl/Oracle runtime, APEX validator/import, real email delivery, production isolation and full functional acceptance remain required. No independent runtime tests were executed in this continuation.
