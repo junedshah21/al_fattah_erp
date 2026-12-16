@@ -31,6 +31,161 @@ REPORTS = [
     (8200, "System Health", "saas_scheduled_tasks", "task_code task_name is_destructive last_run_at next_run_at last_status failure_count status", "Actual scheduler metadata; no task execution actions."),
 ]
 
+# Types checked against generated Oracle DDL, used for report metadata and formatting.
+COLUMN_TYPES = {
+    "saas_tenants": {
+        "tenant_id": "number",
+        "org_name": "varchar2",
+        "workspace_slug": "varchar2",
+        "country_code": "char",
+        "status": "varchar2",
+        "last_activity_at": "timestamp",
+        "created_at": "timestamp"
+    },
+    "saas_users": {
+        "user_id": "number",
+        "status": "varchar2",
+        "email_verified_at": "timestamp",
+        "last_login_at": "timestamp",
+        "created_at": "timestamp"
+    },
+    "saas_plans": {
+        "plan_id": "number",
+        "plan_code": "varchar2",
+        "plan_name": "varchar2",
+        "plan_type": "varchar2",
+        "trial_days": "number",
+        "is_public": "varchar2",
+        "status": "varchar2"
+    },
+    "saas_plan_prices": {
+        "price_id": "number",
+        "plan_id": "number",
+        "version_no": "number",
+        "billing_period": "varchar2",
+        "currency_code": "char",
+        "amount": "number",
+        "effective_from": "date",
+        "effective_to": "date",
+        "status": "varchar2"
+    },
+    "saas_plan_features": {
+        "plan_feature_id": "number",
+        "plan_id": "number",
+        "feature_code": "varchar2",
+        "included": "varchar2"
+    },
+    "saas_plan_limits": {
+        "plan_limit_id": "number",
+        "plan_id": "number",
+        "version_no": "number",
+        "limit_code": "varchar2",
+        "limit_value": "number"
+    },
+    "saas_retention_policy": {
+        "policy_step_id": "number",
+        "policy_code": "varchar2",
+        "day_offset": "number",
+        "action_code": "varchar2",
+        "template_code": "varchar2",
+        "status": "varchar2"
+    },
+    "saas_trial_history": {
+        "trial_id": "number",
+        "tenant_id": "number",
+        "activated_at": "timestamp",
+        "expires_at": "timestamp",
+        "converted_at": "timestamp",
+        "data_deleted_at": "timestamp",
+        "status": "varchar2"
+    },
+    "saas_deletion_queue": {
+        "deletion_id": "number",
+        "tenant_id": "number",
+        "reason_code": "varchar2",
+        "eligible_at": "timestamp",
+        "approved_at": "timestamp",
+        "executed_at": "timestamp",
+        "status": "varchar2",
+        "dry_run_at": "timestamp"
+    },
+    "saas_abuse_events": {
+        "abuse_id": "number",
+        "event_type": "varchar2",
+        "score": "number",
+        "occurred_at": "timestamp",
+        "status": "varchar2"
+    },
+    "saas_email_queue": {
+        "email_id": "number",
+        "tenant_id": "number",
+        "template_code": "varchar2",
+        "provider_code": "varchar2",
+        "attempts": "number",
+        "next_attempt_at": "timestamp",
+        "handed_off_at": "timestamp",
+        "status": "varchar2"
+    },
+    "saas_email_templates": {
+        "template_id": "number",
+        "template_code": "varchar2",
+        "language_code": "varchar2",
+        "version_no": "number",
+        "category": "varchar2",
+        "status": "varchar2"
+    },
+    "saas_support_requests": {
+        "ticket_id": "number",
+        "tenant_id": "number",
+        "ticket_no": "varchar2",
+        "category": "varchar2",
+        "priority": "varchar2",
+        "created_at": "timestamp",
+        "resolved_at": "timestamp",
+        "status": "varchar2"
+    },
+    "saas_system_settings": {
+        "setting_code": "varchar2",
+        "category": "varchar2",
+        "data_type": "varchar2",
+        "is_secret": "varchar2",
+        "updated_at": "timestamp"
+    },
+    "cfg_countries": {
+        "country_code": "char",
+        "iso3_code": "char",
+        "country_name": "varchar2",
+        "default_currency": "char",
+        "status": "varchar2"
+    },
+    "saas_security_events": {
+        "event_id": "number",
+        "tenant_id": "number",
+        "event_type": "varchar2",
+        "severity": "varchar2",
+        "occurred_at": "timestamp",
+        "status": "varchar2"
+    },
+    "saas_audit_log": {
+        "audit_id": "number",
+        "tenant_id": "number",
+        "company_id": "number",
+        "entity_name": "varchar2",
+        "operation": "varchar2",
+        "performed_at": "timestamp"
+    },
+    "saas_scheduled_tasks": {
+        "task_code": "varchar2",
+        "task_name": "varchar2",
+        "is_destructive": "varchar2",
+        "last_run_at": "timestamp",
+        "next_run_at": "timestamp",
+        "last_status": "varchar2",
+        "failure_count": "number",
+        "status": "varchar2"
+    }
+}
+
 def platform_page(pid, title):
     p = A.app_page(pid, title, f"PLATFORM-{pid}", title, "PLATFORM",
                    area="PLATFORM", group="platform")
@@ -74,9 +229,19 @@ def report(pid, title, table, names, desc):
                           + '</p><p>Read-only platform overview.</p></div></div>',
                           css="af-head-region"))
     # No SELECT *, sensitive values, or user-supplied SQL. Exports disabled.
-    q = ("select " + ", ".join(cols) + " from " + table
+    types = COLUMN_TYPES[table]
+    projections = []
+    columns = []
+    for name in cols:
+        kind = types[name]
+        if kind in ("date", "timestamp"):
+            fmt = "YYYY-MM-DD" if kind == "date" else "YYYY-MM-DD HH24:MI:SS"
+            projections.append(f"to_char({name}, '{fmt}') {name}")
+        else:
+            projections.append(name)
+        columns.append((name, {"dt": "number"} if kind == "number" else {}))
+    q = ("select " + ", ".join(projections) + " from " + table
          + " where (select saas_ctx.platform_role from dual) = 'SUPER_ADMIN'")
-    columns = [(name, {}) for name in cols]
     p.add(X.ir_region("report", title, 20, q, columns, cols[0], export=False, page_id=pid))
     A.write_page(p)
 
