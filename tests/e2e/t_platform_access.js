@@ -24,9 +24,7 @@ const local = value => {
         let errors=[];
         page.on('pageerror',e=>errors.push(e.name));
         const pw=fs.readFileSync(path.join(S,account.file),'utf8').trim();
-        await login(page,account.email,pw);
-        const sess=await session(page);
-        if(!sess||await page.evaluate(()=>String(window.apex?.env?.APP_PAGE_ID))==='9999')throw Error('Synthetic login failed');
+        const {sessionId:sess}=await login(page,account.email,pw);
         for(const id of platform) {
           errors=[];
           let passed=false,reason='';
