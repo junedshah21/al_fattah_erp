@@ -56,11 +56,22 @@ jobs:
       - name: Install APEX 26.2 inside disposable PDB
         run: |
           set -euo pipefail
-          printf '%s\n' 'alter session set container=FREEPDB1;' '@apexins.sql SYSAUX SYSAUX TEMP /i/' 'exit' \
-            | docker exec -i -w /af-apex af-oracle sqlplus -s '/ as sysdba' > "$RUNNER_TEMP/af-apex-install.log" 2>&1
+          docker exec -w /af-apex af-oracle sh -c 'test -r apexins.sql && test -w . && pwd && ls -l apexins.sql'
+          {
+            printf '%s\n' 'whenever sqlerror exit sql.sqlcode' 'set echo off' 'set verify off' 'alter session set container=FREEPDB1;' 'show con_name'
+            printf '%s\n' '@/af-apex/apexins.sql SYSAUX SYSAUX TEMP /i/' 'exit'
+          } | docker exec -i -w /af-apex af-oracle sqlplus -s '/ as sysdba' > "$RUNNER_TEMP/af-apex-install.log" 2>&1 || {
+            echo "APEX install command failed"
+            grep -E 'ORA-[0-9]+|PLS-[0-9]+|SP2-[0-9]+|Permission denied|[Ee]rror|[Ff]ail|FREEPDB1' "$RUNNER_TEMP/af-apex-install.log" | tail -80 || true
+            tail -40 "$RUNNER_TEMP/af-apex-install.log"
+            exit 1
+          }
+          echo "Installer diagnostic summary:"
+          grep -E 'ORA-[0-9]+|PLS-[0-9]+|SP2-[0-9]+|Permission denied|[Ee]rror|[Ff]ail|FREEPDB1' "$RUNNER_TEMP/af-apex-install.log" | tail -80 || true
+          tail -30 "$RUNNER_TEMP/af-apex-install.log"
           printf '%s\n' 'whenever sqlerror exit sql.sqlcode' 'alter session set container=FREEPDB1;' \
-            "declare n number; begin select count(*) into n from dba_registry where comp_id='APEX' and status='VALID' and version like '26.2%'; if n<>1 then raise_application_error(-20990,'APEX installation not valid'); end if; end;" '/' \
-            "select comp_id,version,status from dba_registry where comp_id='APEX';" 'exit' \
+            "select comp_id,version,status from dba_registry where comp_id='APEX';" \
+            "declare n number; begin select count(*) into n from dba_registry where comp_id='APEX' and status='VALID' and version like '26.2%'; if n<>1 then raise_application_error(-20990,'APEX installation not valid'); end if; end;" '/' 'exit' \
             | docker exec -i af-oracle sqlplus -s '/ as sysdba'
       - name: Create empty dedicated schema
         run: |
