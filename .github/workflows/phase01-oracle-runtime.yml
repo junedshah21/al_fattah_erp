@@ -93,6 +93,7 @@ jobs:
           } | docker exec -i af-oracle sqlplus -s '/ as sysdba' > "$RUNNER_TEMP/af-schema-create.log" 2>&1
           echo "Empty QA schema created"
       - name: Execute actual installation and verify
+        id: dev_install
         run: |
           set -euo pipefail
           {
@@ -107,6 +108,7 @@ jobs:
           fi
           echo "Actual Oracle database installation and verification succeeded"
       - name: Execute existing and new DEV-only regression suite
+        id: dev_regression
         run: |
           set -euo pipefail
           {
@@ -120,6 +122,8 @@ jobs:
           python3 scripts/verify_oracle_test_evidence.py --self-test
           python3 scripts/verify_oracle_test_evidence.py "$RUNNER_TEMP/af-db/04_RUNTIME_TESTS_DEV_ONLY.sql" "$RUNNER_TEMP/af-runtime.log"
       - name: Install separate hardened candidate without DEV hooks
+        id: hardened_install
+        if: ${{ !cancelled() && steps.dev_install.outcome == 'success' }}
         run: |
           set -euo pipefail
           {
@@ -140,6 +144,8 @@ jobs:
             printf '%s\n' 'whenever sqlerror exit sql.sqlcode' "declare n number; begin select count(*) into n from user_procedures where procedure_name in ('ISSUE_FOR_TEST','VERIFY_FOR_TEST','SET_TEST_CONTEXT','CLEAR_TEST_CONTEXT'); if n<>0 then raise_application_error(-20996,'Test helpers present'); end if; end;" '/' 'exit'
           } | docker exec -i af-oracle sqlplus -s /nolog
       - name: Create isolated APEX workspace and import generated ZIP
+        id: apex_import
+        if: ${{ !cancelled() && steps.hardened_install.outcome == 'success' }}
         run: |
           set -euo pipefail
           printf '%s\n' 'whenever sqlerror exit sql.sqlcode' 'alter session set container=FREEPDB1;' "begin apex_instance_admin.add_workspace(p_workspace=>'AFERP_QA_WORKSPACE',p_primary_schema=>'AFERP_HARDENED'); commit; end;" '/' 'exit' | docker exec -i af-oracle sqlplus -s '/ as sysdba'
@@ -161,6 +167,26 @@ jobs:
           if grep -Eq '^SP2-[0-9]+|^ORA-[0-9]+' "$RUNNER_TEMP/af-import.log"; then exit 1; fi
           grep -E '260101|PAGE_COUNT|[Ii]mport|[Vv]alidation' "$RUNNER_TEMP/af-import.log" | tail -30
           echo "Hardened schema and QA ZIP import passed"
+      - name: Record independent acceptance outcomes
+        if: always()
+        env:
+          DEV_INSTALL: ${{ steps.dev_install.outcome }}
+          DEV_REGRESSION: ${{ steps.dev_regression.outcome }}
+          HARDENED_INSTALL: ${{ steps.hardened_install.outcome }}
+          APEX_IMPORT: ${{ steps.apex_import.outcome }}
+        run: |
+          {
+            printf '## Phase 01 Oracle acceptance (%s)\n\n' "$GITHUB_SHA"
+            printf '| Gate | Outcome |\n|---|---|\n'
+            printf '| DEV install | %s |\n' "$DEV_INSTALL"
+            printf '| DEV regression | %s |\n' "$DEV_REGRESSION"
+            printf '| Hardened install | %s |\n' "$HARDENED_INSTALL"
+            printf '| APEX ZIP import | %s |\n' "$APEX_IMPORT"
+            printf '\nBrowser and real email acceptance remain separate.\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+          for result in "$DEV_INSTALL" "$DEV_REGRESSION" "$HARDENED_INSTALL" "$APEX_IMPORT"; do
+            if [ "$result" != success ]; then exit 1; fi
+          done
       - name: Destroy disposable database
         if: always()
         run: docker rm -f -v af-oracle >/dev/null 2>&1 || true
