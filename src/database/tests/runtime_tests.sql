@@ -9,6 +9,9 @@
 -- Output: one line per test (PASS/FAIL/SKIP) and a summary; the last block raises
 -- ORA-20999 when any test failed, so SQLcl/sqlplus can exit non-zero.
 -- =====================================================================================
+set define off
+set verify off
+set sqlblanklines on
 set serveroutput on size unlimited
 
 create or replace package aferp_test authid definer as
