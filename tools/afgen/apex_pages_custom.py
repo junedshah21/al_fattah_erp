@@ -724,11 +724,31 @@ end;"""
     hq = """select subscription_id, plan_id, initcap(billing_period) billing_period, to_char(start_date, 'YYYY-MM-DD') start_date,
        to_char(end_date, 'YYYY-MM-DD') end_date, initcap(source) source, status, is_current
   from saas_subscriptions_v"""
+    downgrade_guard = "saas_authz.is_owner = 'Y' and saas_subscription.current_plan_code(saas_ctx.tenant_id) = 'TRIAL'"
+    downgrade_info = """declare l_blockers varchar2(4000);
+begin
+  if nvl(saas_authz.is_owner,'N') <> 'Y' then return null; end if;
+  l_blockers := saas_subscription.downgrade_blockers(saas_ctx.tenant_id,'FREE');
+  return '<div class="af-callout af-callout--info"><div><strong>Free Forever</strong><p>'
+    || 'An eligible trial workspace can explicitly switch to Free Forever. The system checks all applicable limits, '
+    || 'trial grace eligibility and pending retention actions before changing the subscription. No records will be deleted.</p>'
+    || case when l_blockers is not null then '<p><strong>Current quota blockers:</strong> '
+            || apex_escape.html(l_blockers) || '</p>'
+       else '<p>Current usage fits the Free Forever limits. Other eligibility checks are performed on submission.</p>' end
+    || '</div></div>';
+end;"""
     t, d = "Current Subscription", "Your plan, its status and important dates."
     A.write_page(page(1480, t, "SUB.SUBSCRIPTION", 48, [
         head(48, t, d, sec), A.region_plsql("current", "Current plan", 8, body),
         X.ir_region("report", "Subscription history", 10, hq, hist_cols, "subscription_id", page_id=1480,
-                    no_data="No subscription history.")]))
+                    no_data="No subscription history."),
+        A.region_plsql("free-downgrade", "Switch to Free Forever", 30, downgrade_info).add(A.cond_expr(downgrade_guard)),
+        A.button("free-downgrade-submit", "FREE_DOWNGRADE", "Switch to Free Forever", 40, "free-downgrade",
+                 hot=True, condition=A.cond_expr(downgrade_guard),
+                 confirm="Switch this trial workspace to Free Forever? The premium trial cannot be restarted."),
+        api_process("free-downgrade-submit", "Confirm Free Forever transition", 40,
+                    "saas_subscription.downgrade_to_free(saas_ctx.tenant_id);",
+                    when_button="free-downgrade-submit", success="Your workspace is now on Free Forever.")]))
 
     # 49 available plans (shared rendering with the public pricing page)
     t, d = "Available Plans", "Compare plans and request a change."
@@ -835,6 +855,51 @@ end;"""
                                                    A.region_static("status", "Payment status", 10, html)]))
 
 
+def support_consent_controls():
+    """Owner-managed, ticket-only consent. No broad tenant impersonation."""
+    owner = "saas_authz.is_owner = 'Y' and saas_authz.can_y('USR.SUPPORT_ACCESS','MANAGE') = 'Y'"
+    guard = "tenant_id = (select saas_ctx.tenant_id from dual) and (select saas_authz.is_owner from dual) = 'Y' and (select saas_authz.can_y('USR.SUPPORT_ACCESS','MANAGE') from dual) = 'Y'"
+    return [
+        A.region_static("support-consent", "Temporary support access", 30,
+                        '<p>Share only a specific ticket with a named platform administrator. '
+                        'Use the administrator identifier supplied by your verified support contact. '
+                        'The grant is read-only, expires automatically, and can be revoked below. '
+                        'Your other business records are not shared.</p>',
+                        template="@/standard", css="af-form-card").add(A.cond_expr(owner)),
+        P.select("P1570_CONSENT_TICKET", 10, "support-consent", "Support ticket", required=False,
+                 lov_sql="select ticket_no || ' / ' || subject d, ticket_id r from saas_support_requests_v "
+                         "where status<>'CLOSED' and (select saas_authz.is_owner from dual)='Y' order by ticket_id desc"),
+        P.text("P1570_CONSENT_ADMIN", 20, "support-consent", "Named administrator ID", required=False, maxlen=18),
+        P.text("P1570_CONSENT_HOURS", 30, "support-consent", "Access duration (1–72 hours)", required=False, maxlen=2),
+        P.text("P1570_CONSENT_REASON", 40, "support-consent", "Reason for sharing", required=False, maxlen=1000),
+        A.button("grant-ticket", "GRANT_TICKET", "Grant temporary access", 50, "support-consent",
+                 hot=True, validate=False, condition=A.cond_expr(owner),
+                 confirm="Share this ticket with the selected administrator until the grant expires?"),
+        A.process_code("grant-ticket", "Grant ticket consent", 30, """declare l_grant number;
+begin
+  l_grant := saas_platform.grant_ticket_access(saas_ctx.tenant_id,:P1570_CONSENT_TICKET,
+      :P1570_CONSENT_ADMIN,:P1570_CONSENT_REASON,:P1570_CONSENT_HOURS);
+end;""", when_button="grant-ticket", success="Temporary ticket access granted."),
+        A.region_static("revoke-consent", "Revoke access", 50,
+                        '<p>Revoking a grant prevents further ticket access immediately.</p>',
+                        template="@/standard", css="af-form-card").add(A.cond_expr(owner)),
+        P.select("P1570_CONSENT_GRANT", 10, "revoke-consent", "Active grant", required=False,
+                 lov_sql="select 'Grant ' || grant_id || ' / ticket ' || ticket_id || ' / admin ' || admin_user_id d, grant_id r "
+                         "from saas_support_access where status='APPROVED' and " + guard + " order by grant_id desc"),
+        A.button("revoke-ticket", "REVOKE_TICKET", "Revoke access", 20, "revoke-consent", validate=False,
+                 condition=A.cond_expr(owner), confirm="Revoke this ticket grant?"),
+        A.process_code("revoke-ticket", "Revoke ticket consent", 40,
+                       "saas_platform.revoke_support_access(:P1570_CONSENT_GRANT);",
+                       when_button="revoke-ticket", success="Ticket access revoked."),
+        X.ir_region("support-grants", "Temporary support access history", 60,
+                    "select grant_id,ticket_id,admin_user_id,to_char(expires_at,'YYYY-MM-DD HH24:MI:SS') expires_utc,"
+                    "status from saas_support_access where " + guard,
+                    [(n, {"dt":"number"} if n.endswith("_id") else {}) for n in
+                     ("grant_id","ticket_id","admin_user_id","expires_utc","status")],
+                    "grant_id", export=False, page_id=1570).add(A.cond_expr(owner)),
+    ]
+
+
 # ------------------------------------------------------------------------------------------------ 53 - 57 help
 def help_screens(sec):
     t, d = "Getting Started", "Your setup checklist and what to do next."
@@ -921,7 +986,8 @@ end;"""
         head(57, t, d, sec),
         X.ir_region("report", t, 10, q, cols, "ticket_id", link_page=1572, link_items={"P1572_ID": "\\#TICKET_ID#\\"},
                     page_id=1570, no_data="No support requests yet."),
-        create_button(1571, "New request", icon="fa-plus"), refresh_on_close()]))
+        create_button(1571, "New request", icon="fa-plus"), refresh_on_close(),
+        *support_consent_controls()]))
     F = "P1571"
     create = f"""declare l number;
 begin

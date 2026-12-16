@@ -188,7 +188,7 @@ create or replace package body saas_authz as
       when 'PUBLIC' then return true;
       when 'AUTHENTICATED' then return saas_ctx.user_id is not null;
       when 'WORKSPACE' then return saas_ctx.has_workspace = 'Y';
-      when 'PLATFORM' then return saas_ctx.is_platform_admin = 'Y';
+      when 'PLATFORM' then return nvl(saas_ctx.platform_role, 'NONE') = 'SUPER_ADMIN';
       when 'PERMISSION' then
         return saas_ctx.has_workspace = 'Y'
            and can(regexp_substr(l_perm, '^[^:]+'), nvl(regexp_substr(l_perm, '[^:]+$'), 'VIEW'));

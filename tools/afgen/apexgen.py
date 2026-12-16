@@ -568,10 +568,10 @@ def navigation_menu(cfg_sections, platform_pages):
         seq += 10
     lst.add(entry("onboarding", "Getting Started", 200, page=9300, icon="fa-rocket",
                   cond=cond_expr("saas_ctx.has_workspace = 'Y' and saas_onboard.progress_pct < 100")))
-    lst.add(entry("platform", "Platform Admin", 300, page=8000, icon="fa-shield", authz="platform-admin"))
+    lst.add(entry("platform", "Platform Admin", 300, page=8000, icon="fa-shield", authz="platform-super-admin"))
     seq = 310
     for pid, title, icon in platform_pages:
-        lst.add(entry(f"plt-{pid}", title, seq, page=pid, parent="platform", icon=icon, authz="platform-admin"))
+        lst.add(entry(f"plt-{pid}", title, seq, page=pid, parent="platform", icon=icon, authz="platform-super-admin"))
         seq += 10
     return render(lst)
 
