@@ -22,10 +22,11 @@ A.scaffold()
 app=A.application()
 drop={"databaseSession","authentication","authorization","errorHandling","progressiveWebApp","javaScript"}
 app.members=[m for m in app.members if getattr(m,"name",None) not in drop]
-app.props["version"]="Hosted evaluation 1.0"
+app.props["version"]="Hosted evaluation 1.1 - Mobile PWA"
 app.add(g("authentication",scheme="@evaluation-accounts"),
         g("authorization",scheme="@evaluation-owner",runOnPublicPages=False),
-        g("javaScript",fileUrls="#APP_FILES#js/aferp#MIN#.js?v=eval1"))
+        g("javaScript",fileUrls="#APP_FILES#js/aferp#MIN#.js?v=eval2"),
+        g("progressiveWebApp",enable=True,appShortName="Al Fattah",installable=True,display="standalone",themeColor="#101B2D",backgroundColor="#F4F7FA"))
 A.write("application.apx",A.render(app))
 auth=c("authentication","evaluation-accounts",name="Oracle APEX Accounts (Evaluation)",type="oracleApexAccounts")
 auth.add(g("sessionSharing",type="app"),g("sessionNotValid",redirectTo="loginPage"),
@@ -41,11 +42,34 @@ A.write("shared-components/static-files.apx",A.static_files())
 # Isolate theme preference from existing ERP and eliminate original AJAX/crypto hooks.
 js="""(function(){'use strict';var k='af-eval-theme',r=document.documentElement,m=window.matchMedia('(prefers-color-scheme: dark)');window.AF={applyTheme:function(x){x=['LIGHT','DARK','SYSTEM'].includes(x)?x:'SYSTEM';r.dataset.afTheme=x;r.classList.toggle('af-dark',x==='DARK'||(x==='SYSTEM'&&m.matches));try{localStorage.setItem(k,x)}catch(e){}}};var x='SYSTEM';try{x=localStorage.getItem(k)||x}catch(e){}AF.applyTheme(x);m.addEventListener('change',function(){AF.applyTheme(r.dataset.afTheme)});})();"""
 for n in ["aferp.js","aferp.min.js"]:
-    (A.APP/"shared-components"/"static-files"/"js"/n).write_text(js)
+    (A.APP/"shared-components"/"static-files"/"js"/n).write_text(js+"\n"+(ROOT/"src/ui/js/labaik-pwa.js").read_text())
+for n in ["aferp.css","aferp.min.css"]:
+    f=A.APP/"shared-components"/"static-files"/"css"/n
+    f.write_text(f.read_text()+"\n"+(ROOT/"src/ui/css/labaik-pwa.css").read_text())
 # Global page is intentionally empty, no SaaS database session processes.
 global_page=c("page",0,name="Global Page")
 global_page.add(A.region_static("eval-ribbon","Evaluation environment",1,
   '<div class="af-env-ribbon" role="note">LABAIK evaluation · Synthetic session samples only · No live ERP operations</div>'))
+mobile_nav="""declare
+  l_page number := :APP_PAGE_ID;
+  l_out varchar2(32767);
+  procedure tab(p_id number,p_label varchar2,p_icon varchar2,p_active boolean) is
+  begin
+    l_out:=l_out||'<a class="af-mobile-tab'||case when p_active then ' is-current' end||'" href="'||
+      apex_escape.html_attribute(apex_page.get_url(p_page=>p_id))||'"'||case when p_active then ' aria-current="page"' end||
+      '><span class="fa '||p_icon||'" aria-hidden="true"></span><span>'||p_label||'</span></a>';
+  end;
+begin
+  if not apex_authentication.is_authenticated or upper(:APP_USER)<>'AFERP_EVAL_OWNER' then return null; end if;
+  l_out:='<nav class="af-mobile-nav" aria-label="Mobile navigation">';
+  tab(1,'Home','fa-home',l_page=1);
+  tab(1000,'Setup','fa-sliders',l_page between 1000 and 1570);
+  tab(8000,'Admin','fa-shield',l_page between 8000 and 8200);
+  tab(9000,'More','fa-ellipsis-h',l_page=9000);
+  return l_out||'</nav>';
+end;"""
+global_page.add(A.region_plsql("mobile-nav","Mobile navigation",90,mobile_nav,
+    css="af-mobile-nav-region"))
 A.write_page(global_page)
 # Branded sign-in using native APEX authentication; no self-registration or OTP.
 form=c("region","login-form",name="Sign in",type="staticContent")
@@ -202,6 +226,16 @@ for pid,title,table,cols,desc in PL.REPORTS:
     nav.add(A.entry("admin-"+str(pid),title,pid,page=pid,parent="platform"))
     page(pid,title,desc,[A.region_static("admin-preview","Preview",10,
       "<div class='af-card'><h2>Production operation unavailable</h2><p>"+esc(desc)+"</p><p>No platform queries, admin grants, email, payment, scheduled tasks or deletion operations run in this version.</p></div><h2>Report columns in full ERP</h2><div class='af-cfg-grid'>"+ "".join("<div class='af-card'>"+esc(x.replace("_"," ").title())+"</div>" for x in cols.split())+"</div>")],group="platform")
+nav.add(A.entry("mobile-more","App settings",400,page=9000,icon="fa-cog"))
+page(9000,"App settings","Make the evaluation comfortable on your device.",[
+  A.region_static("device-settings","Device settings",10,
+  """<div class="af-mobile-settings">
+   <section class="af-card"><h2>Install Al Fattah</h2><p>Open from your phone home screen. An internet connection is required.</p><a class="t-Button t-Button--hot a-pwaInstall af-touch" href="#action$a-pwa-install"><span class="fa fa-download" aria-hidden="true"></span> Install app</a><p id="af-install-state" role="status">Installation depends on your browser.</p></section>
+   <section class="af-card"><h2>Appearance</h2><div class="af-theme-options"><button type="button" class="t-Button af-touch" data-af-theme-choice="LIGHT">Light</button><button type="button" class="t-Button af-touch" data-af-theme-choice="DARK">Dark</button><button type="button" class="t-Button af-touch" data-af-theme-choice="SYSTEM">System</button></div></section>
+   <section class="af-card"><h2>Connection</h2><p id="af-network-state" role="status">Checking connection...</p><p>Sample editing needs a connected APEX session. No offline transactions, sync or push notifications are enabled.</p></section>
+   <section class="af-card"><h2>Account</h2><p>Private evaluation account. Do not enter customer information.</p><a class="t-Button af-touch" href="&LOGOUT_URL.">Sign out</a></section>
+  </div>""")
+],group="workspace")
 A.write("shared-components/lists/navigation-menu.apx",A.render(nav))
 bar=c("list","navigation-bar",name="Navigation Bar")
 bar.add(A.entry("eval","Evaluation only",10,page=1,icon="fa-flask"),
@@ -212,7 +246,7 @@ bar.add(A.entry("eval","Evaluation only",10,page=1,icon="fa-flask"),
 A.write("shared-components/lists/navigation-bar.apx",A.render(bar))
 # Invariants: no original schema refs, remote actions, auth bypass or public business pages.
 pages=list((A.APP/"pages").glob("*.apx"))
-assert len(pages)==82, len(pages) # global, login, home, config, 57, admin home + 20
+assert len(pages)==83, len(pages) # existing 82 plus device settings
 for path in A.APP.rglob("*.apx"):
     s=path.read_text()
     if re.search(r"\b(?:saas_|cfg_|dbms_crypto|apex_mail|apex_web_service|utl_http|dbms_scheduler)\w*",s,re.I):
@@ -224,5 +258,5 @@ out.mkdir(parents=True,exist_ok=True)
 with zipfile.ZipFile(out/"AL_FATTAH_ERP_LABAIK_EVALUATION.zip","w",zipfile.ZIP_DEFLATED) as z:
     for f in sorted(A.APP.rglob("*")):
         if f.is_file():z.write(f,f.relative_to(A.APP).as_posix())
-(out/"MANIFEST.json").write_text(json.dumps({"status":"EVALUATION_ONLY","application_id_suggested":260201,"pages":len(pages),"configuration_previews":57,"session_sample_editors":len(editable),"admin_previews":21,"schema_ddl":0,"live_backend":False,"account":"AFERP_EVAL_OWNER"},indent=2))
+(out/"MANIFEST.json").write_text(json.dumps({"status":"EVALUATION_ONLY","application_id_suggested":260201,"pages":len(pages),"configuration_previews":57,"session_sample_editors":len(editable),"admin_previews":21,"schema_ddl":0,"live_backend":False,"pwa_enabled":True,"installable":True,"offline_transactions":False,"account":"AFERP_EVAL_OWNER"},indent=2))
 print("Hosted evaluation generated:",len(pages),"pages,",len(editable),"sample editors, zero schema DDL")
