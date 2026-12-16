@@ -9,4 +9,161 @@ page 1 (
     security {
         pageAccessProtection: argumentsMustHaveChecksum
     }
+
+    process guard (
+        name: Require a workspace
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                if saas_ctx.has_workspace = 'N' then
+                  apex_util.redirect_url(apex_page.get_url(p_page => 9200));
+                end if;
+                ```
+        }
+        execution {
+            sequence: 5
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100002259179763007
+        }
+    )
+
+    region hero (
+        name: Welcome
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l_name varchar2(200); l_org varchar2(400); l_h number := to_number(to_char(sys_extract_utc(systimestamp), 'HH24'));
+                begin
+                  select full_name into l_name from saas_users where user_id = saas_ctx.user_id;
+                  select org_name into l_org from saas_tenants where tenant_id = saas_ctx.tenant_id;
+                  return '<div class="af-welcome"><div><span class="af-eyebrow">' || apex_escape.html(l_org) || '</span><h1>Welcome back, '
+                      || apex_escape.html(regexp_substr(l_name, '^\S+')) || '</h1><p>Here is the state of your workspace today.</p></div>'
+                      || '<div class="af-welcome__actions"><a class="af-btn af-btn--primary" href="' || apex_page.get_url(p_page => 1000)
+                      || '"><span class="fa fa-sliders" aria-hidden="true"></span> Configuration</a></div></div>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region kpis (
+        name: Key figures
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l_t number := saas_ctx.tenant_id; l_days number := saas_subscription.days_remaining(l_t);
+                  l_plan varchar2(100); l_pct number := saas_onboard.progress_pct;
+                begin
+                  select p.plan_name into l_plan from saas_subscriptions s join saas_plans p on p.plan_id = s.plan_id
+                   where s.tenant_id = l_t and s.is_current = 'Y';
+                  return '<div class="af-kpis">' || '<div class="af-kpi"><span class="af-kpi__icon fa fa-credit-card" aria-hidden="true"></span><div><span class="af-kpi__label">Plan</span><strong class="af-kpi__value">' || apex_escape.html(l_plan) || '</strong><span class="af-kpi__hint">' || case when l_days is not null then l_days || ' days remaining' else 'no end date' end || '</span></div></div>' || '<div class="af-kpi"><span class="af-kpi__icon fa fa-rocket" aria-hidden="true"></span><div><span class="af-kpi__label">Setup</span><strong class="af-kpi__value">' || l_pct || '%' || '</strong><span class="af-kpi__hint">' || 'of the setup checklist' || '</span></div></div>' || '<div class="af-kpi"><span class="af-kpi__icon fa fa-users" aria-hidden="true"></span><div><span class="af-kpi__label">Users</span><strong class="af-kpi__value">' || saas_subscription.usage_value(l_t, 'USERS') || '</strong><span class="af-kpi__hint">' || 'of ' || nvl(to_char(saas_subscription.limit_value(l_t, 'USERS')), 'unlimited') || ' allowed' || '</span></div></div>' || '<div class="af-kpi"><span class="af-kpi__icon fa fa-map-marker" aria-hidden="true"></span><div><span class="af-kpi__label">Branches</span><strong class="af-kpi__value">' || saas_subscription.usage_value(l_t, 'BRANCHES') || '</strong><span class="af-kpi__hint">' || 'of ' || nvl(to_char(saas_subscription.limit_value(l_t, 'BRANCHES')), 'unlimited') || ' allowed' || '</span></div></div>' || '</div>';
+                exception when no_data_found then return null;
+                end;
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region setup (
+        name: Setup
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l_next number := saas_onboard.next_step; l_pct number := saas_onboard.progress_pct; l_title varchar2(200); l_hint varchar2(400);
+                begin
+                  if l_next is null or nvl(saas_config.tenant_setting('SHOW_ONBOARDING'), 'Y') = 'N' then return null; end if;
+                  select title, hint into l_title, l_hint from json_table(saas_onboard.steps_json, '$[*]' columns (no number path '$.no',
+                         title varchar2(200) path '$.title', hint varchar2(400) path '$.hint')) where no = l_next;
+                  return '<section class="af-card af-setup-card"><div><span class="af-eyebrow">Next setup step - ' || l_pct || '% complete</span>'
+                      || '<h2>' || apex_escape.html(l_title) || '</h2><p>' || apex_escape.html(l_hint) || '</p>'
+                      || '<div class="af-progress" role="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'
+                      || l_pct || '"><span style="width:' || l_pct || '%"></span></div></div><a class="af-btn af-btn--primary" href="'
+                      || apex_page.get_url(p_page => 9300) || '">Continue setup</a></section>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region activity (
+        name: Recent activity
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l_out clob; l_n number := 0;
+                  procedure add(p in varchar2) is begin l_out := l_out || p; end;
+                begin
+                  add('<section class="af-card"><h2 class="af-section-title" style="margin-top:0">Recent activity</h2><ul class="af-activity">');
+                  for a in (select occurred_at, description from saas_activity_log_v order by occurred_at desc fetch first 6 rows only) loop
+                    l_n := l_n + 1;
+                    add('<li><span class="af-activity__time">' || to_char(a.occurred_at, 'YYYY-MM-DD HH24:MI') || ' UTC</span><span>'
+                     || apex_escape.html(a.description) || '</span></li>');
+                  end loop;
+                  if l_n = 0 then add('<li class="af-muted">Nothing recorded yet.</li>'); end if;
+                  add('</ul></section>');
+                  return l_out;
+                end;
+                ```
+        }
+        layout {
+            sequence: 30
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region scope (
+        name: In this release
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <section class="af-card"><h2 class="af-section-title" style="margin-top:0">In this release</h2><p>Al Fattah ERP currently provides workspace administration and configuration: organization, users and access, approval workflows, financial and system settings, integrations, audit and subscription. Business transaction modules are not part of this release and are announced only when they are available.</p><p><a href="f?p=&APP_ID.:1530:&SESSION.">Getting started checklist</a> &middot; <a href="f?p=&APP_ID.:1570:&SESSION.">Contact support</a></p></section>
+                ```
+        }
+        layout {
+            sequence: 40
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
 )

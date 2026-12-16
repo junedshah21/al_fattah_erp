@@ -1,0 +1,134 @@
+page 9200 (
+    name: Select Workspace
+    alias: SELECT-WORKSPACE
+    title: Select a workspace
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+    javaScript {
+        executeWhenPageLoads:
+            ```javascript
+            document.addEventListener('click', function (e) {
+              var b = e.target.closest('[data-ws]'); if (!b) return;
+              apex.submit({ request: 'SELECT', set: { P9200_WS: b.getAttribute('data-ws') }, showWait: true });
+            });
+            ```
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-exchange" aria-hidden="true"></span></div><div class="af-page-head__text"><h1>Select a workspace</h1><p>Choose the organization and company you want to work in. You can switch at any time from the top bar.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region cards (
+        name: Workspaces
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l_out clob; l_n number := 0;
+                  procedure add(p in varchar2) is begin l_out := l_out || p; end;
+                begin
+                  add('<div class="af-cfg-grid af-ws-grid">');
+                  for w in (select * from saas_my_workspaces_v order by org_name, company_name) loop
+                    l_n := l_n + 1;
+                    add('<button type="button" class="af-cfg-card af-ws-card' || case when w.tenant_id = saas_ctx.tenant_id
+                     and w.company_id = saas_ctx.company_id then ' is-current' end || '" data-ws="' || w.tenant_id || ':' || w.company_id || '">'
+                     || '<span class="af-cfg-card__icon"><span class="fa fa-building-o" aria-hidden="true"></span></span><span class="af-cfg-card__body">'
+                     || '<span class="af-cfg-card__eyebrow">' || apex_escape.html(nvl(w.plan_name, 'No plan')) || case when w.tenant_status <> 'ACTIVE'
+                        then ' - ' || w.tenant_status end || '</span><strong>' || apex_escape.html(w.org_name) || '</strong><span>'
+                     || apex_escape.html(w.company_name) || ' (' || apex_escape.html(w.company_code) || ')</span></span>'
+                     || '<span class="fa fa-angle-right af-cfg-card__go" aria-hidden="true"></span></button>');
+                  end loop;
+                  add('</div>');
+                  if l_n = 0 then
+                    return '<div class="af-empty"><span class="fa fa-building-o" aria-hidden="true"></span><h2>No active workspace</h2>'
+                        || '<p>Your account is not a member of an active workspace. If you were invited, open the link in the invitation '
+                        || 'email. Otherwise create a new workspace.</p><p><a class="af-btn af-btn--primary" href="' || apex_page.get_url(p_page => 9101)
+                        || '">Create a workspace</a></p></div>';
+                  end if;
+                  return l_out;
+                end;
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P9200_WS (
+        type: hidden
+        layout {
+            sequence: 1
+            region: @cards
+            slot: regionBody
+        }
+        settings {
+            valueProtected: false
+        }
+    )
+
+    process select (
+        name: Select workspace
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare l_t number := to_number(regexp_substr(:P9200_WS, '^[0-9]+')); l_c number := to_number(regexp_substr(:P9200_WS, '[0-9]+$'));
+                begin
+                  saas_ctx.set_workspace(l_t, l_c, null);   -- validates membership, tenant status and company access
+                end;
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100000782431459011
+        }
+        serverSideCondition {
+            type: request=Value
+            value: SELECT
+        }
+    )
+
+    branch home (
+        name: Go home
+        behavior {
+            type: pageOrUrl
+            target: {
+                page: 1
+            }
+        }
+        execution {
+            sequence: 10
+            point: afterProcessing
+        }
+    )
+
+)

@@ -1,0 +1,634 @@
+page 9210 (
+    name: My Profile
+    alias: PROFILE
+    title: My Profile
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    region head (
+        name: Header
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="af-page-head"><div class="af-page-head__icon"><span class="fa fa-id-card-o" aria-hidden="true"></span></div><div class="af-page-head__text"><h1>My profile</h1><p>Your name, preferences, password and recent sign-ins.</p></div></div>
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+            cssClasses: af-head-region
+        }
+    )
+
+    region details (
+        name: Personal details
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+            columnSpan: 6
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+            cssClasses: af-form-card
+        }
+    )
+
+    region password (
+        name: Change password
+        type: staticContent
+        layout {
+            sequence: 20
+            slot: body
+            columnSpan: 6
+            startNewRow: false
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+            cssClasses: af-form-card
+        }
+    )
+
+    pageItem P9210_FULL_NAME (
+        type: textField
+        label {
+            label: Full name
+            alignment: right
+        }
+        layout {
+            sequence: 10
+            region: @details
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 200
+        }
+    )
+
+    pageItem P9210_EMAIL (
+        type: displayOnly
+        label {
+            label: Email address
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @details
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P9210_PHONE (
+        type: textField
+        label {
+            label: Phone
+            alignment: right
+        }
+        layout {
+            sequence: 30
+            region: @details
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 40
+        }
+    )
+
+    pageItem P9210_LANGUAGE (
+        type: selectList
+        label {
+            label: Language
+            alignment: right
+        }
+        layout {
+            sequence: 40
+            region: @details
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        lov {
+            type: sharedComponent
+            lov: @m-languages
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+    )
+
+    pageItem P9210_THEME (
+        type: selectList
+        label {
+            label: Theme
+            alignment: right
+        }
+        layout {
+            sequence: 50
+            region: @details
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Follow my device;SYSTEM,Light;LIGHT,Dark;DARK
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - Select -
+        }
+    )
+
+    button save (
+        buttonName: SAVE
+        label: Save details
+        layout {
+            sequence: 10
+            region: @details
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    pageItem P9210_CURRENT (
+        type: password
+        label {
+            label: Current password
+            alignment: right
+        }
+        layout {
+            sequence: 10
+            region: @password
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 128
+        }
+    )
+
+    pageItem P9210_NEW (
+        type: password
+        label {
+            label: New password
+            alignment: right
+        }
+        layout {
+            sequence: 20
+            region: @password
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 128
+        }
+        help {
+            inlineHelpText: At least 10 characters; a long passphrase is best.
+        }
+    )
+
+    pageItem P9210_CONFIRM (
+        type: password
+        label {
+            label: Confirm new password
+            alignment: right
+        }
+        layout {
+            sequence: 30
+            region: @password
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: false
+            maxLength: 128
+        }
+    )
+
+    button change (
+        buttonName: CHANGE_PASSWORD
+        label: Change password
+        layout {
+            sequence: 10
+            region: @password
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    region sessions (
+        name: Sessions
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <p>Signed in on another device you no longer use? End all your other sessions; this one stays signed in.</p>
+                ```
+        }
+        layout {
+            sequence: 30
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    button signout (
+        buttonName: SIGN_OUT_OTHERS
+        label: Sign out other sessions
+        layout {
+            sequence: 10
+            region: @sessions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Sign out all your other sessions?
+            style: danger
+        }
+    )
+
+    region history (
+        name: My recent sign-ins
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select login_id, to_char(occurred_at, 'YYYY-MM-DD HH24:MI') occurred_at, event_type, ip_masked, user_agent
+                  from saas_my_login_history_v
+                ```
+        }
+        layout {
+            sequence: 40
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--scrollBody
+            ]
+            cssClasses: af-report
+        }
+        link {
+            linkColumn: exclude
+        }
+        pagination {
+            type: rowRangesXToYOfZ
+        }
+        messages {
+            whenNoDataFound: No sign-ins recorded.
+            whenMoreDataFound: More than #MAX_ROW_COUNT# rows. Please filter the report.
+        }
+        actionsMenu {
+            flashback: false
+            savePublicReport: false
+            download: false
+        }
+        advanced {
+            savedReportMappingIdentifier: 11087302491
+        }
+
+        column LOGIN_ID (
+            type: hidden
+            heading {
+                heading: Login Id
+            }
+            layout {
+                sequence: 1
+            }
+            source {
+                dataType: number
+                primaryKey: true
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column OCCURRED_AT (
+            type: plainText
+            heading {
+                heading: When (UTC)
+            }
+            layout {
+                sequence: 2
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column EVENT_TYPE (
+            type: plainText
+            heading {
+                heading: Event
+            }
+            layout {
+                sequence: 3
+            }
+            source {
+                dataType: varchar2
+            }
+            columnFormatting {
+                htmlExpression: <span class="af-badge af-badge--#EVENT_TYPE#">#EVENT_TYPE#</span>
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column IP_MASKED (
+            type: plainText
+            heading {
+                heading: Network (masked)
+            }
+            layout {
+                sequence: 4
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column USER_AGENT (
+            type: plainText
+            heading {
+                heading: Device
+            }
+            layout {
+                sequence: 5
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        savedReport 9036241177 (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn OCCURRED_AT (
+                sequence: 1
+            )
+
+            displayColumn EVENT_TYPE (
+                sequence: 2
+            )
+
+            displayColumn IP_MASKED (
+                sequence: 3
+            )
+
+            displayColumn USER_AGENT (
+                sequence: 4
+            )
+
+        )
+
+    )
+
+    process load (
+        name: Load profile
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                select full_name, email, phone, language_code, nvl(theme_pref, 'SYSTEM')
+                  into :P9210_FULL_NAME, :P9210_EMAIL, :P9210_PHONE, :P9210_LANGUAGE, :P9210_THEME
+                  from saas_users where user_id = saas_ctx.user_id;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100002440931747009
+        }
+    )
+
+    process save (
+        name: Save details
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                saas_config.update_my_profile(:P9210_FULL_NAME, :P9210_PHONE, :P9210_LANGUAGE, :P9210_THEME);
+                :AF_THEME := :P9210_THEME;
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100003776804704009
+        }
+        successMessage {
+            successMessage: Your details were saved.
+        }
+        serverSideCondition {
+            whenButtonPressed: @save
+        }
+    )
+
+    validation pw-required (
+        name: Password fields required
+        execution {
+            sequence: 10
+        }
+        validation {
+            type: functionBodyReturningBoolean
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                return :P9210_CURRENT is not null and :P9210_NEW is not null and :P9210_CONFIRM is not null;
+                ```
+        }
+        error {
+            errorMessage: Fill in all three password fields.
+            displayLocation: inlineInNotification
+        }
+        serverSideCondition {
+            whenButtonPressed: @change
+        }
+    )
+
+    validation pw-change (
+        name: Pw Change
+        execution {
+            sequence: 20
+        }
+        validation {
+            type: functionBody
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                begin
+                  saas_auth.change_password(:P9210_CURRENT, :P9210_NEW, :P9210_CONFIRM);
+                  return null;
+                exception when others then
+                  return saas_error.message_for(sqlcode, sqlerrm, dbms_utility.format_error_backtrace);
+                end;
+                ```
+        }
+        error {
+            displayLocation: inlineInNotification
+        }
+        serverSideCondition {
+            whenButtonPressed: @change
+        }
+    )
+
+    process pw-done (
+        name: Password changed
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                :P9210_CURRENT := null; :P9210_NEW := null; :P9210_CONFIRM := null;
+                ```
+        }
+        execution {
+            sequence: 20
+        }
+        advanced {
+            executionMappingIdentifier: 9100000584821884012
+        }
+        successMessage {
+            successMessage: Your password was changed. Your other sessions were signed out.
+        }
+        serverSideCondition {
+            whenButtonPressed: @change
+        }
+    )
+
+    process signout (
+        name: Sign out other sessions
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                saas_config.sign_out_other_sessions;
+                ```
+        }
+        execution {
+            sequence: 30
+        }
+        advanced {
+            executionMappingIdentifier: 9100002492964590012
+        }
+        successMessage {
+            successMessage: Your other sessions were signed out.
+        }
+        serverSideCondition {
+            whenButtonPressed: @signout
+        }
+    )
+
+    branch back (
+        name: Back
+        behavior {
+            type: pageOrUrl
+            target: {
+                page: 9210
+            }
+        }
+        execution {
+            sequence: 10
+            point: afterProcessing
+        }
+    )
+
+)

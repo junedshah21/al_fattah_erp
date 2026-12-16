@@ -1,0 +1,199 @@
+page 9300 (
+    name: Getting Started Wizard
+    alias: ONBOARDING
+    title: Set up your workspace
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        pageAccessProtection: argumentsMustHaveChecksum
+    }
+
+    process guard (
+        name: Require a workspace
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                if saas_ctx.has_workspace = 'N' then
+                  apex_util.redirect_url(apex_page.get_url(p_page => 9200));
+                end if;
+                saas_onboard.complete_if_done;
+                ```
+        }
+        execution {
+            sequence: 5
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9100001487856343010
+        }
+    )
+
+    region steps (
+        name: Setup
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                declare l_out clob; l_pct number := saas_onboard.progress_pct; l_next number := saas_onboard.next_step;
+                  procedure add(p in varchar2) is begin l_out := l_out || p; end;
+                begin
+                  add('<div class="af-onb"><div class="af-onb__intro"><span class="af-eyebrow">Setup checklist</span><h1>'
+                   || case when l_next is null then 'Your workspace is ready' else 'Let''s set up your workspace' end || '</h1><p>'
+                   || case when l_next is null then 'Every setup step is complete. You can change any setting later in Configuration.'
+                           else 'Eleven short steps. Progress is calculated from what is actually configured, so you can do the steps in any order.' end
+                   || '</p><div class="af-progress" role="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'
+                   || l_pct || '"><span style="width:' || l_pct || '%"></span></div><p class="af-muted">' || l_pct || '% complete</p></div>');
+                  add('<ol class="af-steps-list">');
+                  for s in (select * from json_table(saas_onboard.steps_json, '$[*]' columns (no number path '$.no', title varchar2(100) path '$.title',
+                                    hint varchar2(200) path '$.hint', page_id number path '$.page', done varchar2(5) path '$.done'))) loop
+                    add('<li class="' || case when s.done = 'true' then 'is-done' when s.no = l_next then 'is-next' end || '">'
+                     || '<span class="af-step-mark" aria-hidden="true">' || case when s.done = 'true' then '<span class="fa fa-check"></span>' else to_char(s.no) end
+                     || '</span><div><strong>' || apex_escape.html(s.title) || '</strong><span>' || apex_escape.html(s.hint) || '</span></div>'
+                     || case when s.done = 'true' then '<span class="af-badge af-badge--COMPLETED">Done</span>'
+                             when s.no in (1, 11) then null
+                             when saas_authz.page_access_y(s.page_id) = 'Y' then '<a class="af-btn' || case when s.no = l_next then ' af-btn--primary' end
+                               || '" href="' || apex_page.get_url(p_page => s.page_id) || '">' || case when s.no = l_next then 'Start' else 'Open' end
+                               || '<span class="u-vh"> ' || apex_escape.html(s.title) || '</span></a>'
+                             else '<span class="af-muted">Ask your administrator</span>' end || '</li>');
+                  end loop;
+                  add('</ol></div>');
+                  return l_out;
+                end;
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region actions (
+        name: Actions
+        type: staticContent
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    button begin (
+        buttonName: BEGIN
+        label: I have read the welcome - continue
+        layout {
+            sequence: 10
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: saas_onboard.step_done(1) = 'N'
+        }
+    )
+
+    button dismiss (
+        buttonName: DISMISS
+        label: Hide the checklist from Home
+        layout {
+            sequence: 20
+            region: @actions
+            slot: previous
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Hide the setup checklist from Home? You can still open it from Help & Support.
+            style: danger
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: saas_onboard.next_step is not null and nvl(saas_config.tenant_setting('SHOW_ONBOARDING'), 'Y') = 'Y' and saas_authz.can_y('SYS.GENERAL', 'EDIT') = 'Y'
+        }
+    )
+
+    process begin (
+        name: Welcome done
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                saas_onboard.advance(2);
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 9100002369348622010
+        }
+        serverSideCondition {
+            whenButtonPressed: @begin
+        }
+    )
+
+    process dismiss (
+        name: Hide checklist
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                saas_config.set_tenant_setting('SHOW_ONBOARDING', 'N');
+                saas_onboard.dismiss;
+                ```
+        }
+        execution {
+            sequence: 20
+        }
+        advanced {
+            executionMappingIdentifier: 9100001405376619012
+        }
+        successMessage {
+            successMessage: The checklist is hidden from Home.
+        }
+        serverSideCondition {
+            whenButtonPressed: @dismiss
+        }
+    )
+
+    branch back (
+        name: Back
+        behavior {
+            type: pageOrUrl
+            target: {
+                page: 9300
+            }
+        }
+        execution {
+            sequence: 20
+            point: afterProcessing
+        }
+    )
+
+)

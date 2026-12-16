@@ -1,3 +1,28 @@
 page 0 (
     name: Global Page
+
+    region env-ribbon (
+        name: Environment
+        type: dynamicContent
+        source {
+            language: plsql
+            plsqlFunctionBody:
+                ```plsql
+                begin
+                  if nvl(:AF_ENV, 'DEV') = 'PROD' or saas_ctx.user_id is null then return null; end if;
+                  return '<div class="af-env-ribbon" role="note">' || apex_escape.html(case :AF_ENV when 'TEST' then 'Test environment'
+                         else 'Development environment' end) || ' - data here is not production data</div>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 1
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes-no-grid
+            templateOptions: #DEFAULT#
+        }
+    )
+
 )

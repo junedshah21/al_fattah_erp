@@ -115,6 +115,7 @@ create or replace package body saas_onboard as
 
   procedure complete_if_done is
     l_done pls_integer := 0;
+    l_next pls_integer;
   begin
     for i in 1 .. c_steps - 1 loop
       if step_done(i) = 'Y' then l_done := l_done + 1; end if;
@@ -127,7 +128,8 @@ create or replace package body saas_onboard as
        where tenant_id = saas_ctx.tenant_id;
       saas_ctx.end_system;
     else
-      update saas_onboarding set current_step = nvl(next_step, c_steps)
+      l_next := nvl(next_step, c_steps);   -- evaluated before the update (next_step reads SAAS_ONBOARDING)
+      update saas_onboarding set current_step = l_next
        where tenant_id = saas_ctx.tenant_id and status = 'IN_PROGRESS';
     end if;
   exception when others then

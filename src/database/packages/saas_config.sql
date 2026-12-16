@@ -46,6 +46,10 @@ create or replace package saas_config authid definer as
 
   -- I. plan change: recorded as a billing request for the platform team (no online payment in this release)
   function  request_plan_change(p_plan_code in varchar2, p_period in varchar2, p_note in varchar2) return number;
+
+  -- self service: the signed-in user's own profile and sessions (no workspace permission needed)
+  procedure update_my_profile(p_full_name in varchar2, p_phone in varchar2, p_language in varchar2, p_theme in varchar2);
+  procedure sign_out_other_sessions;
 end saas_config;
 /
 create or replace package body saas_config as
@@ -488,5 +492,34 @@ create or replace package body saas_config as
   exception when no_data_found then
     saas_util.raise_error('VAL-015', 'Plan');
   end request_plan_change;
+  -- ------------------------------------------------------------------ self service
+  procedure update_my_profile(p_full_name in varchar2, p_phone in varchar2, p_language in varchar2, p_theme in varchar2) is
+    l_cnt pls_integer;
+  begin
+    if saas_ctx.user_id is null then saas_util.raise_error('SEC-001'); end if;
+    if trim(p_full_name) is null then saas_util.raise_error('VAL-001', 'Full name'); end if;
+    if length(trim(p_full_name)) > 200 or length(p_phone) > 40 then saas_util.raise_error('VAL-006'); end if;
+    if p_phone is not null and not regexp_like(p_phone, '^[+0-9 ().-]{4,40}$') then saas_util.raise_error('VAL-015', 'Phone'); end if;
+    select count(*) into l_cnt from cfg_languages where language_code = p_language and status = 'ACTIVE';
+    if l_cnt = 0 then saas_util.raise_error('VAL-015', 'Language'); end if;
+    if p_theme not in ('LIGHT', 'DARK', 'SYSTEM') then saas_util.raise_error('VAL-015', 'Theme'); end if;
+    saas_ctx.begin_system;
+    begin
+      update saas_users set full_name = trim(p_full_name), phone = p_phone, language_code = p_language, theme_pref = p_theme,
+                            updated_at = saas_util.utc_now, updated_by = saas_ctx.user_id
+       where user_id = saas_ctx.user_id;
+      saas_ctx.end_system;
+    exception when others then
+      saas_ctx.end_system;
+      raise;
+    end;
+  end update_my_profile;
+
+  procedure sign_out_other_sessions is
+  begin
+    if saas_ctx.user_id is null then saas_util.raise_error('SEC-001'); end if;
+    saas_auth.revoke_user_sessions(saas_ctx.user_id, 'Signed out by the user', p_except_current => true);
+    saas_audit.security_event('SESSIONS_REVOKED', 'INFO', 'Other sessions signed out by the user', saas_ctx.tenant_id, saas_ctx.user_id);
+  end sign_out_other_sessions;
 end saas_config;
 /
