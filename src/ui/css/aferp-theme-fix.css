@@ -1,4 +1,4 @@
-/* Al Fattah ERP Development — Universal Theme contrast/shell patch v1.2
+/* Al Fattah ERP Development — Universal Theme contrast/shell patch v1.2 (pending sidebar hover follow-up)
    Load AFTER aferp.css/aferp.min.css. Uses existing light/dark brand tokens.
    Presentation only: no database, authentication or business logic changes. */
 html:root {
@@ -28,14 +28,21 @@ html body .t-TreeNav .a-TreeView-toggle,
 html body .t-TreeNav .a-TreeView-content .fa {
   color: var(--af-nav-text) !important;
 }
-html body .t-TreeNav .a-TreeView-row { background-color: transparent !important; }
-html body .t-TreeNav .a-TreeView-row:is(.is-hover,.is-focused),
-html body .t-TreeNav .a-TreeView-content:is(:hover,.is-hover,.is-focused) {
-  background-color: var(--af-nav-hover-bg) !important;
+/* Hosted QA: hovering Admin preview exposed UT's dark full-width row
+   behind the inset, rounded content. Keep the decorative row transparent
+   unless selected/current; tint only its content on pointer or keyboard focus. */
+html body .t-TreeNav .a-TreeView-row,
+html body .t-TreeNav .a-TreeView-row:is(:hover,.is-hover,.is-focused) {
+  background: transparent !important;
+}
+html body .t-TreeNav .a-TreeView-content:is(:hover,:focus-within,.is-hover,.is-focused),
+html body .t-TreeNav .a-TreeView-row:is(:hover,.is-hover,.is-focused) ~ .a-TreeView-content {
+  background: var(--af-nav-hover-bg) !important;
 }
 html body .t-TreeNav .a-TreeView-row:is(.is-selected,.is-current,.is-current--top),
-html body .t-TreeNav .a-TreeView-content:is(.is-selected,.is-current,.is-current--top) {
-  background-color: var(--af-nav-active-bg) !important;
+html body .t-TreeNav .a-TreeView-content:is(.is-selected,.is-current,.is-current--top),
+html body .t-TreeNav .a-TreeView-row:is(.is-selected,.is-current,.is-current--top) ~ .a-TreeView-content {
+  background: var(--af-nav-active-bg) !important;
 }
 html body .t-TreeNav .a-TreeView-content:is(.is-selected,.is-current,.is-current--top),
 html body .t-TreeNav .a-TreeView-content:is(.is-selected,.is-current,.is-current--top) :is(.a-TreeView-label,.fa),
