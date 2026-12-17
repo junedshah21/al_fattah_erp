@@ -226,3 +226,64 @@ html body .af-mobile-settings #af-install-state { font-size: .8125rem; color: va
   html body .af-mobile-settings { grid-template-columns: minmax(0,1fr); gap: 12px; }
   html body .af-mobile-settings > .af-card { padding: 16px; }
 }
+
+/* Hosted QA, Company modal (page 1021): native APEX date-picker month/year
+   header and weekday strip must not retain Vita's light background in dark mode.
+   Use UT's documented header/footer tokens; preserve native selection logic. */
+html:root,
+html.af-dark:root,
+html body :is(a-date-picker,.a-DatePicker,.a-DatePicker-popup,.a-DatePicker-inline) {
+  --a-datepicker-header-background-color: var(--af-surface-2);
+  --a-datepicker-footer-background-color: var(--af-surface);
+}
+html body :is(.a-DatePicker,.a-DatePicker-popup,.a-DatePicker-inline,.ui-datepicker) {
+  background-color: var(--af-surface) !important;
+  color: var(--af-text) !important;
+  border-color: var(--af-border) !important;
+}
+html body :is(.a-DatePicker-header,.ui-datepicker-header) {
+  background-color: var(--af-surface-2) !important;
+  color: var(--af-text) !important;
+  border-color: var(--af-border) !important;
+}
+html body :is(.a-DatePicker-header,.ui-datepicker-header) :is(button,select,.a-Button,.ui-button,.ui-datepicker-title,.ui-datepicker-prev,.ui-datepicker-next) {
+  color: var(--af-text) !important;
+  background-color: var(--af-surface-2) !important;
+  border-color: var(--af-border) !important;
+}
+html body :is(.a-DatePicker-header,.ui-datepicker-header) :is(button,.a-Button,.ui-button,.ui-datepicker-prev,.ui-datepicker-next):hover:not(:disabled):not([aria-disabled=true]) {
+  background-color: var(--af-report-hover) !important;
+}
+html body :is(.a-DatePicker-header,.ui-datepicker-header) select option {
+  background-color: var(--af-surface) !important;
+  color: var(--af-text) !important;
+}
+html body :is(.a-DatePicker,.a-DatePicker-popup,.a-DatePicker-inline,.a-DatePicker-calendar,.ui-datepicker) thead,
+html body :is(.a-DatePicker,.a-DatePicker-popup,.a-DatePicker-inline,.a-DatePicker-calendar,.ui-datepicker) thead th {
+  background-color: var(--af-surface-2) !important;
+  color: var(--af-text-2) !important;
+}
+html body :is(.a-DatePicker-footer,.ui-datepicker-buttonpane) {
+  background-color: var(--af-surface) !important;
+  color: var(--af-text) !important;
+  border-color: var(--af-border) !important;
+}
+html body :is(.a-DatePicker,.a-DatePicker-popup,.a-DatePicker-inline,.ui-datepicker) :is(button,select,a):focus-visible {
+  outline: 2px solid var(--af-focus) !important;
+  outline-offset: -2px;
+}
+/* Neutral modal buttons and close icon follow the selected theme without
+   altering submit, destructive, warning, success or link button treatment. */
+html body :is(.ui-dialog-titlebar-close,.t-Dialog-header .t-Button--close),
+html body :is(.t-Dialog-footer,.t-Dialog-buttons,.ui-dialog-buttonpane) .t-Button:not(:is(.t-Button--hot,.t-Button--primary,.t-Button--danger,.t-Button--warning,.t-Button--success,.t-Button--link,.t-Button--noUI)) {
+  --a-button-background-color: var(--af-surface-2);
+  --a-button-text-color: var(--af-text);
+  --a-button-hover-background-color: var(--af-report-hover);
+  background-color: var(--af-surface-2) !important;
+  color: var(--af-text) !important;
+  border-color: var(--af-border-strong) !important;
+}
+html body :is(.ui-dialog-titlebar-close,.t-Dialog-header .t-Button--close):hover,
+html body :is(.t-Dialog-footer,.t-Dialog-buttons,.ui-dialog-buttonpane) .t-Button:not(:is(.t-Button--hot,.t-Button--primary,.t-Button--danger,.t-Button--warning,.t-Button--success,.t-Button--link,.t-Button--noUI)):hover:not(:disabled) {
+  background-color: var(--af-report-hover) !important;
+}
