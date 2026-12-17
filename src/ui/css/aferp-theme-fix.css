@@ -35,16 +35,20 @@ html body .t-TreeNav .a-TreeView-node,
 html body .t-TreeNav .a-TreeView-node > ul {
   border-inline-start-color: transparent !important;
 }
+/* System Health (page 8200): a collapsed active group can also expose
+   a dark row plus a full-width native focus border. The row is decorative. */
 html body .t-TreeNav .a-TreeView-row,
-html body .t-TreeNav .a-TreeView-row:is(:hover,.is-hover,.is-focused,.is-selected,.is-current,.is-current--top) {
+html body .t-TreeNav .a-TreeView-row:is(:hover,:focus,:focus-within,.is-hover,.is-focused,.is-selected,.is-current,.is-current--top) {
   background: transparent !important;
-  border-inline-start-color: transparent !important;
+  border-color: transparent !important;
+  outline: none !important;
   box-shadow: none !important;
 }
 html body .t-TreeNav .a-TreeView-row::before,
 html body .t-TreeNav .a-TreeView-row::after {
   background: transparent !important;
   border-color: transparent !important;
+  outline: none !important;
   box-shadow: none !important;
 }
 html body .t-TreeNav .a-TreeView-content:is(:hover,:focus-within,.is-hover,.is-focused),
@@ -76,6 +80,10 @@ html body .t-TreeNav .a-TreeView-node:not(.a-TreeView-node--topLevel) > .a-TreeV
 }
 /* Keep a visible keyboard focus indication, but around the complete menu
    item rather than only its text. Older browsers keep the label outline. */
+html body .t-TreeNav .a-TreeView-content:is(.is-focused,:focus,:focus-within) {
+  outline: none !important;
+  box-shadow: none !important;
+}
 html body .t-TreeNav .a-TreeView-label:not(:focus-visible) {
   outline: none !important;
   box-shadow: none !important;
@@ -95,6 +103,7 @@ html body .t-TreeNav .a-TreeView-label:focus-visible {
   }
 }
 html body .t-TreeNav .a-TreeView-content:focus-visible,
+html body .t-TreeNav .a-TreeView-row:focus-visible ~ .a-TreeView-content,
 html body .t-TreeNav:focus-visible .a-TreeView-content.is-focused,
 html body .t-TreeNav .a-TreeView:focus-visible .a-TreeView-content.is-focused,
 html body .t-TreeNav .a-TreeView:focus-visible .a-TreeView-row.is-focused ~ .a-TreeView-content {
