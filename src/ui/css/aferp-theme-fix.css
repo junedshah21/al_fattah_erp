@@ -115,6 +115,23 @@ html body .t-Form-fieldContainer :is(.t-Form-label,.t-Form-labelContainer,.a-For
   color: var(--af-text-2) !important;
   opacity: 1 !important;
 }
+/* Hosted QA, Branch form (page 1031): hovering a floating select label
+   exposed the original light input-state background. Keep the label and
+   input on the same theme surface; retain native required/error/focus cues. */
+html body .t-Form-fieldContainer--floatingLabel {
+  --a-field-input-background-color: var(--af-surface);
+  --a-field-input-hover-background-color: var(--af-surface);
+  --a-field-input-focus-background-color: var(--af-surface);
+  --a-field-input-hover-text-color: var(--af-text);
+  --a-field-input-focus-text-color: var(--af-text);
+}
+html body .t-Form-fieldContainer--floatingLabel :is(.t-Form-labelContainer,.t-Form-label,.a-Form-label),
+html body .t-Form-fieldContainer--floatingLabel:hover :is(.t-Form-labelContainer,.t-Form-label,.a-Form-label),
+html body .t-Form-fieldContainer--floatingLabel:focus-within :is(.t-Form-labelContainer,.t-Form-label,.a-Form-label),
+html body .t-Form-fieldContainer--floatingLabel.is-active :is(.t-Form-labelContainer,.t-Form-label,.a-Form-label) {
+  background: transparent !important;
+  box-shadow: none !important;
+}
 html body .t-Form-fieldContainer:focus-within .t-Form-label { color: var(--af-primary) !important; }
 html body .t-Form-fieldContainer .t-Form-error { color: var(--af-danger) !important; }
 html body .t-Form-fieldContainer :is(.t-Form-itemText,.t-Form-inlineHelp) { color: var(--af-text-3) !important; }
