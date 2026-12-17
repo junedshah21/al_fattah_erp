@@ -1,4 +1,4 @@
-/* Al Fattah ERP Development — Universal Theme contrast/shell patch v1.2 (pending sidebar hover follow-up)
+/* Al Fattah ERP Development — Universal Theme contrast/shell patch v1.2 (pending sidebar hover and submenu follow-ups)
    Load AFTER aferp.css/aferp.min.css. Uses existing light/dark brand tokens.
    Presentation only: no database, authentication or business logic changes. */
 html:root {
@@ -30,16 +30,27 @@ html body .t-TreeNav .a-TreeView-content .fa {
 }
 /* Hosted QA: hovering Admin preview exposed UT's dark full-width row
    behind the inset, rounded content. Keep the decorative row transparent
-   unless selected/current; tint only its content on pointer or keyboard focus. */
+   in every state; tint only its content on pointer, keyboard focus or selection. */
+html body .t-TreeNav .a-TreeView-node,
+html body .t-TreeNav .a-TreeView-node > ul {
+  border-inline-start-color: transparent !important;
+}
 html body .t-TreeNav .a-TreeView-row,
-html body .t-TreeNav .a-TreeView-row:is(:hover,.is-hover,.is-focused) {
+html body .t-TreeNav .a-TreeView-row:is(:hover,.is-hover,.is-focused,.is-selected,.is-current,.is-current--top) {
   background: transparent !important;
+  border-inline-start-color: transparent !important;
+  box-shadow: none !important;
+}
+html body .t-TreeNav .a-TreeView-row::before,
+html body .t-TreeNav .a-TreeView-row::after {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
 }
 html body .t-TreeNav .a-TreeView-content:is(:hover,:focus-within,.is-hover,.is-focused),
 html body .t-TreeNav .a-TreeView-row:is(:hover,.is-hover,.is-focused) ~ .a-TreeView-content {
   background: var(--af-nav-hover-bg) !important;
 }
-html body .t-TreeNav .a-TreeView-row:is(.is-selected,.is-current,.is-current--top),
 html body .t-TreeNav .a-TreeView-content:is(.is-selected,.is-current,.is-current--top),
 html body .t-TreeNav .a-TreeView-row:is(.is-selected,.is-current,.is-current--top) ~ .a-TreeView-content {
   background: var(--af-nav-active-bg) !important;
@@ -50,7 +61,46 @@ html body .t-TreeNav .a-TreeView-row:is(.is-selected,.is-current,.is-current--to
   color: var(--af-nav-active-text) !important;
 }
 html body .t-TreeNav .a-TreeView-label { font-weight: 500; }
-html body .t-TreeNav .a-TreeView-label:focus-visible { outline: 2px solid var(--af-focus); outline-offset: -2px; }
+/* Hosted QA, Pricing Management (page 8040): keep nested entries readable,
+   isolate the active item, and avoid a native rectangle around its text. */
+html body .t-TreeNav .a-TreeView-node:not(.a-TreeView-node--topLevel) > .a-TreeView-content {
+  border-radius: var(--af-radius-sm);
+}
+html body .t-TreeNav .a-TreeView-node:not(.a-TreeView-node--topLevel) > .a-TreeView-content .a-TreeView-label {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  line-height: 1.35;
+}
+/* Keep a visible keyboard focus indication, but around the complete menu
+   item rather than only its text. Older browsers keep the label outline. */
+html body .t-TreeNav .a-TreeView-label:not(:focus-visible) {
+  outline: none !important;
+  box-shadow: none !important;
+}
+html body .t-TreeNav .a-TreeView-label:focus-visible {
+  outline: 2px solid var(--af-focus) !important;
+  outline-offset: -2px;
+}
+@supports selector(:has(:focus-visible)) {
+  html body .t-TreeNav .a-TreeView-content:has(.a-TreeView-label:focus-visible) {
+    outline: 2px solid var(--af-focus) !important;
+    outline-offset: -2px;
+  }
+  html body .t-TreeNav .a-TreeView-content:has(.a-TreeView-label:focus-visible) .a-TreeView-label:focus-visible {
+    outline: none !important;
+    box-shadow: none !important;
+  }
+}
+html body .t-TreeNav .a-TreeView-content:focus-visible,
+html body .t-TreeNav:focus-visible .a-TreeView-content.is-focused,
+html body .t-TreeNav .a-TreeView:focus-visible .a-TreeView-content.is-focused,
+html body .t-TreeNav .a-TreeView:focus-visible .a-TreeView-row.is-focused ~ .a-TreeView-content {
+  outline: 2px solid var(--af-focus) !important;
+  outline-offset: -2px;
+}
 /* Floating and standard labels: do not alter native positioning or validation. */
 html body .t-Form-fieldContainer :is(.t-Form-label,.t-Form-labelContainer,.a-Form-label) {
   color: var(--af-text-2) !important;
