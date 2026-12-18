@@ -1,117 +1,182 @@
-# Purchase Management — incremental installation into Application 165858
+# Purchase Management: installing into your hosted Application 165858 (apex.oracle.com)
 
 Package: `AL_FATTAH_PURCHASE_PURCHASE-DEV-1.0` (built by `tools/afgen/purchase_package.py`).
-Target: workspace LABAIK, parsing schema WKSP_LABAIK, Application 165858 (alias AL-FATTAH-DEV).
+Target: apex.oracle.com, workspace LABAIK, parsing schema WKSP_LABAIK, Application 165858 (alias AL-FATTAH-DEV).
 
-This installs Purchase *into* the existing application. Application 165858 is never deleted or
-recreated. Configuration pages, Configuration records and existing settings are not changed. Every database script
-is additive: it creates missing objects only and never drops, truncates or alters existing ones.
+This procedure uses only the two tools apex.oracle.com gives you: **SQL Workshop** (for database scripts)
+and **App Builder** (for the APEX pages). It needs no SQLcl, no database connection from outside and no
+paid service. Application 165858 is not deleted, replaced or reinstalled:
+- The database scripts only add objects. They never drop, truncate or alter existing ones.
+- The App Builder step imports a *component* file into the existing application. It creates or replaces
+  only the components it names: the 101 Purchase pages (30000–30205), page 2 (Modules) and the navigation menu.
+- Page 1, the Configuration pages, the other shared components, the application settings and all
+  Configuration records stay as they are.
 
-## What the package changes
+## What changes
 
-| Area | Change | Existing content |
+| Area | Change | What stays as it is |
 |---|---|---|
-| Database (WKSP_LABAIK) | 22 shared foundation tables (items, warehouses, cost centres, budgets…), 43 `AFD_PUR_*` tables, 6 packages, 23 views, 120 triggers (100 audit, 20 guard) | Untouched. 17 Configuration tables are *read* as masters (P00 checks they exist). |
-| Reference data | 11 Purchase document types added to the Configuration table `AFD_CFG_DOCUMENT_TYPES` and 11 Incoterms® 2020 codes, inserted only where missing. Numbering rows are added to `AFD_CFG_DOCUMENT_SEQUENCES` the first time a company creates each Purchase document type | Existing rows are never updated or deleted. P99 leaves these added Configuration rows in place |
-| APEX pages | 100 new pages 30000–30205 | No existing page id is reused |
-| APEX navigation menu | 23 Purchase entries added (97 → 120 entries) | Imported as one list file: see step 3 preflight |
-| APEX page 2 (Modules) | Purchase card becomes available | Imported as one page file: see step 3 preflight |
-| Static files | `css/aferp-modules.css` and `css/aferp-modules.min.css` added | Existing static files and application CSS settings are not changed |
+| Database (WKSP_LABAIK) | 24 shared foundation tables (items, warehouses, cost centres, budgets, AI tool catalog and call log…), 43 `AFD_PUR_*` tables, 10 packages, 23 views, 122 triggers (100 audit, 22 guard) | All existing tables. 17 Configuration tables are *read* as masters (P00 checks that they exist). |
+| Reference data | 11 Purchase document types in `AFD_CFG_DOCUMENT_TYPES`, 11 Incoterms® 2020 codes and 5 read-only AI tool descriptions, inserted only where missing | Existing rows are never updated or deleted. |
+| APEX pages | 101 new pages, 30000–30205 | No existing page id is reused. |
+| APEX navigation menu | 23 Purchase entries added | The other entries are unchanged (the import contains them unchanged). |
+| APEX page 2 (Modules) | The Purchase card becomes available | Imported as one page. |
+| Static files | `css/aferp-modules.css` and `css/aferp-modules.min.css` | Other static files and the application CSS settings are not changed. |
 
-Page 1 (Home), application attributes, authentication, authorization schemes, LOVs, templates and all other
-pages are **not** imported.
+## Before you start
+- Unzip the package on your computer. The steps below name files inside it.
+- Sign in to the LABAIK workspace on apex.oracle.com as a developer.
+- Allow about one hour. Do the steps in order, and do not skip a check. If a check fails, stop
+  and send the output. Running a step again is safe, but do not continue past a failed check.
 
-## Steps
+## Step-by-step
 
-### 1. Back up (owner)
-1. App Builder → Application 165858 → Export/Import → Export. Keep the file.
-2. Note the current page count (App Builder shows it) and the navigation menu entry count.
+### Step 1: Back up the application (App Builder)
+1. App Builder → Application 165858 → **Export / Import** → **Export**.
+2. Keep the downloaded file somewhere safe. It is a safety copy only; this procedure never asks you to import it.
 
-### 2. Database (SQL Workshop → SQL Scripts, or SQLcl/SQL*Plus as WKSP_LABAIK)
-Run in this order. In SQLcl/SQL*Plus each script stops at the first error. SQL Workshop lists errors in the
-run results; if any appear, stop and send the results.
+### Step 2: Take the "before" snapshot (SQL Workshop, read only)
+1. SQL Workshop → **SQL Scripts** → **Upload** `sql/A06_PRESERVATION_SNAPSHOT_READ_ONLY.sql` → **Run** → **Run Now**.
+2. Open the result (**View Results**). Copy all output lines into a text file named `snapshot-0-before.txt`.
 
-| Order | Script | Purpose |
-|---|---|---|
-| 1 | `sql/P00_PREFLIGHT_READ_ONLY.sql` | Read only: schema, required Configuration tables, existing Purchase objects |
-| 2 | `sql/P10_SHARED_FOUNDATIONS.sql` | Shared item/warehouse/budget foundations (create if missing) |
-| 3 | `sql/P20_PURCHASE_TABLES.sql` | Purchase tables, constraints, indexes |
-| 4 | `sql/P30_PACKAGES_AND_VIEWS.sql` | AFD_CORE, AFD_PUR, AFD_PUR_SRC, AFD_PUR_RCV, AFD_PUR_AP, AFD_PUR_UI, guards, views |
-| 5 | `sql/P35_AUDIT_TRIGGERS.sql` | Audit and row-level company authorization triggers |
-| 6 | `sql/P40_REFERENCE_DATA.sql` | Purchase document types and Incoterms codes (insert where missing) |
-| 7 | `sql/P60_SYNTHETIC_DEMO_DATA.sql` | Optional: synthetic company AFPDEMO with labelled sample records |
-| 8 | `sql/P90_POST_INSTALL_VERIFY.sql` | Read only: must end with `RESULT: Purchase database layer verified.` |
+The snapshot lists one line per item, with a hash of its contents: 35 kinds of shared components, every page below 30000, and every non-Purchase table (row count plus content hash). It changes nothing.
 
-`P80_FUNCTIONAL_TESTS.sql` is for development databases: it runs 116 business-rule tests and rolls all
-test data back. `P99_ROLLBACK_EMPTY_INSTALL.sql` removes Purchase objects **only while every Purchase table
-is empty**; it refuses otherwise and never touches Configuration objects.
+### Step 3: Install the database layer (SQL Workshop → SQL Scripts)
+Upload and run each script in this order. For each run, the **Errors** column must show 0. If it does not,
+open the results and stop.
 
-### 3. APEX preflight (read only)
-Run `sql/A05_APEX_PREFLIGHT_READ_ONLY.sql` in SQL Workshop. It checks:
-- application 165858 exists and the APEX release reads APEXlang files (26 or later)
-- whether Purchase pages already exist (first install or upgrade)
-- the 112 non-Purchase pages other than page 2 match the repository build (content signature)
-- the navigation menu and page 2 have not been edited in App Builder
-- the page group, authorization scheme and Universal Theme templates the Purchase pages use exist
-- whether the module stylesheets are uploaded
+| Order | Script | What it does | Check |
+|---|---|---|---|
+| 1 | `sql/P00_PREFLIGHT_READ_ONLY.sql` | Read only: schema, Configuration tables, existing objects | No `STOP:` line |
+| 2 | `sql/P10_SHARED_FOUNDATIONS.sql` | Shared foundation tables (create if missing) | Errors 0 |
+| 3 | `sql/P20_PURCHASE_TABLES.sql` | Purchase tables, constraints, indexes | Errors 0 |
+| 4 | `sql/P30_PACKAGES_AND_VIEWS.sql` | Packages (AFD_CORE, AFD_PRINT, AFD_AI, AFD_PUR, AFD_PUR_SRC, AFD_PUR_RCV, AFD_PUR_AP, AFD_PUR_UI, AFD_PUR_PRINT, AFD_PUR_AI), guards, views | Errors 0 |
+| 5 | `sql/P35_AUDIT_TRIGGERS.sql` | Audit and company-authorization triggers | Errors 0 |
+| 6 | `sql/P40_REFERENCE_DATA.sql` | Document types, Incoterms, AI tool catalog (insert where missing) | Errors 0 |
+| 7 | `sql/P60_SYNTHETIC_DEMO_DATA.sql` | **Optional.** Synthetic company AFPDEMO with labelled sample records and two demo print templates | Errors 0 |
+| 8 | `sql/P90_POST_INSTALL_VERIFY.sql` | Read only | Last line `RESULT: Purchase database layer verified.` |
 
-Continue only when it prints `RESULT: ready for the Purchase APEX import.` On any `STOP` line, do not
-import. Send the full output instead: it is the one piece of information needed to adapt the import.
+Notes:
+- SQL Scripts skips SQL*Plus-only commands such as `set` and `prompt` and lists them as ignored. That is expected.
+- Do not run `P80_FUNCTIONAL_TESTS.sql` or `P99_ROLLBACK_EMPTY_INSTALL.sql` here. P80 is for development
+  databases. P99 is only for removing an empty installation.
+- Then run A06 again and save its output as `snapshot-1-after-database.txt`. Compared with snapshot 0, only `DATA|`
+  lines may differ:
+  - new lines for the newly created shared tables;
+  - `AFD_CFG_DOCUMENT_TYPES` with 11 more rows;
+  - if you ran P60, the synthetic company rows (`AFD_SAAS_COMPANIES`, branches, departments, financial years,
+    exchange rates, tax codes, approval workflow and levels, document sequences, document templates).
 
-### 4. Static files (App Builder, manual)
-Shared Components → Static Application Files → Upload `static-files/css/aferp-modules.css` and
-`static-files/css/aferp-modules.min.css` into directory `css/`. Do not change existing files or the
-application CSS settings. Purchase pages load the stylesheet themselves.
+  No `APEX|` or `PAGE|` line may change.
 
-### 5. APEX components
-Import exactly the files listed in `apex/IMPORT_FILES.txt` from the complete application folder `apex/app`.
+### Step 4: APEX preflight (SQL Workshop, read only)
+Run `sql/A05_APEX_PREFLIGHT_READ_ONLY.sql` the same way. Continue only if it ends with
+`RESULT: ready for the Purchase APEX import.` A `STOP` line means that something in 165858 differs from
+what the package expects (for example, the navigation menu was edited in App Builder). Do not import in that case.
+Send the output instead.
 
-**Route A: SQLcl (verified).** This needs a SQLcl connection to the workspace schema. From inside `apex/app`:
+### Step 5: Static files (App Builder)
+Shared Components → **Static Application Files**:
+- If `css/aferp-modules.css` is not listed yet, click **Create File** and upload
+  `static-files/css/aferp-modules.css`, with the directory set to `css`. Do the same for `aferp-modules.min.css`.
+- If the files are already listed (an earlier installation), open each one and replace its content with the new
+  file.
 
-```
-sql WKSP_LABAIK@<connect-string>
-apex import -input "<full path to apex/app>" -id 165858 -alias al-fattah-dev -workspace LABAIK -files "pages/p30*.apx shared-components/lists/navigation-menu.apx pages/p00002-eval-2.apx"
-```
+Do not change other files or the application's CSS settings.
 
-The `-files` list must be a single quoted string and the command must be run from inside the folder.
+### Step 6: Import the Purchase components (App Builder)
+1. App Builder → **Import**.
+2. Drag in `apex/PURCHASE_COMPONENTS_165858.sql`.
+   - **File type:** *Application, Page or Component Export*.
+   - Click **Next**.
+3. App Builder shows **Import Application Components**. In **Import Into Application**, make sure that
+   **165858** is selected. Click **Next** or **Install**.
+4. The confirmation page **Replace Components** names the application. Check that it says
+   **Application 165858**, then click **Replace Application Components**.
+5. Wait until App Builder shows **"Application components successfully imported."** In testing this took
+   20–50 seconds.
 
-**Route B: App Builder (not verified).** APEX 26.2 App Builder import of a *partial* APEXlang ZIP into an
-existing application was not tested: no App Builder developer account was available in the test instance.
-Do not use App Builder "Replace existing application" with the full ZIP as a shortcut. It replaces every
-page and shared component of 165858. See "Owner decision" below.
+This file replaces only the components listed in its header: page 2, the Purchase pages and the navigation
+menu. Every other reference is looked up by name in your application. The file contains no application
+id, workspace id or component id of another environment.
 
-Not available: the PL/SQL API `apex_application_install.install` rejects APEXlang file sets, even a
-complete unmodified export. This was tested on APEX 26.2. Classic SQL page exports from another
-environment are not portable either, because component ids differ between imports. Both were tested,
-and neither is offered.
+Do **not** import the full application ZIP and do **not** use "Replace existing application". Neither is needed.
 
-### 6. Verify
-1. Run `sql/A05_APEX_PREFLIGHT_READ_ONLY.sql` again. It should report 100 Purchase pages, 120 menu entries
-   and an unchanged signature for the non-Purchase pages.
-2. Sign in, open **Purchase** from the menu and the Modules page. In light and dark theme, check the
-   workspace KPIs, a requisition, an order and the approval inbox.
-3. Optional on a test instance (never against production): the browser tests in `tests/`, described in TEST_RESULTS.md.
+### Step 7: Take the "after" snapshot and compare (SQL Workshop, read only)
+Run A06 again and save the output as `snapshot-2-after-apex.txt`. Compare it with
+`snapshot-1-after-database.txt` in any text-compare tool on your computer. Only these lines may differ:
+- `APEX|APEX_APPLICATION_LISTS|…` (the navigation menu content)
+- `APEX|APEX_APPLICATION_LIST_ENTRIES|…` (23 more entries)
+- `PAGE|2|…` (Modules)
 
-## Owner decision needed (one request)
-Before step 5, tell us which applies:
-1. **SQLcl can connect to WKSP_LABAIK** (for example an Autonomous Database with a wallet). Use Route A.
-2. **Only App Builder is available** (apex.oracle.com does not accept direct database connections). Then
-   either provide a temporary App Builder developer login on a *copy* of 165858, so the partial ZIP import
-   can be verified first, or approve a full-application replacement. Only consider replacement after A05
-   shows an identical signature (no OK/STOP differences) and with the step-1 export kept. It keeps all table data.
+Every other `APEX|`, every other `PAGE|` line (all Configuration pages and page 1) and every `DATA|` line must be
+identical.
 
-## Recovery
-- APEX: re-import the step-1 export into 165858.
-- Database: Purchase objects are separate from Configuration objects. `P99_ROLLBACK_EMPTY_INSTALL.sql`
-  removes them while they hold no records. With records present, keep the objects: the Purchase pages
-  can be removed from the application without data loss.
+### Step 8: Check the result
+1. Run A05 again. It reports 101 Purchase pages and an unchanged signature for the non-Purchase pages.
+2. Sign in to the application. Then check:
+   - **Purchase** appears in the menu and on the Modules page.
+   - In the light and dark themes, open the Purchase workspace, a requisition, an order and the approval inbox.
+   - On an order, click **Print**. The print page names the layout it used.
+   - Purchase setup → **AI assistant readiness** says *No AI service is connected*.
+   - On a list such as Purchase orders, use Actions → Download → CSV.
+3. Configuration pages: open a few you use often (for example Companies, Currencies, Document templates).
+   They should look and behave as before.
+
+## Print templates
+Purchase documents print through the Configuration table **Document templates**, which pages 1360 and 1361 maintain.
+- **Without an active template:** a document type prints with the built-in layout.
+- **With templates:** for each company and document type, the print page uses the **Active** template that
+  best matches the session language. The order is: exact language, then main language, then English. Within a
+  language, the highest version is used.
+- **Placeholders:** the Template placeholders section on the print page lists every placeholder, such as
+  `{{doc_no}}`, `{{supplier_name}}`, `{{details}}`, `{{lines}}` and `{{totals}}`.
+- **Escaping:** text in a template is escaped. HTML typed into a template shows as text.
+
+Page 1360 still says "Stored template text only. No rendering or delivery is enabled." That text belongs to the
+Configuration module and is left unchanged. Rendering now happens in Purchase printing. Delivery (e-mail, PDF
+service) is still not enabled.
+
+## Self-approval
+Self-approval is meant for single-person evaluation. The company setting is **off** by default. When it is on,
+it applies only while **no other user** holds approver or administrator access to that company. As soon as a
+second approver exists, segregation of duties is enforced whatever the setting says. Only the synthetic demo
+company AFPDEMO (P60) has it on.
+
+## AI assistant readiness
+The database holds a catalog of 5 read-only Purchase tools. Each tool checks the user's company access, and every
+call is logged as metadata only. No inputs or results are stored. No AI service is connected and nothing calls
+outside the database. The **AI assistant readiness** page under Purchase setup can preview the tools. Connecting a
+real assistant would need a separate, approved decision covering the provider, network access and credentials.
+
+## If something goes wrong
+- Stop at the first failed check and send the output of that step. Do not continue to the next step.
+- Database: Purchase objects are separate from Configuration objects. Running a script again is safe, because it
+  creates only what is missing.
+- APEX: App Builder reports an error if the component import fails. Send the message. The Configuration pages and
+  page 1 are not part of the import.
+- The step 1 export stays your safety copy.
 
 ## Platform restrictions in this edition
-- DBMS_CRYPTO is unavailable. Supplier bank accounts keep only the last four digits; no full account
-  numbers are stored.
-- No e-mail, payment, bank, ledger or external API calls. Finance, Inventory and payments receive
+- DBMS_CRYPTO is unavailable. Supplier bank accounts keep only the last four digits; full account numbers
+  are never stored.
+- There are no e-mail, payment, bank, ledger or external API calls. Finance, Inventory and payments receive
   *pending integration events* only (screen 30202). No stock balances, postings or settlements are created.
-- Notifications are in-application only (screen 30204).
+- Notifications appear only inside the application (screen 30204).
 - No paid AI services are used or enabled.
-- Tax rates come from the Configuration tax codes. No jurisdiction-specific tax engine or e-invoicing
-  compliance is claimed.
+- Tax rates come from the Configuration tax codes. No jurisdiction-specific tax engine or e-invoicing compliance
+  is claimed.
+
+## What was verified, and where
+- **Locally verified** on Oracle Database 23ai Free with APEX 26.2 and an isolated copy (965858) of the application:
+  - every step above, including the App Builder component import with a temporary local developer account;
+  - the A06 comparison;
+  - the browser tests.
+
+  See TEST_RESULTS.md.
+- **Not run on apex.oracle.com:** the package was not installed on your hosted workspace, because this
+  environment cannot reach apex.oracle.com. In particular, two limits there were not tested:
+  - the hosted SQL Scripts upload limit (the largest script, P30, is about 0.3 MB);
+  - the App Builder import limit (the component file is about 3.4 MB).
+
+  If either upload is refused, send the message.

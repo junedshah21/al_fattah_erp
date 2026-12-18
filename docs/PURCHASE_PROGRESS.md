@@ -9,9 +9,10 @@ follows the 55-item scope and the engineering, testing and installation sections
 | Milestone | Status | Evidence |
 |---|---|---|
 | Source implementation complete | **Complete for the eligible scope below**, with the partial items listed | this document |
-| Database compilation verified | **Done (local)** | Oracle 23ai Free: P00–P60 without errors; P90 "Purchase database layer verified", 0 invalid objects |
-| Automated testing complete | **Done (local)** | TEST_RESULTS.md: P80 116/0, browser workflow, crawl, security, UI/mobile/PWA |
-| Hosted installation complete | **Not started** | needs the owner steps in PURCHASE_INSTALLATION.md; no hosted access from this environment |
+| Database compilation verified | **Done (local)** | Oracle 23ai Free: P00–P60 without errors; P90 "Purchase database layer verified" (67 tables, 10 packages), 0 invalid objects |
+| Automated testing complete | **Done (local)** | TEST_RESULTS.md: P80 162/0, browser workflow, closure (print, AI, downloads), two-user isolation, crawl, security, UI/mobile/PWA; all 101 Purchase pages opened |
+| Installation method verified | **Done (local)** | App Builder component import of `PURCHASE_COMPONENTS_<app>.sql` into the existing application, verified on the isolated copy 965858 with a temporary local developer account: only the expected components changed (A06), 0 differences from the SQLcl route |
+| Hosted installation complete | **Not started** | owner steps in PURCHASE_INSTALLATION.md (SQL Workshop + App Builder only); apex.oracle.com is not reachable from this environment |
 | Hosted functional acceptance complete | **Not started** | after hosted installation |
 | Commercial SaaS production readiness | **Not ready** | see "Commercial prerequisites" |
 
@@ -77,9 +78,9 @@ Legend: **B** = exercised end to end in the browser workflow test. **P** = cover
 | 50 | Procurement reports | Implemented | 30200–30205 with downloads (authorization `page-export`) | O |
 | 51 | Procurement analytics | Implemented (basic) | spend and status analytics on 30200 | O |
 | 52 | Procurement audit | Implemented | 30203 history, 30205 audit trail, audit triggers on 100 tables | P O |
-| 53 | Print and document templates | **Partial** | printable purchase order (30055). Configurable document templates are not implemented | B |
+| 53 | Print and document templates | Implemented | 30055 prints all 12 Purchase document types through the shared renderer AFD_PRINT and the Configuration document templates (1360/1361): active template by company, type, language and version; built-in layout otherwise; escaped placeholders. No PDF or e-mail delivery | B P |
 | 54 | Mobile and PWA | Implemented (shared app PWA) | responsive pages, mobile navigation, manifest and service worker | UI test |
-| 55 | Future AI assistant readiness | **Not implemented** | structured packages, views and an integration event queue only; no AI service connected (paid AI not activated) | — |
+| 55 | Future AI assistant readiness | Implemented (readiness only) | AFD_AI_TOOLS catalog (5 read-only Purchase tools), AFD_AI.invoke with company capability checks, metadata-only AFD_AI_CALL_LOG, page 30142. No AI service connected, no outbound calls, paid AI not activated | B P |
 
 ## Defects found and fixed while testing (this phase)
 - Approval dialog reused its request key: a second approval in one session was refused.
@@ -101,20 +102,46 @@ Legend: **B** = exercised end to end in the browser workflow test. **P** = cover
   so it failed once the browser tests had created payment requests with the same ids. The query now filters
   on document type and event type (test defect only; no product change).
 
+## Closure phase (hosted installation readiness)
+- **Installation route:** App Builder → Import of one component file (`apex/PURCHASE_COMPONENTS_165858.sql`) into the
+  existing application, built from the APEXlang compiler output (`purchase_apex_sql.py`, `capture_apexlang_plsql.sh`).
+  App Builder does not accept APEXlang ZIP subsets or single `.apx` files (tested). Verified on copy 965858,
+  including the static stylesheet upload through Static Application Files (`t_appbuilder_static_css.js`); after
+  it, the workflow, security, UI, closure and crawl suites passed on the copy as on 165858.
+- **Print templates:** item 53 above. A defect found while building it (infinite loop on a template without
+  placeholders) was fixed before release; P80 covers selection, escaping, fallback and company refusal.
+- **AI readiness:** item 55 above.
+- **Self-approval safeguard:** `AFD_CORE.self_approval_effective` — the setting applies only while no other user holds
+  approver/administrator access to the company (approvals and supplier approval). Default stays `N`; only the
+  synthetic AFPDEMO company sets `Y`.
+- **Defect fixed:** `AFD_PUR_UI.status_of('RETURN_NOTE')` did not restrict to the user's companies.
+- **Page count:** 101 Purchase pages (30142 AI readiness added; 30055 changed from the order-only print page to the
+  generic print page). Earlier reports said 100 pages, "94 crawled + 7 by
+  the workflow"; the list of 7 wrongly included 30045, which the crawl reaches — the correct split was 94 + 6.
+  Now: 95 crawled + 6 by other suites (30047, 30048, 30049, 30053, 30074, 30093); APEX activity log: 101 of 101 viewed.
+- **Application 165858 admits only `AFERP_DEV_OWNER`** (Phase 01 owner-only authorization and login check; unchanged).
+  Two-user browser isolation therefore runs on the copy 965858 with a local test-only variant that also admits
+  QA_NORTH and QA_SOUTH (`tests/e2e/make_qa_multiuser_copy.py`); 165858 refusing both users is itself tested.
+
 ## Commits on `feat/purchase-management`
 1c86a98 database layer · bb6368d reference/synthetic data and P80 · 41e21e2 row-level company authorization ·
 a85bf77 shared module stylesheet · dcb0956 APEX pages · 978b0a2 browser workflow test and fixes ·
 70e138a currency defaults, dialog refresh · bd593ee weighted RFQ and delivery split tests ·
 040a8ec browser security tests · aecefe0 KPI fix and UI/mobile/PWA test · 56476a3 page 1 untouched, APEX preflight ·
-4638a9d invoice currency fix · later commits: P80 query fix, installation package and documents (see `git log`).
+4638a9d invoice currency fix · 03d1e9d P80 query fix · 88715f0 installation package and documents ·
+449e0ac App Builder component import route and A06 snapshot · 72bbfa6 print templates, AI readiness, self-approval
+safeguard · f1707f8 print and AI pages · 6d854c2 closure and isolation browser tests · later: package and documents (`git log`).
 
 ## Known limitations
-- Hosted workspace not installed or tested. The App Builder partial-import route is unverified (see installation guide).
+- Hosted workspace not installed or tested from here (no access to apex.oracle.com). Hosted upload size limits for
+  SQL Scripts (largest script about 0.3 MB) and App Builder import (component file about 3.4 MB) are not verified.
 - DBMS_CRYPTO unavailable: bank accounts keep only the last four digits.
 - No e-mail, payments, ledger postings, stock balances or external APIs. Integration events wait in 30202.
 - Approval routing uses the Configuration approval workflows. Segregation of duties blocks self-approval by
   default (setting `self_approval = 'N'`). The synthetic company AFPDEMO sets `self_approval = 'Y'` (P60) so that
-  the single development owner can run the workflows; keep `N` for any real company.
+  the single development owner can run the workflows. Even when set, it is ignored as soon as a second person holds
+  approver or administrator access to the company.
+- Print delivery (PDF generation, e-mail) is not enabled; printing uses the browser.
 - Interactive grids are not used. Line maintenance uses modal forms.
 - Interactive report searches persist per session (standard APEX behaviour).
 
