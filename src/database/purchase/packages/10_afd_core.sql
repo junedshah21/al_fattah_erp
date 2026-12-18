@@ -15,6 +15,11 @@ create or replace package AFD_CORE authid definer as
   function  has_access_y(p_company_id in number, p_capability in varchar2) return varchar2;
   procedure assert_access(p_company_id in number, p_capability in varchar2);
   procedure assert_any(p_company_id in number, p_caps in varchar2);
+  -- Row-level tenant check used by table triggers for writes made from application sessions
+  -- (forms) or by PL/SQL acting as a named test user. Installer and batch sessions are not affected.
+  procedure check_row_access(p_company_id in number, p_capability in varchar2 default 'VIEWER');
+  -- Access grants: the acting user needs an administrator grant other than the grants being changed.
+  procedure check_grant_change(p_company_id in number, p_changed_ids in varchar2);
   function  company_ids_csv(p_capability in varchar2 default 'VIEWER') return varchar2;
 
   procedure fail(p_message in varchar2, p_code in pls_integer default -20000);
@@ -119,6 +124,34 @@ create or replace package body AFD_CORE as
     if not has_access(p_company_id, p_capability) then
       raise_application_error(-20100, 'You are not authorized to perform this action for the selected company ('
         || lower(replace(p_capability, '_', ' ')) || ' access required).');
+    end if;
+  end;
+
+  procedure check_row_access(p_company_id in number, p_capability in varchar2 default 'VIEWER') is
+  begin
+    if p_company_id is null or (sys_context('APEX$SESSION','APP_USER') is null and g_test_user is null) then
+      return;
+    end if;
+    if not has_access(p_company_id, p_capability) then
+      raise_application_error(-20100, case when upper(p_capability) = 'VIEWER'
+        then 'You are not authorized to change data of this company.'
+        else 'You are not authorized to change this data (' || lower(replace(p_capability, '_', ' ')) || ' access required).' end);
+    end if;
+  end;
+
+  procedure check_grant_change(p_company_id in number, p_changed_ids in varchar2) is
+    n pls_integer;
+    u varchar2(255) := app_user;
+  begin
+    if p_company_id is null or (sys_context('APEX$SESSION','APP_USER') is null and g_test_user is null) or u = c_owner then
+      return;
+    end if;
+    select count(*) into n from AFD_SEC_USER_ACCESS a
+     where a.user_name = u and a.company_id = p_company_id and a.module_code = 'PURCHASE' and a.status = 'ACTIVE'
+       and a.capability = 'ADMIN'
+       and a.access_id not in (select to_number(column_value) from table(apex_string.split(p_changed_ids, ',')));
+    if n = 0 then
+      raise_application_error(-20100, 'Access grants can be changed only by a Purchase administrator of the company.');
     end if;
   end;
 

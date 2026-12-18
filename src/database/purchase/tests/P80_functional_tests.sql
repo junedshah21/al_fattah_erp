@@ -528,6 +528,30 @@ begin
   chk('views isolate other companies (PO)', num('select count(*) from AFD_PUR_PO_V where company_id = ' || co) = 0);
   chk('views isolate other companies (inbox)', num('select count(*) from AFD_APPROVAL_INBOX_V where company_id = ' || co) = 0);
 
+  ---------------------------------------------------------------- direct table writes (forms) and tenant boundary
+  section('Row-level company authorization');
+  begin savepoint t; insert into AFD_ITEMS (company_id, item_code, item_name, item_type, base_unit_id) values (co, 'T-X1', 'Cross-tenant item', 'STOCK', u_ea);
+    chk('other company admin cannot write this company''s masters', false);
+  exception when others then rollback to t; chk('other company admin cannot write this company''s masters', sqlcode = -20100, sqlerrm); end;
+  begin savepoint t; update AFD_PUR_ORDERS set notes = 'x' where po_id = po;
+    chk('other company user cannot update this company''s order', false);
+  exception when others then rollback to t; chk('other company user cannot update this company''s order', sqlcode = -20100, sqlerrm); end;
+  as_user('T_BUY');
+  begin savepoint t; insert into AFD_COST_CENTERS (company_id, cost_center_code, cost_center_name) values (co, 'T-CCX', 'Buyer cost centre');
+    chk('setup masters need the administrator capability', false);
+  exception when others then rollback to t; chk('setup masters need the administrator capability', sqlcode = -20100, sqlerrm); end;
+  begin savepoint t; grant_cap('T_BUY', co, 'ADMIN'); chk('users cannot grant themselves access', false);
+  exception when others then rollback to t; chk('users cannot grant themselves access', sqlcode = -20100, sqlerrm); end;
+  begin savepoint t; update AFD_PUR_ORDERS set company_id = co2 where po_id = po; chk('records cannot move to another company', false);
+  exception when others then rollback to t; chk('records cannot move to another company', sqlcode = -20100, sqlerrm); end;
+  begin savepoint t; insert into AFD_PUR_PRICE_LISTS (company_id, supplier_id, price_list_code, currency_code, valid_from)
+    values (co, s1, 'T-PLX', 'AED', trunc(sysdate)); rollback to t; chk('buyers maintain price lists', true);
+  exception when others then rollback to t; chk('buyers maintain price lists', false, sqlerrm); end;
+  as_user('T_ADM');
+  begin savepoint t; grant_cap('T_NEW', co, 'VIEWER'); insert into AFD_PROJECTS (company_id, project_code, project_name) values (co, 'T-PX', 'Admin project');
+    rollback to t; chk('administrators grant access and maintain masters', true);
+  exception when others then rollback to t; chk('administrators grant access and maintain masters', false, sqlerrm); end;
+
   ---------------------------------------------------------------- done
   AFD_CORE.set_test_user(null);
   rollback to suite_start;

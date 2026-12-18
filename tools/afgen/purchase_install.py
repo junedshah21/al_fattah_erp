@@ -108,6 +108,19 @@ def guarded(sql):
             f"  else dbms_output.put_line('kept existing {kind.lower()} {name}'); end if;\nend;\n/\n")
 
 
+# Capability needed to write a table directly from an application session (forms). Tables not
+# listed need any Purchase access to the row's company; AFD_SEC_USER_ACCESS has its own guard.
+ADMIN_TABLES = {"AFD_ITEMS", "AFD_ITEM_CATEGORIES", "AFD_WAREHOUSES", "AFD_STORAGE_LOCATIONS", "AFD_COST_CENTERS",
+                "AFD_PROJECTS", "AFD_PAYMENT_TERMS", "AFD_ACCOUNT_REFS", "AFD_PURCHASING_ORGS", "AFD_ITEM_UOM_CONVERSIONS",
+                "AFD_BUDGETS"}
+ROW_CAPABILITY = {**{t: "'ADMIN'" for t in ADMIN_TABLES},
+                  # The settings row is created on first use by any user; changing it needs an administrator.
+                  "AFD_PUR_SETTINGS": "case when inserting then 'VIEWER' else 'ADMIN' end",
+                  "AFD_PUR_PRICE_LISTS": "'BUYER'", "AFD_PUR_PRICE_LIST_LINES": "'BUYER'"}
+NO_ROW_CHECK = {"AFD_SEC_USER_ACCESS"}
+DEFAULT_CAP = "'VIEWER'"
+
+
 def triggers(tables):
     out = []
     for table, pk, has_co, has_audit in tables:
@@ -115,6 +128,11 @@ def triggers(tables):
             continue
         co = ":new.company_id" if has_co else "null"
         co_old = ":old.company_id" if has_co else "null"
+        check = ""
+        if has_co and table not in NO_ROW_CHECK:
+            check = (f"  if updating and AFD_CORE.differs(:new.company_id, :old.company_id) then\n"
+                     f"    raise_application_error(-20100, 'Records cannot be moved to another company.');\n  end if;\n"
+                     f"  AFD_CORE.check_row_access(l_co, {ROW_CAPABILITY.get(table, DEFAULT_CAP)});\n")
         out.append(f"""create or replace trigger {table}_BU
 before update on {table} for each row
 begin
@@ -134,7 +152,7 @@ declare
   l_co number := case when deleting then {co_old} else {co} end;
   l_rv number := case when deleting then :old.row_version else :new.row_version end;
 begin
-  insert into AFD_AUDIT_TRAIL (table_name, row_pk, company_id, operation, row_version, changed_by)
+{check}  insert into AFD_AUDIT_TRAIL (table_name, row_pk, company_id, operation, row_version, changed_by)
   values ('{table}', l_pk, l_co, l_op, l_rv,
           coalesce(sys_context('APEX$SESSION','APP_USER'), sys_context('USERENV','SESSION_USER')));
 end;
@@ -143,7 +161,7 @@ end;
     return "".join(out)
 
 
-PACKAGES = ["AFD_CORE", "AFD_PUR", "AFD_PUR_SRC", "AFD_PUR_RCV", "AFD_PUR_AP"]
+PACKAGES = ["AFD_CORE", "AFD_PUR", "AFD_PUR_SRC", "AFD_PUR_RCV", "AFD_PUR_AP", "AFD_PUR_UI"]
 # Rows the installer itself writes; they do not count as business data for rollback.
 INSTALLER_ROWS = {"AFD_INCOTERMS", "AFD_SCHEMA_COMPONENTS"}
 
