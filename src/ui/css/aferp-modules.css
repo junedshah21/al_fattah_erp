@@ -22,6 +22,8 @@
 
 /* KPI cards used as workbench links. */
 a.af-kpi { text-decoration: none; color: inherit; min-height: 44px; }
+/* The card's corner decoration (.af-kpi::after) stays behind its text. */
+.af-kpi > div, .af-kpi > .af-kpi__icon { position: relative; z-index: 1; }
 a.af-kpi:hover, a.af-kpi:focus-visible { border-color: var(--af-primary); }
 a.af-kpi:focus-visible { outline: 2px solid var(--af-primary); outline-offset: 2px; }
 .af-kpi--attention { box-shadow: inset 4px 0 0 var(--af-primary); }
