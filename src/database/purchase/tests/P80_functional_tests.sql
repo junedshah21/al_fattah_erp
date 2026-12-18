@@ -262,6 +262,7 @@ begin
   AFD_PUR_RCV.receipt_post(grn);
   chk('partial receipt posted', status_of('AFD_PUR_ORDERS', 'po_id', po, 'receipt_status') = 'PARTIAL');
   chk('GRNI accrual event pending in Finance', num('select count(*) from AFD_INTEGRATION_EVENTS where source_doc_id = ' || grn ||
+      ' and source_doc_type = ''GOODS_RECEIPT'' and event_type = ''GRNI_ACCRUAL''' ||
       ' and target_module = ''FINANCE'' and status = ''PENDING''') = 1);
   grn2 := AFD_PUR_RCV.receipt_from_po(po, trunc(sysdate), 'DN-2', 'N');
   update AFD_PUR_RECEIPT_LINES set received_qty = 110 where receipt_id = grn2;   -- 170 > 150 + 10%
