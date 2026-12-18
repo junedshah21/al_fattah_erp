@@ -303,7 +303,7 @@ def ir(ident, title, seq, sql, spec, pk, link=None, export=True, default=None, s
         link_page, link_items = link
     r = X.ir_region(ident, title, seq, sql, columns, pk, link_page=link_page, link_items=link_items, export=export,
                     default_cols=default, sort_col=sort, no_data=no_data or f"No {title.lower()} found.",
-                    region_static_id=static_id, page_id=pid)
+                    region_static_id=static_id, page_id=pid, css_extra=f"af-ir-{ident}")
     return r
 
 
@@ -689,7 +689,8 @@ end;""",
                    "AFD_CORE.can_approve(:P30011_TASK_ID) = 'Y'", None, True),
                   ("reject", "Reject", "AFD_PUR.approval_decide(:P30011_TASK_ID, 'REJECT', :P30011_COMMENTS, :P30011_REQUEST_KEY);",
                    "AFD_CORE.can_approve(:P30011_TASK_ID) = 'Y'", "Reject this document?", False)],
-                 init="if :P30011_REQUEST_KEY is null then :P30011_REQUEST_KEY := 'APPROVAL:' || :P30011_TASK_ID || ':' || rawtohex(sys_guid()); end if;")
+                 init="-- New key on every render: a double submit of this rendering is refused, a later decision is not.\n"
+                      ":P30011_REQUEST_KEY := 'APPROVAL:' || :P30011_TASK_ID || ':' || rawtohex(sys_guid());")
     nav("purchase-inbox", "Approval inbox", 20, 30010)
 
 
@@ -965,7 +966,7 @@ def sourcing():
              actions=[("issue", "Issue to suppliers", "AFD_PUR_SRC.rfq_issue(:P30041_RFQ_ID);", ":P30041_DOC_STATUS = 'DRAFT'", "Issue this RFQ to the invited suppliers?", False),
                       ("close", "Close for responses", "AFD_PUR_SRC.rfq_close(:P30041_RFQ_ID);", ":P30041_DOC_STATUS = 'ISSUED'", "Close the RFQ? No more quotations can be recorded.", False),
                       ("evaluate", "Evaluate quotations", "AFD_PUR_SRC.rfq_evaluate(:P30041_RFQ_ID);", ":P30041_DOC_STATUS in ('CLOSED','EVALUATED')", None, False),
-                      ("award-best", "Award best offers", "AFD_PUR_SRC.award_best(:P30041_RFQ_ID);", ":P30041_DOC_STATUS = 'EVALUATED'", "Award each line to the top-ranked eligible quotation?", False),
+                      ("award-best", "Award best offers", "AFD_PUR_SRC.award_best(:P30041_RFQ_ID);", ":P30041_DOC_STATUS = 'EVALUATED'", "Award each line to the top-ranked eligible quotation and finalize the award?", False),
                       ("finalize", "Finalize award", "AFD_PUR_SRC.rfq_finalize_award(:P30041_RFQ_ID);", ":P30041_DOC_STATUS = 'EVALUATED'", "Finalize the award?", False),
                       ("cancel", "Cancel RFQ", "AFD_PUR_SRC.rfq_cancel(:P30041_RFQ_ID, :P30041_ACTION_NOTE);",
                        ":P30041_DOC_STATUS in ('DRAFT','ISSUED','CLOSED','EVALUATED')", "Cancel this RFQ? Requisition lines return to open.", True)],
@@ -1302,7 +1303,7 @@ begin
   for r in (select * from AFD_PUR_PO_LINES_V where po_id = h.po_id and line_status <> 'CANCELLED' order by line_no) loop
     l := l || '<tr><td>' || r.line_no || '</td><td>' || apex_escape.html(r.item_code) || '</td><td>' || apex_escape.html(r.description) || '</td>'
       || '<td class="af-num">' || r.quantity || '</td><td>' || apex_escape.html(r.unit_code) || '</td>'
-      || '<td class="af-num">' || to_char(r.unit_price, 'FM999G999G999G990D00##') || '</td><td class="af-num">' || nvl(r.discount_pct, 0) || '</td>'
+      || '<td class="af-num">' || to_char(r.unit_price, 'FM999G999G999G990D0099') || '</td><td class="af-num">' || nvl(r.discount_pct, 0) || '</td>'
       || '<td>' || apex_escape.html(r.tax_code) || '</td><td class="af-num">' || to_char(r.line_net, 'FM999G999G999G990D00') || '</td>'
       || '<td>' || to_char(r.need_by_date, 'YYYY-MM-DD') || '</td></tr>';
   end loop;

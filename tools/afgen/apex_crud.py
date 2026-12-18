@@ -61,13 +61,14 @@ def entity_cols(e):
 
 # ------------------------------------------------------------------------------------------------ report
 def ir_region(ident, name, seq, sql_query, columns, pk, link_page=None, link_items=None, export=True,
-              default_cols=None, sort_col=None, no_data="No records yet.", region_static_id=None, page_id=0):
+              default_cols=None, sort_col=None, no_data="No records yet.", region_static_id=None, page_id=0,
+              css_extra=None):
     r = c("region", ident, name=name, type="interactiveReport")
     r.add(g("source", location="localDatabase", type="sqlQuery", sqlQuery=A.sql(sql_query)),
           g("layout", sequence=seq, slot="body"),
           g("appearance", template="@/standard",
             templateOptions=["#DEFAULT#", "t-Region--removeHeader js-removeLandmark", "t-Region--scrollBody"],
-            cssClasses="af-report"))
+            cssClasses="af-report" + (f" {css_extra}" if css_extra else "")))
     if link_page:
         r.add(g("link", linkColumn="customTarget",
                 target={"page": link_page, "items": link_items or {}},
