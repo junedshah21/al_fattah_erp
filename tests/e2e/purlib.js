@@ -15,10 +15,12 @@ const SECRETS = process.env.AF_TEST_SECRETS || path.join(__dirname, '.local');
 let SESSION = null;
 const url = pid => `${BASE}/f?p=${APP}:${pid}:${SESSION}`;
 
-async function signIn(page) {
-  const pw = fs.readFileSync(path.join(SECRETS, 'labaik_pw'), 'utf8').trim();
+// user / pwFile select another synthetic account (pwFile is a file name inside AF_TEST_SECRETS).
+async function signIn(page, { user = USER, pwFile = 'labaik_pw' } = {}) {
+  if (!/^[a-z0-9_]+$/i.test(pwFile)) throw Error('pwFile must be a plain file name');
+  const pw = fs.readFileSync(path.join(SECRETS, pwFile), 'utf8').trim();
   await page.goto(`${BASE}/f?p=${APP}:9999`, { waitUntil: 'domcontentloaded' });
-  await page.fill('#P9999_USERNAME', USER);
+  await page.fill('#P9999_USERNAME', user);
   await page.fill('#P9999_PASSWORD', pw);
   await Promise.all([page.waitForURL(x => !/:9999|\/login/.test(String(x)), { timeout: 60000 }),
                      page.getByRole('button', { name: /sign in/i }).click()]);
