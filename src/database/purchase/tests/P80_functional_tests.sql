@@ -319,6 +319,8 @@ begin
   inv := AFD_PUR_AP.invoice_create(co, s1, 'INV-001/A', trunc(sysdate), 'AED', 31499.84, po);
   begin savepoint t; x := AFD_PUR_AP.invoice_create(co, s1, 'inv 001a', trunc(sysdate), 'AED', 1, po); chk('duplicate supplier invoice no. rejected (normalised)', false);
   exception when others then rollback to t; chk('duplicate supplier invoice no. rejected (normalised)', sqlcode = -20101, sqlerrm); end;
+  begin savepoint t; x := AFD_PUR_AP.invoice_create(co, s1, 'INV-CCY', trunc(sysdate), 'EUR', 1, po); chk('invoice in another currency than its order rejected', false);
+  exception when others then rollback to t; chk('invoice in another currency than its order rejected', sqlerrm like '%must match the purchase order currency%', sqlerrm); end;
   AFD_PUR_AP.invoice_lines_from_po(inv);
   update AFD_PUR_INVOICE_LINES set unit_price = 210 where invoice_id = inv;     -- +5% over PO price
   AFD_PUR_AP.invoice_recalc(inv);

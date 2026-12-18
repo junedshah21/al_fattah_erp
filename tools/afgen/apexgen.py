@@ -149,7 +149,7 @@ def hidden(name, seq, region, protect=True, value_protected=True):
 
 def button(ident, name, label, seq, region, slot="next", hot=False, action=None, target=None, icon=None,
            template="@/text", options="#DEFAULT#", condition=None, confirm=None, validate=True, db_action=None,
-           css=None, static_id=None):
+           css=None, static_id=None, confirm_style="danger"):
     b = c("button", ident, buttonName=name, label=label)
     b.add(g("layout", sequence=seq, region=f"@{region}", slot=slot))
     if icon and template == "@/text" and options == "#DEFAULT#":
@@ -169,7 +169,7 @@ def button(ident, name, label, seq, region, slot="next", hot=False, action=None,
         beh["requiresConfirmation"] = True
     b.add(g("behavior", **beh))
     if confirm:
-        b.add(g("confirmation", message=confirm, style="danger"))
+        b.add(g("confirmation", message=confirm, style=confirm_style))
     if condition:
         b.add(condition)
     if static_id:

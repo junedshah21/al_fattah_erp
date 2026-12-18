@@ -320,6 +320,22 @@ def refresh_on_close(region, ident="dialog-closed", reload=False):
     return d
 
 
+def confirm_style(ident):
+    """Red (danger) confirmations only for destructive actions; routine steps use the warning style."""
+    return "danger" if re.search(r"cancel|delete|remove|reject|waive|void|terminate", ident) else "warning"
+
+
+def set_on_change(ident, trigger_item, target_item, sql_query, submit):
+    """When trigger_item changes, set target_item from a SQL query (the user can still change it)."""
+    d = c("dynamicAction", ident, name=f"Default {target_item} from {trigger_item}")
+    d.add(g("execution", sequence=30), g("when", event="change", selectionType="items", items=trigger_item))
+    d.add(c("action", "set", action="setValue").add(
+        g("settings", type="sqlQuery", sqlQuery=A.sql(sql_query), itemsToSubmit=submit),
+        g("affectedElements", selectionType="items", items=target_item),
+        g("execution", sequence=10, fireOnInit=False)))
+    return d
+
+
 def link_button(ident, label, seq, region, page_id, items=None, hot=False, icon=None, condition=None, slot=None,
                 clear=True):
     tgt = {"page": page_id}
@@ -421,7 +437,7 @@ def modal_form(pid, title, table, pk, specs, parent=None, defaults=None, after=N
     return page(pid, title, members, modal=True, width=width)
 
 
-def action_modal(pid, title, intro_plsql, key_items, fields, actions, width="640", init=None, goto=None):
+def action_modal(pid, title, intro_plsql, key_items, fields, actions, width="640", init=None, goto=None, extra=()):
     """Modal without a table form: shows context (PL/SQL HTML), collects inputs and runs API actions.
     key_items: hidden protected items (names without page prefix). fields: (name, label, kind, required)."""
     P = f"P{pid}"
@@ -464,7 +480,8 @@ def action_modal(pid, title, intro_plsql, key_items, fields, actions, width="640
     for ident, lbl, code, cond, confirm, hot in actions:
         names.append(ident.upper().replace("-", "_"))
         members.append(A.button(ident, ident.upper().replace("-", "_"), lbl, bseq, "buttons", slot="next", hot=hot,
-                                condition=A.cond_expr(cond) if cond else None, confirm=confirm))
+                                condition=A.cond_expr(cond) if cond else None, confirm=confirm,
+                                confirm_style=confirm_style(ident)))
         members.append(A.process_code("do-" + ident, lbl, pseq, guarded(code), when_button=ident,
                                       success=lbl + " completed."))
         bseq += 10
@@ -482,6 +499,7 @@ def action_modal(pid, title, intro_plsql, key_items, fields, actions, width="640
         g("settings", showSuccessMessages=True), g("execution", sequence=90),
         g("advanced", executionMappingIdentifier=A.exec_id(pid, "close")),
         g("serverSideCondition", type="requestIsContainedInValue", value=",".join(names) or "NONE")) if names else None)
+    members += list(extra)
     return page(pid, title, members, modal=not goto, width=width)
 
 
@@ -510,6 +528,8 @@ def doc_page(pid, title, table, pk, specs, status_col, editable, actions=(), lin
     ]
     members += items_for(P, table, specs, region, f"{P}_COMPANY_ID")
     members.append(A.region_static("actions", "Actions", 15, None, template="@/buttons-container"))
+    # Dialogs opened from the action buttons (inspection, confirmations, advances) change the document: reload it.
+    members.append(refresh_on_close("actions", "closed-actions", reload=True))
     needs_note = any(a[5] for a in actions)
     if needs_note:
         members.append(A.region_static("note-region", "Reason or comments", 16, None, template="@/blank-with-attributes")
@@ -548,7 +568,7 @@ def doc_page(pid, title, table, pk, specs, status_col, editable, actions=(), lin
         bname = ident.upper().replace("-", "_")
         full = f":{K} is not null" + (f" and ({cond})" if cond else "")
         members.append(A.button(ident, bname, lbl, seq, "actions", slot="next", hot=False,
-                                condition=A.cond_expr(full), confirm=confirm,
+                                condition=A.cond_expr(full), confirm=confirm, confirm_style=confirm_style(ident),
                                 validate=False))
         members.append(A.process_code("do-" + ident, lbl, pseq, guarded(code), when_button=ident,
                                       success=lbl + " completed."))
@@ -1613,7 +1633,14 @@ def payables():
                  init=f"if :{P}_COMPANY_ID is null then select min(company_id) into :{P}_COMPANY_ID from AFD_PUR_MY_COMPANIES_V; end if;\n"
                       f"if :{P}_INVOICE_DATE is null then :{P}_INVOICE_DATE := to_char(sysdate, 'YYYY-MM-DD'); end if;\n"
                       f"if :{P}_CURRENCY is null then select max(base_currency) into :{P}_CURRENCY from AFD_PUR_MY_COMPANIES_V where company_id = :{P}_COMPANY_ID; end if;",
-                 goto=(30081, "P30081_INVOICE_ID"))
+                 goto=(30081, "P30081_INVOICE_ID"),
+                 extra=[set_on_change("supplier-currency", f"{P}_SUPPLIER_ID", f"{P}_CURRENCY",
+                                      "select currency_code from AFD_PUR_SUPPLIERS where supplier_id = :P30092_SUPPLIER_ID "
+                                      "and company_id in (select company_id from AFD_PUR_MY_COMPANIES_V)", f"{P}_SUPPLIER_ID"),
+                        set_on_change("order-currency", f"{P}_PO_ID", f"{P}_CURRENCY",
+                                      "select nvl((select currency_code from AFD_PUR_ORDERS where po_id = :P30092_PO_ID "
+                                      "and company_id in (select company_id from AFD_PUR_MY_COMPANIES_V)), :P30092_CURRENCY) from dual",
+                                      f"{P}_PO_ID,{P}_CURRENCY")])
     K = "P30081_INVOICE_ID"
     S = "P30081_DOC_STATUS"
     open_inv = f":{S} in ('DRAFT','EXCEPTION','MATCHED')"
@@ -1774,7 +1801,10 @@ def payables():
              doc_type="SUPPLIER_ADVANCE", crumb=(30087, "Advances and payment requests"), icon="fa-money",
              defaults={"advance_no": "'(automatic)'",
                        "currency_code": "(select base_currency from AFD_PUR_MY_COMPANIES_V where company_id = :P30088_COMPANY_ID)"},
-             extra=[link_button("confirm-paid", "Record Finance confirmation", 85, "actions", 30093, items={"P30093_ADVANCE_ID": f"&{K}."},
+             extra=[set_on_change("supplier-currency", "P30088_SUPPLIER_ID", "P30088_CURRENCY_CODE",
+                                  "select currency_code from AFD_PUR_SUPPLIERS where supplier_id = :P30088_SUPPLIER_ID "
+                                  "and company_id in (select company_id from AFD_PUR_MY_COMPANIES_V)", "P30088_SUPPLIER_ID"),
+                    link_button("confirm-paid", "Record Finance confirmation", 85, "actions", 30093, items={"P30093_ADVANCE_ID": f"&{K}."},
                                 condition=A.cond_expr(f":{K} is not null and :{S} = 'PAYMENT_PENDING'"))],
              desc="Advances are requested from Finance. Purchase records the Finance payment reference only when Finance confirms it; no payment is made here.")
     adv_lov = ("select a.advance_no || ' - available ' || (a.paid_amount - a.applied_amount) || ' ' || a.currency_code d, a.advance_id r "

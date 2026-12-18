@@ -2,7 +2,8 @@
 //   1. Requisition -> approval -> sourcing workbench -> purchase order -> approval -> issue -> print
 //   2. Goods receipt -> post -> supplier invoice -> matching -> approval -> payment request -> Finance outbox
 //   3. Requisition -> RFQ -> invite -> quotation -> evaluate -> award -> order from award
-//   4. Receipt with inspection -> rejection -> return -> debit note
+//   4. Receipt with inspection -> rejection -> return -> debit note (foreign-currency supplier)
+//   5. Advance limit, advance via Finance request and recorded confirmation, price exception, advance applied
 // Every step uses the real pages and dialogs; records created are persistent synthetic development data.
 const { chromium } = require('playwright');
 const L = require('./purlib');
@@ -266,7 +267,7 @@ async function newRequisition(page, item, unit, qty, price, purpose) {
       await L.go(page, 30033);
       await L.sel(page, 'P30033_COMPANY_ID', CO);
       await L.selMany(page, 'P30033_LINES', new RegExp(ctx.req3));
-      await L.sel(page, 'P30033_SUPPLIER_ID', /Alpha Office/);
+      await L.sel(page, 'P30033_SUPPLIER_ID', /Beta Metals/);   // EUR supplier, 20% advance terms
       await L.sel(page, 'P30033_WAREHOUSE_ID', /WH-MAIN/);
       await L.submit(page, page, 'Create purchase order');
       ctx.po3 = await L.display(page, 'P30051_PO_NO');
@@ -307,6 +308,107 @@ async function newRequisition(page, item, unit, qty, price, purpose) {
       ctx.dnNo = await L.display(page, 'P30086_NOTE_NO');
       const total = await L.display(page, 'P30086_TOTAL_AMOUNT');
       return `${ctx.retNo} POSTED; debit note ${ctx.dnNo} total ${total}`;
+    });
+
+    // ------------------------------------------------------------------ 5. advance, matching exception, advance applied
+    await step('advance above the payment-terms limit is refused', async () => {
+      await L.go(page, 30088);
+      await L.sel(page, 'P30088_COMPANY_ID', CO);
+      await L.sel(page, 'P30088_SUPPLIER_ID', /Alpha Office/);
+      await L.sel(page, 'P30088_PO_ID', new RegExp(ctx.poNo));
+      await L.fill(page, 'P30088_AMOUNT', 100);
+      await L.fill(page, 'P30088_REASON', 'Advance on NET30 order (synthetic negative test)');
+      await L.submit(page, page, 'Create');
+      const no = await L.display(page, 'P30088_ADVANCE_NO');
+      const e = (await L.submit(page, page, 'Submit for approval', { confirm: true, frame: true })) || [];
+      if (!e.some(x => /exceed 0%/.test(x))) throw Error('advance on NET30 terms was not refused: ' + e.join(' | '));
+      if (await L.val(page, 'P30088_DOC_STATUS') !== 'DRAFT') throw Error('status changed');
+      return `${no} stays DRAFT: ${e[0].replace(/^.*occurred\s*/, '')}`;
+    });
+    await step('supplier advance requested from Finance and confirmation recorded (dialog; no payment made)', async () => {
+      await L.go(page, 30088);
+      await L.sel(page, 'P30088_COMPANY_ID', CO);
+      await L.sel(page, 'P30088_SUPPLIER_ID', /Beta Metals/);
+      for (let i = 0; i < 40 && (await L.val(page, 'P30088_CURRENCY_CODE')) !== 'EUR'; i++) await page.waitForTimeout(250);
+      if (await L.val(page, 'P30088_CURRENCY_CODE') !== 'EUR') throw Error('currency not defaulted from supplier');
+      await L.sel(page, 'P30088_PO_ID', new RegExp(ctx.po3));
+      await L.fill(page, 'P30088_AMOUNT', 50);    // within 20% of the 315.00 EUR order
+      await L.fill(page, 'P30088_REASON', 'Advance against steel order (synthetic test)');
+      await L.submit(page, page, 'Create');
+      ctx.advNo = await L.display(page, 'P30088_ADVANCE_NO');
+      if (!/^ADV|-/.test(ctx.advNo)) throw Error('advance not created: ' + ctx.advNo);
+      await L.submit(page, page, 'Submit for approval', { confirm: true });
+      if (await L.val(page, 'P30088_DOC_STATUS') === 'SUBMITTED') await approveAll(page, ctx.advNo);
+      await L.go(page, 30087);
+      await L.searchReport(page, ctx.advNo, '.af-ir-advances');
+      let link = await L.openRow(page, ctx.advNo, '.af-ir-advances');
+      await Promise.all([page.waitForEvent('load'), link.click()]);
+      await L.settle(page);
+      if (await L.val(page, 'P30088_DOC_STATUS') !== 'APPROVED') throw Error('advance status ' + await L.val(page, 'P30088_DOC_STATUS'));
+      await L.submit(page, page, 'Request payment', { confirm: true });
+      const reqNo = await L.display(page, 'P30090_REQUEST_NO');
+      await L.submit(page, page, 'Submit for approval');
+      if (await L.val(page, 'P30090_DOC_STATUS') === 'SUBMITTED') await approveAll(page, reqNo);
+      await L.go(page, 30087);
+      await L.searchReport(page, reqNo, '.af-ir-requests');
+      link = await L.openRow(page, reqNo, '.af-ir-requests');
+      await Promise.all([page.waitForEvent('load'), link.click()]);
+      await L.settle(page);
+      await L.submit(page, page, 'Send to Finance', { confirm: true });
+      await L.go(page, 30087);
+      await L.searchReport(page, ctx.advNo, '.af-ir-advances');
+      link = await L.openRow(page, ctx.advNo, '.af-ir-advances');
+      await Promise.all([page.waitForEvent('load'), link.click()]);
+      await L.settle(page);
+      if (await L.val(page, 'P30088_DOC_STATUS') !== 'PAYMENT_PENDING') throw Error('advance not pending payment');
+      const f = await L.openDialog(page, L.button(page, 'Record Finance confirmation'));
+      await L.fill(f, 'P30093_AMOUNT', 50);
+      await L.fill(f, 'P30093_REF', `FIN-REF-${stamp}`);
+      await L.dialogAction(page, f, 'Record confirmation', { confirm: true });
+      await L.settle(page);
+      const st = await L.val(page, 'P30088_DOC_STATUS');
+      if (st !== 'PAID') throw Error('advance status ' + st);
+      return `${ctx.advNo}: request ${reqNo} sent to Finance; confirmation recorded; PAID 50 EUR`;
+    });
+    await step('invoice price variance raises an exception that is resolved (dialogs)', async () => {
+      await L.go(page, 30092);
+      await L.sel(page, 'P30092_COMPANY_ID', CO);
+      await L.sel(page, 'P30092_SUPPLIER_ID', /Beta Metals/);
+      await L.sel(page, 'P30092_PO_ID', new RegExp(ctx.po3));
+      await L.fill(page, 'P30092_SUPPLIER_INVOICE_NO', `BETA-STEEL-${stamp}`);
+      await L.fill(page, 'P30092_SUPPLIER_TOTAL', 321.3);   // 90 KG at 3.40 EUR + 5% tax
+      await L.submit(page, page, 'Register invoice');
+      ctx.inv2 = await L.display(page, 'P30081_INVOICE_NO');
+      let f = await L.openDialog(page, await L.openRow(page, /RM-STL|steel/i, '.af-ir-lines'));
+      if (await L.val(f, 'P30082_QUANTITY') !== '90') throw Error('invoiceable quantity ' + await L.val(f, 'P30082_QUANTITY'));
+      await L.fill(f, 'P30082_UNIT_PRICE', 3.4);    // order price 3.00 EUR
+      await L.dialogAction(page, f, 'Save');
+      await L.submit(page, page, 'Run matching');
+      if (await L.val(page, 'P30081_DOC_STATUS') !== 'EXCEPTION') throw Error('no exception raised');
+      const exc = await page.locator('.af-ir-exceptions tr').filter({ hasText: /OPEN|Open/ }).count();
+      f = await L.openDialog(page, await L.openRow(page, /Price/i, '.af-ir-exceptions'));
+      await L.fill(f, 'P30084_NOTE', 'Supplier price increase confirmed by buyer (synthetic test)');
+      await L.dialogAction(page, f, 'Mark resolved');
+      await L.settle(page);
+      const st = await L.val(page, 'P30081_DOC_STATUS');
+      if (st !== 'MATCHED') throw Error('status after resolution ' + st);
+      return `${ctx.inv2}: ${exc} open exception(s) raised; resolved; MATCHED (overridden)`;
+    });
+    await step('apply the paid advance and request the balance from Finance', async () => {
+      const f = await L.openDialog(page, L.button(page, 'Apply advance'));
+      await L.sel(f, 'P30089_ADVANCE_ID', new RegExp(ctx.advNo));
+      await L.fill(f, 'P30089_AMOUNT', 50);
+      await L.dialogAction(page, f, 'Apply');
+      await L.settle(page);
+      const applied = await L.display(page, 'P30081_ADVANCE_APPLIED');
+      if (!/50/.test(applied)) throw Error('advance applied ' + applied);
+      await L.submit(page, page, 'Submit for approval', { confirm: true });
+      if (await L.val(page, 'P30081_DOC_STATUS') === 'SUBMITTED') await approveAll(page, ctx.inv2);
+      await openFromList(page, 30080, ctx.inv2);
+      await L.submit(page, page, 'Request payment', { confirm: true });
+      const amt = await L.display(page, 'P30090_AMOUNT');
+      if (!/271\.30?\b/.test(amt)) throw Error('payment request amount ' + amt + ' (expected 321.30 - 50)');
+      return `advance 50 applied; payment request for ${amt}`;
     });
   } catch (e) {
     await page.screenshot({ path: (process.env.AF_SHOTS_DIR || '.') + '/flow-failure.png', fullPage: true }).catch(() => {});

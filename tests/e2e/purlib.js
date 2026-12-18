@@ -109,6 +109,24 @@ async function display(ctx, id) {
   return ctx.evaluate(i => ((document.getElementById(i + '_DISPLAY') || document.getElementById(i) || {}).textContent || '').trim(), id);
 }
 
+// The OK button of an apex.message.confirm popup (labelled OK or with the action name).
+function confirmButton(ctx) {
+  return ctx.locator('.ui-dialog .ui-dialog-buttonpane button.ui-button--hot:visible, ' +
+                     '.ui-dialog .js-confirmBtn:visible, .ui-dialog button:has-text("OK"):visible').first();
+}
+
+// APEX may draw the popup in the dialog frame or in the top window: click whichever appears.
+async function clickConfirm(page, ctx) {
+  for (let i = 0; i < 60; i++) {
+    for (const c of ctx === page ? [page] : [ctx, page]) {
+      const b = confirmButton(c);
+      if (await b.count().catch(() => 0)) { await b.click(); return; }
+    }
+    await new Promise(r => setTimeout(r, 200));
+  }
+  throw Error('confirmation popup did not appear');
+}
+
 function button(ctx, label) {
   const re = label instanceof RegExp ? label : new RegExp('^\\s*' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$', 'i');
   return ctx.locator('button:visible').filter({ hasText: re }).first();
@@ -122,9 +140,7 @@ async function submit(page, ctx, label, { confirm = false, frame = false } = {})
   const nav = page.waitForEvent('load', { timeout: 90000 });
   await b.click();
   if (confirm) {
-    const ok = ctx.locator('.ui-dialog .js-confirmBtn:visible, .ui-dialog button:has-text("OK"):visible').first();
-    await ok.waitFor({ state: 'visible', timeout: 10000 });
-    await ok.click();
+    await clickConfirm(page, ctx);
   }
   // Success reloads the page; errors are shown in place without a reload.
   const errShown = (async () => {
@@ -169,9 +185,7 @@ async function dialogAction(page, frame, label, { reload = true, confirm = false
   const nav = reload ? page.waitForEvent('load', { timeout: 90000 }) : null;
   await b.click();
   if (confirm) {
-    const ok = frame.locator('.ui-dialog .js-confirmBtn:visible, .ui-dialog button:has-text("OK"):visible').first();
-    await ok.waitFor({ state: 'visible', timeout: 10000 });
-    await ok.click();
+    await clickConfirm(page, frame);
   }
   // If the dialog stays open the action failed: report its message.
   const closed = await page.locator('.ui-dialog iframe').last().waitFor({ state: 'detached', timeout: 60000 }).then(() => true).catch(() => false);

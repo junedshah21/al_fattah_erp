@@ -76,6 +76,9 @@ create or replace package body AFD_PUR_AP as
       select * into h from AFD_PUR_ORDERS where po_id = p_po_id and company_id = p_company_id;
       if h.supplier_id <> p_supplier_id then AFD_CORE.fail('The purchase order belongs to another supplier.'); end if;
       if h.doc_status not in ('ISSUED','CLOSED') then AFD_CORE.fail('Invoices can be matched only to an issued purchase order.'); end if;
+      if h.currency_code <> p_currency then
+        AFD_CORE.fail('The invoice currency (' || p_currency || ') must match the purchase order currency (' || h.currency_code || ').');
+      end if;
       l_term := h.payment_term_id;
     end if;
     if l_term is null then select payment_term_id into l_term from AFD_PUR_SUPPLIERS where supplier_id = p_supplier_id and company_id = p_company_id; end if;

@@ -18,6 +18,7 @@ const APP = process.env.AF_PUR_APP || '165858';
 const USER = process.env.AF_PUR_USER || 'AFERP_DEV_OWNER';
 const SECRETS = process.env.AF_TEST_SECRETS || path.join(__dirname, '.local');
 const SHOTS = process.env.AF_SHOTS_DIR;
+const DEPTH = Number(process.env.AF_CRAWL_DEPTH || 3);
 const u = new URL(BASE);
 if (u.protocol !== 'http:' || !['localhost', '127.0.0.1'].includes(u.hostname)) throw Error('Local QA endpoints only');
 
@@ -86,7 +87,7 @@ function linksIn(raw) {
       seen.set(key, { pid, from: job.from, problems: [...new Set(problems)], title: st.title });
       if (SHOTS && !problems.length) await page.screenshot({ path: path.join(SHOTS, `p${pid}.png`), fullPage: true }).catch(() => {});
     }
-    if (job.depth < 2) {
+    if (job.depth < DEPTH) {
       const html = await page.content();
       const perPage = new Map();
       for (const l of linksIn(html)) {
