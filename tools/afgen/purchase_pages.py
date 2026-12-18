@@ -326,12 +326,14 @@ def confirm_style(ident):
 
 
 def set_on_change(ident, trigger_item, target_item, sql_query, submit):
-    """When trigger_item changes, set target_item from a SQL query (the user can still change it)."""
+    """When trigger_item changes to a value, set target_item from a SQL query (the user can still change it).
+    Nothing happens when trigger_item is cleared (for example by a cascading list refresh)."""
     d = c("dynamicAction", ident, name=f"Default {target_item} from {trigger_item}")
     d.add(g("execution", sequence=30), g("when", event="change", selectionType="items", items=trigger_item))
     d.add(c("action", "set", action="setValue").add(
         g("settings", type="sqlQuery", sqlQuery=A.sql(sql_query), itemsToSubmit=submit),
         g("affectedElements", selectionType="items", items=target_item),
+        g("clientSideCondition", type="itemIsNotNull", item=trigger_item),
         g("execution", sequence=10, fireOnInit=False)))
     return d
 
@@ -1638,9 +1640,8 @@ def payables():
                                       "select currency_code from AFD_PUR_SUPPLIERS where supplier_id = :P30092_SUPPLIER_ID "
                                       "and company_id in (select company_id from AFD_PUR_MY_COMPANIES_V)", f"{P}_SUPPLIER_ID"),
                         set_on_change("order-currency", f"{P}_PO_ID", f"{P}_CURRENCY",
-                                      "select nvl((select currency_code from AFD_PUR_ORDERS where po_id = :P30092_PO_ID "
-                                      "and company_id in (select company_id from AFD_PUR_MY_COMPANIES_V)), :P30092_CURRENCY) from dual",
-                                      f"{P}_PO_ID,{P}_CURRENCY")])
+                                      "select currency_code from AFD_PUR_ORDERS where po_id = :P30092_PO_ID "
+                                      "and company_id in (select company_id from AFD_PUR_MY_COMPANIES_V)", f"{P}_PO_ID")])
     K = "P30081_INVOICE_ID"
     S = "P30081_DOC_STATUS"
     open_inv = f":{S} in ('DRAFT','EXCEPTION','MATCHED')"

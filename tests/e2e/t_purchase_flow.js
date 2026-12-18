@@ -155,9 +155,12 @@ async function newRequisition(page, item, unit, qty, price, purpose) {
       await L.sel(page, 'P30092_SUPPLIER_ID', /Alpha Office/);
       await L.fill(page, 'P30092_SUPPLIER_INVOICE_NO', `ALPHA ${stamp}`);
       await L.fill(page, 'P30092_SUPPLIER_TOTAL', 10);
+      for (let i = 0; i < 40 && (await L.val(page, 'P30092_CURRENCY')) !== 'AED'; i++) await page.waitForTimeout(250);
+      if (await L.val(page, 'P30092_CURRENCY') !== 'AED') throw Error('currency not defaulted from supplier: ' + await L.val(page, 'P30092_CURRENCY'));
       const e = (await L.submit(page, page, 'Register invoice', { frame: true })) || [];
-      if (!e.length) throw Error('duplicate accepted');
-      return e[0];
+      const dup = e.find(x => /Duplicate invoice/.test(x));
+      if (!dup) throw Error('expected the duplicate-invoice refusal, got: ' + (e.join(' | ') || 'no error (accepted)'));
+      return dup.replace(/^.*occurred\s*/, '');
     });
     await step('run matching, submit and approve the invoice', async () => {
       await openFromList(page, 30080, ctx.invNo);
