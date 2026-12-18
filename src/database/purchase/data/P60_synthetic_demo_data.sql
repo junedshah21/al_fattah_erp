@@ -160,3 +160,31 @@ begin
   dbms_output.put_line('Synthetic demo company AFPDEMO loaded (company_id ' || co || ').');
 end;
 /
+
+-- Synthetic print templates for the demo company only (AFPDEMO). Real companies get no templates from this
+-- script: they print with the built-in layout until an administrator activates a template in Configuration,
+-- Document templates. Added only when missing, so re-running changes nothing.
+declare
+  co number;
+  procedure tpl(p_code varchar2, p_type varchar2, p_name varchar2, p_header varchar2, p_body varchar2, p_footer varchar2) is
+  begin
+    insert into AFD_CFG_DOCUMENT_TEMPLATES (company_id, template_code, template_type, template_name, language_code, version_no,
+                                            use_company_branding, header_text, body_template, footer_text, status)
+    select co, p_code, p_type, p_name, 'en', 1, 'Y', p_header, p_body, p_footer, 'ACTIVE' from dual
+     where not exists (select 1 from AFD_CFG_DOCUMENT_TEMPLATES where company_id = co and template_code = p_code);
+  end;
+begin
+  select max(company_id) into co from AFD_SAAS_COMPANIES where company_code = 'AFPDEMO';
+  if co is null then return; end if;
+  tpl('DEMO-PO', 'PURCHASE_ORDER', 'Demo purchase order (synthetic)',
+      'To: {{supplier_name}}' || chr(10) || '{{supplier_address}}' || chr(10) || chr(10) || 'Please supply the goods below under order {{doc_no}}.',
+      '## Order details' || chr(10) || chr(10) || '{{details}}' || chr(10) || chr(10) || '## Lines' || chr(10) || chr(10) || '{{lines}}'
+        || chr(10) || chr(10) || '{{totals}}',
+      'Quote order {{doc_no}} on the delivery note and invoice.' || chr(10) || 'Issued by {{company}} (synthetic demonstration company).');
+  tpl('DEMO-PR', 'PURCHASE_REQUISITION', 'Demo requisition (synthetic)', null,
+      '{{details}}' || chr(10) || chr(10) || '{{lines}}' || chr(10) || chr(10) || '{{totals}}',
+      'Internal document of {{company}} (synthetic). Not an order to a supplier.');
+  commit;
+  dbms_output.put_line('Synthetic AFPDEMO print templates present.');
+end;
+/

@@ -251,3 +251,23 @@ for insert or update or delete on AFD_SEC_USER_ACCESS compound trigger
   end after statement;
 end;
 /
+
+create or replace trigger AFD_AI_TOOLS_GUARD
+before insert or update or delete on AFD_AI_TOOLS
+begin
+  -- The AI tool catalog is maintained by the installer scripts only, never from an application session.
+  if AFD_CORE.app_user <> upper(sys_context('USERENV','SESSION_USER')) then
+    raise_application_error(-20100, 'The AI tool catalog is maintained by the installer only.');
+  end if;
+end;
+/
+
+create or replace trigger AFD_AI_CALL_LOG_GUARD
+before update or delete on AFD_AI_CALL_LOG
+begin
+  -- The AI call log is append-only for application sessions.
+  if AFD_CORE.app_user <> upper(sys_context('USERENV','SESSION_USER')) then
+    raise_application_error(-20100, 'The AI call log cannot be changed.');
+  end if;
+end;
+/

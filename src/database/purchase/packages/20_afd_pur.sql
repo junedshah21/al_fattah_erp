@@ -163,7 +163,7 @@ create or replace package body AFD_PUR as
     select count(*) into n from AFD_PUR_ONBOARDING_CHECKS
      where supplier_id = s.supplier_id and is_mandatory = 'Y' and check_status not in ('VERIFIED','WAIVED');
     if n > 0 then AFD_CORE.fail(n || ' mandatory onboarding check(s) are not verified.'); end if;
-    if s.created_by = AFD_CORE.app_user and nvl(settings(s.company_id).self_approval, 'N') = 'N' then
+    if s.created_by = AFD_CORE.app_user and not AFD_CORE.self_approval_effective(s.company_id, AFD_CORE.app_user, 'SUPPLIER_MANAGER') then
       AFD_CORE.fail('Segregation of duties: the person who created the supplier cannot approve it.', -20100);
     end if;
     update AFD_PUR_SUPPLIERS set lifecycle_status = 'APPROVED', approved_by = AFD_CORE.app_user, approved_at = systimestamp

@@ -161,9 +161,10 @@ end;
     return "".join(out)
 
 
-PACKAGES = ["AFD_CORE", "AFD_PUR", "AFD_PUR_SRC", "AFD_PUR_RCV", "AFD_PUR_AP", "AFD_PUR_UI"]
+PACKAGES = ["AFD_CORE", "AFD_PRINT", "AFD_AI", "AFD_PUR", "AFD_PUR_SRC", "AFD_PUR_RCV", "AFD_PUR_AP", "AFD_PUR_UI", "AFD_PUR_PRINT",
+            "AFD_PUR_AI"]
 # Rows the installer itself writes; they do not count as business data for rollback.
-INSTALLER_ROWS = {"AFD_INCOTERMS", "AFD_SCHEMA_COMPONENTS"}
+INSTALLER_ROWS = {"AFD_INCOTERMS", "AFD_SCHEMA_COMPONENTS", "AFD_AI_TOOLS"}
 
 
 def view_names():
@@ -215,6 +216,9 @@ begin
   line(n >= 6, 'purchase document types: ' || n);
   select count(*) into n from AFD_INCOTERMS;
   line(n >= 11, 'incoterms: ' || n);
+  select count(*) into n from AFD_AI_TOOLS where module_code = 'PURCHASE' and access_mode = 'READ';
+  line(n >= 5, 'AI assistant tool catalog (read-only, metadata): ' || n);
+  line(AFD_AI.assistant_status = 'NOT_CONNECTED', 'AI assistant status: ' || AFD_AI.assistant_status || ' (no AI service connected)');
   select count(*) into n from AFD_SCHEMA_COMPONENTS where component_code = 'PURCHASE';
   line(n >= 1, 'component registration: ' || n);
   dbms_output.put_line(case when bad = 0 then 'RESULT: Purchase database layer verified.' else 'RESULT: ' || bad || ' check(s) failed.' end);

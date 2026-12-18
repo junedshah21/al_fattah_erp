@@ -196,7 +196,8 @@ create or replace package body AFD_PUR_UI as
       when 'AWARD'      then select max(award_status)    into r from AFD_PUR_AWARDS where award_id = p_id and company_id in (select company_id from AFD_PUR_MY_COMPANIES_V);
       when 'EXCEPTION'  then select max(exc_status)      into r from AFD_PUR_MATCH_EXCEPTIONS where exception_id = p_id and company_id in (select company_id from AFD_PUR_MY_COMPANIES_V);
       -- 'Y' when a debit note that is not cancelled exists for the return.
-      when 'RETURN_NOTE' then select case when count(*) > 0 then 'Y' else 'N' end into r from AFD_PUR_NOTES where return_id = p_id and doc_status <> 'CANCELLED';
+      when 'RETURN_NOTE' then select case when count(*) > 0 then 'Y' else 'N' end into r from AFD_PUR_NOTES where return_id = p_id and doc_status <> 'CANCELLED'
+                          and company_id in (select company_id from AFD_PUR_MY_COMPANIES_V);
       else raise_application_error(-20000, 'Unknown record kind ' || p_kind);
     end case;
     return r;

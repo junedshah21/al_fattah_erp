@@ -33,6 +33,27 @@ begin
     insert into AFD_INCOTERMS (incoterm_code, incoterm_name, edition_year, transport_mode)
     select r.c, r.n, 2020, r.m from dual where not exists (select 1 from AFD_INCOTERMS where incoterm_code = r.c);
   end loop;
+  -- AI assistant tool catalog (metadata only; read-only tools; no AI provider is connected).
+  for r in (
+    select 'PUR_OPEN_APPROVALS' c, 'Open purchase approvals' n, 'APPROVER' cap,
+           'Pending approval steps of the company with document, level, amount and due date.' d,
+           '{"type":"object","properties":{},"additionalProperties":false}' j from dual union all
+    select 'PUR_DOCUMENT_SUMMARY', 'Purchase document summary', 'VIEWER',
+           'Header fields, lines and totals of one Purchase document (same content as its print layout).',
+           '{"type":"object","required":["doc_type","doc_id"],"properties":{"doc_type":{"type":"string"},"doc_id":{"type":"integer"}},"additionalProperties":false}' from dual union all
+    select 'PUR_SUPPLIER_OVERVIEW', 'Supplier overview', 'VIEWER',
+           'Supplier status, risk rating and open order totals. Bank and contact details are not included.',
+           '{"type":"object","required":["supplier_id"],"properties":{"supplier_id":{"type":"integer"}},"additionalProperties":false}' from dual union all
+    select 'PUR_SPEND_SUMMARY', 'Spend by supplier', 'VIEWER',
+           'Issued and closed order value in the company base currency by supplier for the last N days (1 to 730).',
+           '{"type":"object","properties":{"days":{"type":"integer","minimum":1,"maximum":730}},"additionalProperties":false}' from dual union all
+    select 'PUR_OVERDUE_DELIVERIES', 'Overdue deliveries', 'VIEWER',
+           'Order lines whose scheduled delivery date has passed with quantity still open.',
+           '{"type":"object","properties":{},"additionalProperties":false}' from dual) loop
+    insert into AFD_AI_TOOLS (tool_code, module_code, tool_name, description, access_mode, required_capability, input_schema, status)
+    select r.c, 'PURCHASE', r.n, r.d, 'READ', r.cap, r.j, 'ENABLED' from dual
+     where not exists (select 1 from AFD_AI_TOOLS where tool_code = r.c);
+  end loop;
   merge into AFD_SCHEMA_COMPONENTS t using (select 'PURCHASE' c, 'PURCHASE-DEV-1.0' v from dual) s
      on (t.component_code = s.c and t.version_label = s.v)
    when not matched then insert (component_code, version_label, notes)

@@ -520,6 +520,147 @@ begin
   begin savepoint t; AFD_PUR.po_submit(x); chk('blocked supplier cannot receive orders', false);
   exception when others then rollback to t; chk('blocked supplier cannot receive orders', sqlcode = -20000, sqlerrm); end;
 
+  ---------------------------------------------------------------- printing with Configuration document templates
+  section('Document print templates');
+  as_user('T_BUY');
+  v := dbms_lob.substr(AFD_PUR_PRINT.html('PURCHASE_ORDER', po, 'en'), 4000, 1);
+  chk('print uses the built-in layout when no template is active', v like '%data-template="built-in"%' and v like '%Purchase order%', substr(v, 1, 200));
+  insert into AFD_CFG_DOCUMENT_TEMPLATES (company_id, template_code, template_type, template_name, language_code, version_no, use_company_branding,
+                                          header_text, body_template, footer_text, status)
+  values (co, 'T-PO', 'PURCHASE_ORDER', 'Test order layout', 'en', 1, 'Y', 'Version one {{doc_no}}', null, null, 'ACTIVE');
+  insert into AFD_CFG_DOCUMENT_TEMPLATES (company_id, template_code, template_type, template_name, language_code, version_no, use_company_branding,
+                                          header_text, body_template, footer_text, status)
+  values (co, 'T-PO', 'PURCHASE_ORDER', 'Test order layout', 'en', 2, 'N',
+          '## Order {{doc_no}}' || chr(10) || chr(10) || 'Dear {{supplier_name}} <script>alert(1)</script>',
+          '{{details}}' || chr(10) || chr(10) || '{{lines}}' || chr(10) || chr(10) || '{{totals}}' || chr(10) || chr(10) || 'Unknown:[{{no_such_field}}]',
+          'Regards, {{company}}', 'ACTIVE');
+  insert into AFD_CFG_DOCUMENT_TEMPLATES (company_id, template_code, template_type, template_name, language_code, version_no, use_company_branding,
+                                          header_text, status)
+  values (co, 'T-PO', 'PURCHASE_ORDER', 'Test order layout (draft)', 'en', 3, 'Y', 'Draft version {{doc_no}}', 'DRAFT');
+  insert into AFD_CFG_DOCUMENT_TEMPLATES (company_id, template_code, template_type, template_name, language_code, version_no, use_company_branding,
+                                          header_text, status)
+  values (co, 'T-PO-AR', 'PURCHASE_ORDER', 'Test order layout (Arabic)', 'ar', 1, 'Y', 'AR {{doc_no}}', 'ACTIVE');
+  v := dbms_lob.substr(AFD_PUR_PRINT.html('PURCHASE_ORDER', po, 'en'), 4000, 1);
+  chk('the highest active version of the language is used', v like '%data-template="T-PO v2 en"%' and v not like '%Draft version%', substr(v, 1, 200));
+  chk('template text is escaped (no script element)', v like '%&lt;script&gt;alert(1)&lt;%' and lower(v) not like '%<script%');
+  chk('template headings and placeholders are filled', v like '%<h2>Order %' and v like '%Regards, Purchase test company%');
+  chk('unknown placeholders render empty', v like '%Unknown:[]%');
+  chk('company branding follows the template setting', v not like '%af-print-doc__company%');
+  chk('the line table is rendered inside the template', v like '%<table class="af-print-table">%');
+  v := dbms_lob.substr(AFD_PUR_PRINT.html('PURCHASE_ORDER', po, 'ar-AE'), 4000, 1);
+  chk('language fallback to the primary subtag (ar-AE -> ar)', v like '%data-template="T-PO-AR v1 ar"%', substr(v, 1, 200));
+  v := dbms_lob.substr(AFD_PUR_PRINT.html('PURCHASE_ORDER', po, 'fr'), 4000, 1);
+  chk('language without a template falls back to English', v like '%data-template="T-PO v2 en"%', substr(v, 1, 200));
+  chk('template label names the template', AFD_PUR_PRINT.template_label('PURCHASE_ORDER', po, 'en') = 'Test order layout (T-PO, version 2, en)');
+  declare dd AFD_PRINT.t_doc; rr AFD_PRINT.t_row;
+  begin
+    dd.company_id := co; dd.doc_type := 'PURCHASE_REQUISITION'; dd.title := 'Test <b>title</b>'; dd.doc_no := 'T-1'; dd.language := 'en';
+    AFD_PRINT.field(dd, 'purpose', 'Purpose', '<img src=x onerror=alert(1)>');
+    AFD_PRINT.col(dd, 'description', 'Description'); rr('description') := '"><svg onload=alert(1)>'; AFD_PRINT.add_row(dd, rr);
+    v := dbms_lob.substr(AFD_PRINT.render(dd), 4000, 1);
+    chk('document data is escaped in fields, lines and titles',
+        v like '%&lt;img src=x onerror=alert(1)&gt;%' and v like '%&quot;&gt;&lt;svg onload=alert(1)&gt;%' and v like '%Test &lt;b&gt;title%'
+        and lower(v) not like '%<img%' and lower(v) not like '%<svg%' and lower(v) not like '%<b>%', substr(v, 1, 300));
+  end;
+  update AFD_CFG_DOCUMENT_TEMPLATES set status = 'RETIRED' where company_id = co and template_code like 'T-PO%';
+  v := dbms_lob.substr(AFD_PUR_PRINT.html('PURCHASE_ORDER', po, 'en'), 4000, 1);
+  chk('retired templates are not used', v like '%data-template="built-in"%');
+  for t in (select column_value dt from table(sys.odcivarchar2list('PURCHASE_REQUISITION', 'PURCHASE_ORDER', 'GOODS_RECEIPT', 'SUPPLIER_INVOICE'))) loop
+    execute immediate 'select max(' || case t.dt when 'PURCHASE_REQUISITION' then 'req_id) from AFD_PUR_REQUISITIONS'
+      when 'PURCHASE_ORDER' then 'po_id) from AFD_PUR_ORDERS' when 'GOODS_RECEIPT' then 'receipt_id) from AFD_PUR_RECEIPTS'
+      else 'invoice_id) from AFD_PUR_INVOICES' end || ' where company_id = :1' into x using co;
+    v := dbms_lob.substr(AFD_PUR_PRINT.html(t.dt, x), 4000, 1);
+    chk('prints ' || lower(replace(t.dt, '_', ' ')), x is not null and v like '<article class="af-print-doc"%', t.dt || ' ' || x);
+  end loop;
+  begin v := dbms_lob.substr(AFD_PUR_PRINT.html('NO_SUCH_TYPE', po), 100, 1); chk('unsupported document types are refused', false);
+  exception when others then chk('unsupported document types are refused', sqlcode = -20000, sqlerrm); end;
+  as_user('T_OUT');
+  begin v := dbms_lob.substr(AFD_PUR_PRINT.html('PURCHASE_ORDER', po), 100, 1); chk('another company''s document cannot be printed', false);
+  exception when others then chk('another company''s document cannot be printed', sqlcode = -20100, sqlerrm); end;
+  v := dbms_lob.substr(AFD_PUR_PRINT.page_html('PURCHASE_ORDER', po), 4000, 1);
+  chk('the print page shows a message instead of another company''s document',
+      v like '%not found or is not in your companies%' and v not like '%af-print-doc%', substr(v, 1, 200));
+  as_user('T_BUY');
+
+  ---------------------------------------------------------------- self-approval is limited to single-user evaluation
+  section('Self-approval policy');
+  as_user('T_ADM'); update AFD_PUR_SETTINGS set self_approval = 'Y' where company_id = co;
+  as_user('T_APP1'); new_pr(x, m, 50, 200); AFD_PUR.req_submit(x);
+  v := AFD_CORE.can_approve(task('PURCHASE_REQUISITION', x));
+  chk('self-approval setting is ignored while other approvers exist', v = 'N', v);
+  begin savepoint t; AFD_PUR.approval_decide(task('PURCHASE_REQUISITION', x), 'APPROVE', 'own'); chk('own document cannot be approved', false);
+  exception when others then rollback to t;
+    chk('own document cannot be approved', sqlcode = -20100 and sqlerrm like '%Segregation of duties%', sqlerrm); end;
+  chk('self-approval not effective for a company with several approvers', not AFD_CORE.self_approval_effective(co, 'T_APP1'));
+  as_user('AFERP_DEV_OWNER'); AFD_PUR.ensure_settings(co2);
+  as_user('T_OUT'); update AFD_PUR_SETTINGS set self_approval = 'N' where company_id = co2;
+  chk('self-approval off by setting even for a single user', not AFD_CORE.self_approval_effective(co2, 'T_OUT'));
+  update AFD_PUR_SETTINGS set self_approval = 'Y' where company_id = co2;
+  chk('self-approval effective only for a single-user company', AFD_CORE.self_approval_effective(co2, 'T_OUT'));
+  grant_cap('T_OUT2', co2, 'APPROVER');
+  chk('a second approver disables self-approval automatically', not AFD_CORE.self_approval_effective(co2, 'T_OUT'));
+  chk('new company settings default to no self-approval',
+      num('select count(*) from AFD_PUR_SETTINGS where company_id = ' || co || ' and self_approval = ''Y''') = 1
+      and num('select count(*) from user_tab_columns where table_name = ''AFD_PUR_SETTINGS'' and column_name = ''SELF_APPROVAL'' and data_default_vc like ''%''''N''''%''') = 1);
+  as_user('T_ADM'); update AFD_PUR_SETTINGS set self_approval = 'N' where company_id = co;
+  as_user('T_BUY');
+
+  ---------------------------------------------------------------- AI assistant interface (readiness only)
+  section('AI assistant interface (no AI service connected)');
+  as_user('T_BUY');
+  chk('no AI service is connected', AFD_AI.assistant_status = 'NOT_CONNECTED');
+  v := dbms_lob.substr(AFD_AI.catalog_json('PURCHASE'), 4000, 1);
+  chk('catalog lists only tools the user may call', v like '%PUR_DOCUMENT_SUMMARY%' and v not like '%PUR_OPEN_APPROVALS%', substr(v, 1, 200));
+  select nvl(max(call_id), 0) into m from AFD_AI_CALL_LOG;
+  v := dbms_lob.substr(AFD_AI.invoke('PUR_DOCUMENT_SUMMARY', co, '{"doc_type":"PURCHASE_ORDER","doc_id":' || po || '}'), 4000, 1);
+  chk('read tool returns the document summary', json_value(v, '$.outcome') = 'OK' and v like '%"part":"header"%' and v like '%"part":"line"%', substr(v, 1, 200));
+  v := dbms_lob.substr(AFD_AI.invoke('PUR_SUPPLIER_OVERVIEW', co, '{"supplier_id":' || s1 || '}'), 4000, 1);
+  chk('supplier overview excludes bank and contact details', json_value(v, '$.outcome') = 'OK' and lower(v) not like '%bank%'
+      and lower(v) not like '%email%' and lower(v) not like '%phone%', substr(v, 1, 200));
+  v := dbms_lob.substr(AFD_AI.invoke('PUR_SPEND_SUMMARY', co, '{"days":365}'), 4000, 1);
+  chk('spend summary runs', json_value(v, '$.outcome') = 'OK', substr(v, 1, 200));
+  v := dbms_lob.substr(AFD_AI.invoke('PUR_OVERDUE_DELIVERIES', co), 4000, 1);
+  chk('overdue deliveries runs', json_value(v, '$.outcome') = 'OK', substr(v, 1, 200));
+  v := dbms_lob.substr(AFD_AI.invoke('PUR_OPEN_APPROVALS', co), 4000, 1);
+  chk('tool needing another capability is denied', json_value(v, '$.outcome') = 'DENIED', substr(v, 1, 200));
+  v := dbms_lob.substr(AFD_AI.invoke('NO_SUCH_TOOL', co), 4000, 1);
+  chk('unknown tool is refused', json_value(v, '$.outcome') = 'UNKNOWN_TOOL', substr(v, 1, 200));
+  v := dbms_lob.substr(AFD_AI.invoke('PUR_SPEND_SUMMARY', co, '{"days":5000}'), 4000, 1);
+  chk('out-of-range argument is refused', json_value(v, '$.outcome') = 'INVALID_INPUT', substr(v, 1, 200));
+  v := dbms_lob.substr(AFD_AI.invoke('PUR_SPEND_SUMMARY', co, '{"sql":"select 1"}'), 4000, 1);
+  chk('unknown argument is refused', json_value(v, '$.outcome') = 'INVALID_INPUT', substr(v, 1, 200));
+  v := dbms_lob.substr(AFD_AI.invoke('PUR_SPEND_SUMMARY', co, 'not json'), 4000, 1);
+  chk('non-JSON arguments are refused', json_value(v, '$.outcome') = 'INVALID_INPUT', substr(v, 1, 200));
+  v := dbms_lob.substr(AFD_AI.invoke('PUR_SPEND_SUMMARY', co, '{}', 'ASSISTANT'), 4000, 1);
+  chk('assistant channel is closed while no AI service is connected', json_value(v, '$.outcome') = 'NOT_ALLOWED', substr(v, 1, 200));
+  as_user('T_OUT');
+  v := dbms_lob.substr(AFD_AI.invoke('PUR_DOCUMENT_SUMMARY', co, '{"doc_type":"PURCHASE_ORDER","doc_id":' || po || '}'), 4000, 1);
+  chk('another company''s data is denied', json_value(v, '$.outcome') = 'DENIED' and v not like '%"part"%', substr(v, 1, 200));
+  v := dbms_lob.substr(AFD_AI.invoke('PUR_DOCUMENT_SUMMARY', co2, '{"doc_type":"PURCHASE_ORDER","doc_id":' || po || '}'), 4000, 1);
+  chk('a document cannot be read through the user''s own company', json_value(v, '$.outcome') = 'DENIED' and v not like '%"part"%', substr(v, 1, 200));
+  AFD_CORE.set_test_user(null);
+  update AFD_AI_TOOLS set status = 'DISABLED' where tool_code = 'PUR_SPEND_SUMMARY';
+  as_user('T_BUY');
+  v := dbms_lob.substr(AFD_AI.invoke('PUR_SPEND_SUMMARY', co), 4000, 1);
+  chk('disabled tools do not run', json_value(v, '$.outcome') = 'DISABLED', substr(v, 1, 200));
+  AFD_CORE.set_test_user(null);
+  update AFD_AI_TOOLS set status = 'ENABLED' where tool_code = 'PUR_SPEND_SUMMARY';
+  as_user('T_ADM');
+  begin savepoint t; update AFD_AI_TOOLS set access_mode = 'WRITE' where tool_code = 'PUR_SPEND_SUMMARY';
+    chk('application users cannot change the tool catalog', false);
+  exception when others then rollback to t; chk('application users cannot change the tool catalog', sqlcode = -20100, sqlerrm); end;
+  begin savepoint t; delete from AFD_AI_CALL_LOG where call_id > m; chk('the AI call log cannot be deleted', false);
+  exception when others then rollback to t; chk('the AI call log cannot be deleted', sqlcode = -20100, sqlerrm); end;
+  chk('every call is logged with its outcome',
+      num('select count(*) from AFD_AI_CALL_LOG where call_id > ' || m) = 13
+      and num('select count(distinct outcome) from AFD_AI_CALL_LOG where call_id > ' || m) = 6);
+  chk('the call log holds metadata only (no input or result columns)',
+      num('select count(*) from user_tab_columns where table_name = ''AFD_AI_CALL_LOG'' and data_type in (''CLOB'',''BLOB'',''JSON'')') = 0);
+  chk('the AI interface makes no outbound calls (no HTTP, TCP, mail or cloud APIs in its code)',
+      num('select count(*) from user_source where name in (''AFD_AI'',''AFD_PUR_AI'') and regexp_like(upper(text), '
+          || '''UTL_HTTP|UTL_TCP|UTL_SMTP|APEX_WEB_SERVICE|DBMS_CLOUD|APEX_AI|DBMS_VECTOR|DBMS_AI'')') = 0);
+  as_user('T_BUY');
+
   ---------------------------------------------------------------- integration, audit, history
   section('Integration, audit and history');
   AFD_CORE.emit(co, 'FINANCE', 'TEST_EVENT', 'TEST', 1, 'T-1', 'T-IDEMP-1', '{"a":1}');

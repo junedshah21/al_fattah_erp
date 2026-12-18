@@ -13,6 +13,10 @@ create or replace package AFD_CORE authid definer as
 
   function  has_access(p_company_id in number, p_capability in varchar2) return boolean;
   function  has_access_y(p_company_id in number, p_capability in varchar2) return varchar2;
+  -- Self-approval applies only when the company setting allows it AND nobody else holds the capability
+  -- (or ADMIN) for the company: a single-user evaluation. As soon as a second approver exists, segregation
+  -- of duties is enforced whatever the setting says.
+  function  self_approval_effective(p_company_id in number, p_user in varchar2, p_capability in varchar2 default 'APPROVER') return boolean;
   procedure assert_access(p_company_id in number, p_capability in varchar2);
   procedure assert_any(p_company_id in number, p_caps in varchar2);
   -- Row-level tenant check used by table triggers for writes made from application sessions
@@ -117,6 +121,17 @@ create or replace package body AFD_CORE as
   function has_access_y(p_company_id in number, p_capability in varchar2) return varchar2 is
   begin
     return case when has_access(p_company_id, p_capability) then 'Y' else 'N' end;
+  end;
+
+  function self_approval_effective(p_company_id in number, p_user in varchar2, p_capability in varchar2 default 'APPROVER') return boolean is
+    l_self varchar2(1); n pls_integer;
+  begin
+    select nvl(max(self_approval), 'N') into l_self from AFD_PUR_SETTINGS where company_id = p_company_id;
+    if l_self <> 'Y' then return false; end if;
+    select count(*) into n from AFD_SEC_USER_ACCESS
+     where company_id = p_company_id and module_code = 'PURCHASE' and status = 'ACTIVE'
+       and capability in (upper(p_capability), 'ADMIN') and user_name <> nvl(p_user, '-');
+    return n = 0;
   end;
 
   procedure assert_access(p_company_id in number, p_capability in varchar2) is
@@ -483,7 +498,7 @@ create or replace package body AFD_CORE as
   begin
     if t.status <> 'PENDING' then return 'This approval step is not pending.'; end if;
     if not has_access(t.company_id, 'APPROVER') then return 'Approver access is required for this company.'; end if;
-    select nvl(max(self_approval), 'N') into l_self from AFD_PUR_SETTINGS where company_id = t.company_id;
+    l_self := case when self_approval_effective(t.company_id, p_user, 'APPROVER') then 'Y' else 'N' end;
     if p_user = t.requested_by and l_self = 'N' then
       return 'Segregation of duties: you cannot approve a document you submitted.';
     end if;
