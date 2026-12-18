@@ -205,6 +205,18 @@ async function newRequisition(page, item, unit, qty, price, purpose) {
       await L.fill(page, 'P30033_DUE', plus(7));
       await L.submit(page, page, 'Create RFQ');
       ctx.rfqNo = await L.display(page, 'P30041_RFQ_NO');
+      // Weighted evaluation: 30% technical (one criterion, dialog 30047), 70% commercial.
+      await L.sel(page, 'P30041_EVALUATION_METHOD', /weight/i);
+      await L.fill(page, 'P30041_TECHNICAL_WEIGHT', 30);
+      await L.fill(page, 'P30041_COMMERCIAL_WEIGHT', 70);
+      await L.submit(page, page, 'Save');
+      const c = await L.openDialog(page, L.button(page, 'Add criterion'));
+      await L.fill(c, 'P30047_CRITERION_NAME', 'Delivery reliability');
+      await L.sel(c, 'P30047_CRITERION_TYPE', /Technical/i);
+      await L.fill(c, 'P30047_WEIGHT_PCT', 100);
+      await L.fill(c, 'P30047_MAX_SCORE', 10);
+      await L.dialogAction(page, c, 'Create');
+      if (!(await page.locator('.af-ir-criteria tr').filter({ hasText: 'Delivery reliability' }).count())) throw Error('criterion not listed');
       for (const s of [/Alpha Office/, /Gamma Facility/]) {
         const f = await L.openDialog(page, L.button(page, 'Invite supplier'));
         await L.sel(f, 'P30043_SUPPLIER_ID', s);
@@ -213,10 +225,11 @@ async function newRequisition(page, item, unit, qty, price, purpose) {
       await L.submit(page, page, 'Issue to suppliers', { confirm: true });
       const st = await L.val(page, 'P30041_DOC_STATUS');
       if (st !== 'ISSUED') throw Error('status ' + st);
-      return `${ctx.rfqNo} ISSUED to 2 suppliers`;
+      return `${ctx.rfqNo} weighted 30/70 with 1 technical criterion; ISSUED to 2 suppliers`;
     });
-    await step('record two quotations with prices (dialogs)', async () => {
+    await step('record two quotations with prices and technical scores (dialogs)', async () => {
       const prices = { Alpha: 28.5, Gamma: 26.75 };
+      const scores = { Alpha: 5, Gamma: 9 };
       for (const [name, price] of Object.entries(prices)) {
         await openFromList(page, 30040, ctx.rfqNo);
         await Promise.all([page.waitForEvent('load'), L.button(page, 'Record quotation').click()]);
@@ -229,8 +242,12 @@ async function newRequisition(page, item, unit, qty, price, purpose) {
         const f = await L.openDialog(page, row);
         await L.fill(f, 'P30045_UNIT_PRICE', price);
         await L.dialogAction(page, f, 'Save price');
+        // Technical score (dialog 30049).
+        const sc = await L.openDialog(page, await L.openRow(page, 'Delivery reliability', '.af-ir-scores'));
+        await L.fill(sc, 'P30049_SCORE', scores[name]);
+        await L.dialogAction(page, sc, 'Save score');
       }
-      return 'Alpha 28.50, Gamma 26.75';
+      return 'Alpha 28.50 (score 5/10), Gamma 26.75 (score 9/10)';
     });
     await step('close, evaluate, compare, award and finalize', async () => {
       await openFromList(page, 30040, ctx.rfqNo);
@@ -258,6 +275,27 @@ async function newRequisition(page, item, unit, qty, price, purpose) {
       const total = await L.display(page, 'P30051_TOTAL_AMOUNT');
       if (!/^PO-/.test(ctx.po2)) throw Error('no order');
       return `${ctx.po2} (DRAFT) total ${total}`;
+    });
+    await step('split delivery schedule on the draft order (dialog) and over-scheduling refused', async () => {
+      for (const [qty, days] of [[25, 10], [15, 20]]) {
+        const f = await L.openDialog(page, L.button(page, 'Add delivery'));
+        await L.sel(f, 'P30053_PO_LINE_ID', /\d/);
+        await L.fill(f, 'P30053_SCHED_DATE', plus(days));
+        await L.fill(f, 'P30053_QTY', qty);
+        await L.dialogAction(page, f, 'Add delivery');
+      }
+      const rows = await page.locator('.af-ir-schedules tr').filter({ hasText: /\d{4}/ }).count();
+      if (rows < 2) throw Error('schedules listed: ' + rows);
+      const f = await L.openDialog(page, L.button(page, 'Add delivery'));
+      await L.sel(f, 'P30053_PO_LINE_ID', /\d/);
+      await L.fill(f, 'P30053_SCHED_DATE', plus(30));
+      await L.fill(f, 'P30053_QTY', 1);
+      await L.button(f, 'Add delivery').click();
+      let e = [];
+      for (let i = 0; i < 40 && !e.length; i++) { await page.waitForTimeout(250); e = await L.errors(f).catch(() => []); }
+      if (!e.some(x => /exceed the line quantity/.test(x))) throw Error('over-scheduling not refused: ' + e.join(' | '));
+      await L.button(f, 'Cancel').click();
+      return `${ctx.po2}: deliveries 25 + 15 scheduled; 41st unit refused`;
     });
 
     // ------------------------------------------------------------------ 4. inspection, rejection, return, debit note
