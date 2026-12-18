@@ -62,6 +62,15 @@ html.af-dark .af-doc-summary div { background: #16263a; border-color: #33465a; }
 .af-print-doc td.af-num, .af-print-doc th.af-num { text-align: end; }
 .af-print-doc header { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-bottom: 2px solid #101B2D; padding-bottom: 12px; }
 .af-print-doc .af-print-note { font-size: .8rem; color: #555; margin-top: 18px; }
+.af-print-doc h1 { font-size: 1.4rem; margin: 0 0 4px; }
+.af-print-doc h2 { font-size: 1.05rem; margin: 16px 0 6px; }
+.af-print-doc__company { margin: 4px 0 0; }
+.af-print-details { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 20px; margin: 16px 0; }
+.af-print-details dt { font-size: .75rem; color: #555; text-transform: uppercase; letter-spacing: .03em; }
+.af-print-details dd { margin: 0; }
+.af-print-doc .af-print-totals { margin-inline-start: auto; width: auto; min-width: 260px; }
+.af-print-doc__footer { border-top: 1px solid #d0d7de; margin-top: 16px; padding-top: 8px; font-size: .85rem; }
+.af-print-template { font-size: .85rem; color: #555; max-width: 960px; margin: 0 auto 8px; }
 @media print {
   .t-Header, .t-Body-nav, .t-Body-actions, .af-mobile-nav, .af-env-ribbon, .af-no-print, .t-Body-title { display: none !important; }
   .t-Body-content, .t-Body-main, .t-Body-contentInner { margin: 0 !important; padding: 0 !important; }

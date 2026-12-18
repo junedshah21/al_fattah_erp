@@ -587,6 +587,11 @@ def doc_page(pid, title, table, pk, specs, status_col, editable, actions=(), lin
         members.append(A.region_plsql("related", "Related documents", 70,
                                       f"return AFD_PUR_UI.related_html({dt}, :{K});",
                                       template="@/standard").add(A.cond_expr(f":{K} is not null")))
+    pt = print_type(doc_type)
+    if pt:
+        members.append(link_button("print", "Print", 79, "actions", 30055,
+                                   items={"P30055_DOC_TYPE": pt, "P30055_DOC_ID": f"&{K}."}, icon="fa-print",
+                                   condition=A.cond_expr(f":{K} is not null")))
     members += list(extra)
     return page(pid, title, members)
 
@@ -1223,8 +1228,6 @@ def orders():
              defaults={"buyer": ":APP_USER", "po_date": "to_char(sysdate, 'YYYY-MM-DD')", "po_no": "'(automatic)'",
                        "currency_code": "(select base_currency from AFD_PUR_MY_COMPANIES_V where company_id = :P30051_COMPANY_ID)"},
              extra=[after_save(30051, f"AFD_PUR.po_recalc(:{K});"),
-                    link_button("print", "Print", 80, "actions", 30055, items={"P30055_PO_ID": f"&{K}."}, icon="fa-print",
-                                condition=A.cond_expr(f":{K} is not null")),
                     link_button("receive", "Receive", 81, "actions", 30069, items={"P30069_PO_ID": f"&{K}."}, icon="fa-truck",
                                 condition=A.cond_expr(f":{K} is not null and :{S} = 'ISSUED'"))],
              desc="Lines and terms change only in draft or during an amendment. Amounts are recalculated in the order and base currency.")
@@ -1253,18 +1256,7 @@ def orders():
               "row_key::hidden|po_id::hidden|po_no:Order|supplier_name:Supplier|line_no:Line:num|item_name:Item|due_date:Due:date|"
               "scheduled_qty:Scheduled:num|received_qty:Received:num|open_qty:Open:num|delivery_state:State:status|company_name:Company",
               "row_key", crumb=(30050, "Purchase orders"), icon="fa-calendar", sort="due_date")
-    # Printable order.
-    page(30055, "Purchase order print", [
-        A.region_plsql("doc", "Purchase order", 10, PRINT_PO),
-        A.region_static("buttons", "Buttons", 5, None, template="@/buttons-container", css="af-no-print"),
-        plain_hidden("P30055_PO_ID", 1, "buttons"),
-        A.button("print", "PRINT", "Print", 10, "buttons", slot="next", hot=True, icon="fa-print", action="definedByDynamicAction"),
-        link_button("back", "Back to order", 20, "buttons", 30051, items={"P30051_PO_ID": "&P30055_PO_ID."}, slot="previous"),
-        c("dynamicAction", "print-page", name="Print").add(
-            g("execution", sequence=10), g("when", event="click", selectionType="button", button="@print"),
-            c("action", "print", action="executeJsCode").add(g("settings", jsCode=A.js("window.print();")),
-                                                             g("execution", sequence=10, fireOnInit=False)))],
-        template="@/minimal-no-navigation")
+    print_page()
     modal_form(30056, "Import shipment", "AFD_PUR_SHIPMENTS", "shipment_id",
                ["shipment_no", "transport_mode", "carrier_name", "transport_doc_no", "container_no", "port_of_loading", "port_of_discharge",
                 "etd", "eta", "customs_entry_no", ("customs_status", {"kind": "display"}), ("shipment_status", {"kind": "display"})],
@@ -1304,39 +1296,57 @@ def orders():
     nav("purchase-shipments", "Import shipments", 52, 30057)
 
 
-PRINT_PO = """declare
-  l clob; h AFD_PUR_PO_V%rowtype; co varchar2(400); tn varchar2(400);
-begin
-  select * into h from AFD_PUR_PO_V where po_id = :P30055_PO_ID;
-  select max(term_name) into tn from AFD_PAYMENT_TERMS t where t.term_id = h.payment_term_id;
-  select company_name into co from AFD_PUR_MY_COMPANIES_V where company_id = h.company_id;
-  l := '<article class="af-print-doc"><header class="af-print-doc__head"><div><h1>Purchase order ' || apex_escape.html(h.po_no) || '</h1>'
-    || '<p>' || apex_escape.html(co) || '</p></div><dl>'
-    || '<dt>Date</dt><dd>' || to_char(h.po_date, 'YYYY-MM-DD') || '</dd>'
-    || '<dt>Revision</dt><dd>' || h.revision_no || '</dd>'
-    || '<dt>Status</dt><dd>' || apex_escape.html(initcap(replace(h.doc_status, '_', ' '))) || '</dd>'
-    || '<dt>Currency</dt><dd>' || apex_escape.html(h.currency_code) || '</dd></dl></header>'
-    || '<section class="af-print-doc__parties"><div><h2>Supplier</h2><p>' || apex_escape.html(h.supplier_name || ' (' || h.supplier_code || ')') || '</p>'
-    || '<p>' || apex_escape.html(h.supplier_reference) || '</p></div>'
-    || '<div><h2>Terms</h2><p>' || apex_escape.html(nvl(h.incoterm_code || ' ' || h.incoterm_place, '-')) || '</p>'
-    || '<p>' || apex_escape.html(tn) || '</p></div></section>';
-  l := l || '<table class="af-print-table"><thead><tr><th>Line</th><th>Item</th><th>Description</th><th class="af-num">Quantity</th><th>Unit</th>'
-    || '<th class="af-num">Unit price</th><th class="af-num">Discount %</th><th>Tax</th><th class="af-num">Net amount</th><th>Needed by</th></tr></thead><tbody>';
-  for r in (select * from AFD_PUR_PO_LINES_V where po_id = h.po_id and line_status <> 'CANCELLED' order by line_no) loop
-    l := l || '<tr><td>' || r.line_no || '</td><td>' || apex_escape.html(r.item_code) || '</td><td>' || apex_escape.html(r.description) || '</td>'
-      || '<td class="af-num">' || r.quantity || '</td><td>' || apex_escape.html(r.unit_code) || '</td>'
-      || '<td class="af-num">' || to_char(r.unit_price, 'FM999G999G999G990D0099') || '</td><td class="af-num">' || nvl(r.discount_pct, 0) || '</td>'
-      || '<td>' || apex_escape.html(r.tax_code) || '</td><td class="af-num">' || to_char(r.line_net, 'FM999G999G999G990D00') || '</td>'
-      || '<td>' || to_char(r.need_by_date, 'YYYY-MM-DD') || '</td></tr>';
-  end loop;
-  l := l || '</tbody><tfoot><tr><th colspan="8">Subtotal</th><td class="af-num" colspan="2">' || apex_escape.html(AFD_PUR_UI.money(h.subtotal, h.currency_code)) || '</td></tr>'
-    || '<tr><th colspan="8">Tax</th><td class="af-num" colspan="2">' || apex_escape.html(AFD_PUR_UI.money(h.tax_amount, h.currency_code)) || '</td></tr>'
-    || '<tr><th colspan="8">Total</th><td class="af-num" colspan="2"><strong>' || apex_escape.html(AFD_PUR_UI.money(h.total_amount, h.currency_code)) || '</strong></td></tr></tfoot></table>'
-    || '<p class="af-print-note">Generated from the development edition with synthetic data. Not a tax invoice.</p></article>';
-  return l;
-exception when no_data_found then
-  return '<p>The order was not found or is not in your companies.</p>';
-end;"""
+PRINTABLE = {"PURCHASE_REQUISITION", "PURCHASE_ORDER", "PURCHASE_RFQ", "PURCHASE_CONTRACT", "GOODS_RECEIPT", "SERVICE_ENTRY",
+             "PURCHASE_RETURN", "PURCHASE_DEBIT_NOTE", "PURCHASE_CREDIT_NOTE", "SUPPLIER_INVOICE", "SUPPLIER_ADVANCE", "PAYMENT_REQUEST"}
+
+
+def print_type(doc_type):
+    """Document type passed to the print page; receipts and notes are refined from the record by AFD_PUR_PRINT."""
+    if not doc_type:
+        return None
+    if doc_type.startswith("case "):
+        return "GOODS_RECEIPT" if "GOODS_RECEIPT" in doc_type else "PURCHASE_DEBIT_NOTE" if "_NOTE" in doc_type else None
+    return doc_type if doc_type in PRINTABLE else None
+
+
+def print_page():
+    """One print page for every Purchase document, rendered by AFD_PUR_PRINT with the shared AFD_PRINT renderer
+    and the company's active Configuration document template (built-in layout when none is active)."""
+    P = "P30055"
+    lang_lov = ("select distinct t.language_code d, t.language_code r from AFD_CFG_DOCUMENT_TEMPLATES t "
+                "where t.status = 'ACTIVE' and t.template_type in (:P30055_DOC_TYPE, case :P30055_DOC_TYPE "
+                "when 'GOODS_RECEIPT' then 'SERVICE_ENTRY' when 'PURCHASE_DEBIT_NOTE' then 'PURCHASE_CREDIT_NOTE' end) "
+                "and t.company_id in (select company_id from AFD_PUR_MY_COMPANIES_V) order by 1")
+    page(30055, "Purchase document print", [
+        A.region_static("buttons", "Buttons", 5, None, template="@/buttons-container", css="af-no-print"),
+        plain_hidden(f"{P}_DOC_TYPE", 1, "buttons"),
+        plain_hidden(f"{P}_DOC_ID", 2, "buttons"),
+        A.item(f"{P}_LANG", "selectList", 3, "buttons", "Template language",
+               appearance={"template": "@/optional-floating", "templateOptions": "#DEFAULT#"},
+               **sel(lang_lov, "Session language")),
+        A.region_plsql("back", "Back", 6,
+                       "declare u varchar2(4000) := AFD_PUR_UI.doc_url(:P30055_DOC_TYPE, :P30055_DOC_ID);\nbegin\n"
+                       "  if u is null then return null; end if;\n"
+                       "  return '<a class=\"t-Button t-Button--noUI af-no-print\" href=\"' || apex_escape.html_attribute(u) "
+                       "|| '\">Back to document</a>';\nend;", css="af-no-print"),
+        A.region_plsql("doc", "Document", 10, "return AFD_PUR_PRINT.page_html(:P30055_DOC_TYPE, :P30055_DOC_ID, :P30055_LANG);",
+                       items_to_submit=f"{P}_LANG"),
+        A.region_plsql("placeholders", "Template placeholders", 20,
+                       "begin\n  return '<p>Use these placeholders in the header, body or footer of a template for this document type "
+                       "(Configuration, Document templates). Values are escaped; HTML in a template is shown as text.</p>' "
+                       "|| AFD_PUR_PRINT.placeholders_html(:P30055_DOC_TYPE, :P30055_DOC_ID);\n"
+                       "exception when others then\n  if sqlcode in (-20100, -20000) then return null; end if;\n  raise;\nend;",
+                       template="@/collapsible", css="af-no-print"),
+        A.button("print", "PRINT", "Print", 10, "buttons", slot="next", hot=True, icon="fa-print", action="definedByDynamicAction"),
+        c("dynamicAction", "print-page", name="Print").add(
+            g("execution", sequence=10), g("when", event="click", selectionType="button", button="@print"),
+            c("action", "print", action="executeJsCode").add(g("settings", jsCode=A.js("window.print();")),
+                                                             g("execution", sequence=10, fireOnInit=False))),
+        c("dynamicAction", "language", name="Template language").add(
+            g("execution", sequence=20), g("when", event="change", selectionType="items", items=f"{P}_LANG"),
+            c("action", "refresh", g("affectedElements", selectionType="region", region="@doc"),
+              g("execution", sequence=10, fireOnInit=False), action="refresh"))],
+        template="@/minimal-no-navigation")
 
 
 # ----------------------------------------------------------------------------------------- contracts
@@ -1874,7 +1884,8 @@ def setup():
              (30100, "Budgets", "Budget amounts, control mode and consumption.", "fa-pie-chart"),
              (30135, "Supplier price lists", "Agreed prices by supplier and item.", "fa-tags"),
              (30140, "Purchase settings", "Matching, tolerances and approval rules per company.", "fa-cogs"),
-             (30131, "Purchase access", "Who can request, buy, approve, receive and pay.", "fa-key")]
+             (30131, "Purchase access", "Who can request, buy, approve, receive and pay.", "fa-key"),
+             (30142, "AI assistant readiness", "Read-only tool catalog and call log. No AI service is connected.", "fa-magic")]
     grid = '<div class="af-cfg-grid">' + "".join(
         f'<a class="af-cfg-card" href="f?p=&APP_ID.:{p}:&SESSION."><span class="af-cfg-card__icon"><span class="fa {i}" aria-hidden="true"></span></span>'
         f'<span class="af-cfg-card__body"><strong>{esc(t)}</strong><span>{esc(d)}</span></span>'
@@ -2020,10 +2031,63 @@ def setup():
                 ("qty_tolerance_pct", {"label": "Quantity tolerance %"}), "amount_tolerance", ("over_receipt_pct", {"label": "Over-receipt allowed %"}),
                 "budget_check", ("require_quote_count", {"label": "Quotations required before ordering"}),
                 ("approval_fallback", {"label": "When no approval rule matches"}),
-                ("self_approval", {"label": "Allow approving own documents (single-user evaluation only)"}), "contract_expiry_days"],
+                ("self_approval", {"label": "Allow approving own documents (single-user evaluation only; ignored while another approver or administrator exists)"}), "contract_expiry_days"],
                can_create="1 = 0",
-               note="Self approval is enabled only for the single-owner development edition. Turn it off once more than one person uses Purchase.")
+               note="Self approval applies only while nobody else holds approver or administrator access to the company; "
+                    "as soon as a second approver exists it is ignored and segregation of duties is enforced.")
+    ai_page()
     nav("purchase-setup", "Purchase setup", 90, 30110)
+
+
+def ai_page():
+    """AI assistant readiness: status, the read-only tool catalog, a preview runner and the call log (metadata only).
+    No AI service is connected; the preview runs the same secure interface an assistant would use."""
+    P = "P30142"
+    catalog = ("declare l clob := '<table class=\"af-print-table\"><thead><tr><th>Tool</th><th>Description</th><th>Access</th>"
+               "<th>Needs</th><th>Status</th></tr></thead><tbody>';\nbegin\n"
+               "  for t in (select * from AFD_AI_TOOLS order by module_code, tool_code) loop\n"
+               "    l := l || '<tr><td><strong>' || apex_escape.html(t.tool_name) || '</strong><br><code>' || apex_escape.html(t.tool_code) "
+               "|| '</code></td><td>' || apex_escape.html(t.description) || '</td><td>' || apex_escape.html(initcap(t.access_mode)) "
+               "|| '</td><td>' || apex_escape.html(initcap(replace(t.required_capability, '_', ' '))) || '</td><td>' "
+               "|| AFD_PUR_UI.status_badge(t.status) || '</td></tr>';\n"
+               "  end loop;\n  return l || '</tbody></table>';\nend;")
+    status = ("return '<div class=\"af-callout af-callout--info\"><div><strong>Assistant status: '"
+              " || apex_escape.html(initcap(replace(AFD_AI.assistant_status, '_', ' '))) || '.</strong> '"
+              " || apex_escape.html(AFD_AI.assistant_status_text) || '</div></div>';")
+    result = ("begin\n  if :P30142_RESULT is null then return '<p>Choose a tool and a company, then run a preview.</p>'; end if;\n"
+              "  return '<pre class=\"af-json\">' || apex_escape.html(:P30142_RESULT) || '</pre>';\nend;")
+    tool_lov = ("select tool_name || ' (' || tool_code || ')' d, tool_code r from AFD_AI_TOOLS where status = 'ENABLED' "
+                "and access_mode = 'READ' order by module_code, tool_code")
+    co_lov = "select company_name d, company_id r from AFD_PUR_MY_COMPANIES_V order by 1"
+    log_sql = ("select l.call_id, l.called_at, l.called_by, l.tool_code, l.channel, l.outcome, l.result_rows, l.duration_ms, l.message, "
+               "(select company_name from AFD_PUR_MY_COMPANIES_V m where m.company_id = l.company_id) company_name "
+               "from AFD_AI_CALL_LOG l where l.company_id in (select company_id from AFD_PUR_MY_COMPANIES_V) "
+               "or (l.company_id is null and l.called_by = :APP_USER)")
+    fld = {"appearance": {"template": "@/optional-floating", "templateOptions": "#DEFAULT#"}}
+    page(30142, "AI assistant readiness", [
+        head("AI assistant readiness", "Read-only tools an assistant could use later, with company access checks and a call log. "
+             "No AI service is connected and nothing is sent outside the database.", (30110, "Purchase setup"), "fa-magic"),
+        A.region_plsql("status", "Status", 5, status),
+        A.region_plsql("catalog", "Tool catalog", 10, catalog, template="@/standard"),
+        A.region_static("preview", "Preview a tool call", 20, None, template="@/standard", css="af-form"),
+        A.item(f"{P}_TOOL", "selectList", 10, "preview", "Tool", **fld, **sel(tool_lov),
+               validation={"valueRequired": True}),
+        A.item(f"{P}_COMPANY", "selectList", 20, "preview", "Company", **fld, **sel(co_lov),
+               validation={"valueRequired": True}),
+        A.item(f"{P}_ARGS", "textarea", 30, "preview", "Arguments (JSON object)",
+               appearance={"template": "@/optional-floating", "templateOptions": "#DEFAULT#", "height": 3},
+               validation={"maxLength": 4000}, default={"type": "static", "staticValue": "{}"}),
+        plain_hidden(f"{P}_RESULT", 40, "preview", protect=False),
+        A.button("run", "RUN", "Run preview", 10, "preview", slot="next", hot=True, icon="fa-play"),
+        A.process_code("do-run", "Run preview", 10,
+                       ":P30142_RESULT := dbms_lob.substr(AFD_AI.invoke(:P30142_TOOL, to_number(:P30142_COMPANY), "
+                       "nvl(:P30142_ARGS, '{}'), 'PREVIEW'), 30000, 1);",
+                       when_button="run"),
+        A.region_plsql("result", "Result", 30, result, template="@/standard"),
+        ir("log", "Call log", 40, log_sql,
+           "call_id::hidden|called_at:Called:ts|called_by:User|tool_code:Tool|channel:Channel|outcome:Outcome:status|"
+           "result_rows:Rows:num|duration_ms:Milliseconds:num|message:Message|company_name:Company",
+           "call_id", sort="called_at", pid=30142)])
 
 
 # ----------------------------------------------------------------------------------------- reports
