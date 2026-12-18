@@ -9,6 +9,7 @@ import apex_pages_config as C
 import apex_pages_public as P
 import apex_pages_platform as PL
 import apex_crud as X
+import purchase_pages as PUR
 from apxw import c,g
 A.ROOT=ROOT
 A.APP=ROOT/"apex"/"aferp-free-development"
@@ -147,7 +148,7 @@ MODULES = [
  ("Configuration","Organization, master data, access and policies","fa-sliders",1000,1999,1000),
  ("Administration","Read-only administration design catalogue","fa-shield",8000,8999,8000),
  ("Inventory","Items, warehouses and stock movements","fa-cubes",20000,29999,None),
- ("Purchase","Requisitions, purchase orders and receipts","fa-shopping-cart",30000,39999,None),
+ ("Purchase","Requisitions, sourcing, orders, receipts and supplier invoices","fa-shopping-cart",30000,39999,30000),
  ("Sales","Quotations, orders and invoices","fa-line-chart",40000,49999,None),
  ("Finance & Accounting","Ledgers and financial operations","fa-bank",50000,59999,None),
  ("Manufacturing","Production and planning","fa-industry",60000,69999,None),
@@ -211,7 +212,7 @@ def page(pid,title,desc,members,mode="DEFERRED",group="configuration",icon="fa-s
 nav=c("list","navigation-menu",name="Navigation Menu")
 nav.add(A.entry("home","Home",10,page=1,icon="fa-home"),A.entry("modules","Modules",15,page=2,icon="fa-th-large"),A.entry("configuration","Configuration",20,page=1000,icon="fa-sliders"))
 page(2,"Modules","A single workspace for current and future ERP modules.",[A.region_static("module-directory","Module directory",10,module_cards())],group="workspace",icon="fa-th-large")
-home=links([(2,"All modules","Open the module directory and see available or planned modules.","fa-th-large"),(1000,"Configuration","57 Configuration screens; persistent master forms and clearly marked deferred operations.","fa-sliders"),(8000,"Administration preview","21 read-only design previews; no live controls.","fa-shield"),(9000,"App settings","Appearance, installation and account.","fa-cog")])
+home=links([(2,"All modules","Open the module directory and see available or planned modules.","fa-th-large"),(30000,"Purchase","Requisitions, sourcing, orders, receipts and supplier invoices.","fa-shopping-cart"),(1000,"Configuration","57 Configuration screens; persistent master forms and clearly marked deferred operations.","fa-sliders"),(8000,"Administration preview","21 read-only design previews; no live controls.","fa-shield"),(9000,"App settings","Appearance, installation and account.","fa-cog")])
 page(1,"Al Fattah ERP","Private hosted development",[A.region_static("overview","Overview",10,
   '<div class="af-kpis"><div class="af-kpi"><div><span class="af-kpi__label">Configuration screens</span><strong class="af-kpi__value">57</strong></div></div><div class="af-kpi"><div><span class="af-kpi__label">Persistent master tables</span><strong class="af-kpi__value">'+str(len(DEV.SPECS))+'</strong></div></div><div class="af-kpi"><div><span class="af-kpi__label">Native authentication</span><strong class="af-kpi__value">APEX</strong></div></div></div>'+home)],group="workspace")
 page(1000,"Configuration","Explore the ten Phase 01 configuration areas.",[A.region_static("sections","Sections",10,links([(1000+10*next(s[0] for s in C.SCREENS if s[1]==k),title,desc,icon) for k,letter,title,icon,desc in C.SECTIONS]))])
@@ -252,6 +253,15 @@ DEV.pages(A,X,C,entities,banner)
 for n in (95,100,101,102,103):
     pid=DEV.page_id(n)
     nav.add(A.entry("reference-"+str(n),entities[n].plural,700+n,page=pid,parent="section-ref"))
+# Purchase Management (30000-30299): database-backed pages over the AFD_PUR objects.
+pur_pages,pur_nav=PUR.build(A,X)
+nav.add(A.entry("purchase","Purchase",250,page=30000,icon="fa-shopping-cart"))
+for ident,label,seq,pid,parent,icon in pur_nav:
+    nav.add(A.entry(ident,label,seq,page=pid,parent=parent,icon=icon))
+for n in ["aferp-modules.css","aferp-modules.min.css"]:
+    (A.APP/"shared-components"/"static-files"/"css"/n).write_text((ROOT/"src/ui/css"/n).read_text())
+sf=A.APP/"shared-components"/"static-files.apx"
+sf.write_text(sf.read_text().rstrip()+"\n\nfile css/aferp-modules.css (\n    mimeType: text/css\n    charSet: utf-8\n)\n\nfile css/aferp-modules.min.css (\n    mimeType: text/css\n    charSet: utf-8\n)\n")
 # All main and related screens are directly reachable from the overview, not just section-first links.
 dashboard_rows=[]
 for k,letter,title,icon,desc in C.SECTIONS:
@@ -271,7 +281,7 @@ bar.add(A.entry("eval","Development only",10,page=1,icon="fa-flask"),
 A.write("shared-components/lists/navigation-bar.apx",A.render(bar))
 # Never permit original runtime packages or external execution in this edition.
 pages=list((A.APP/"pages").glob("*.apx"))
-assert len(pages)==84+5+sum(n not in DEV.READONLY for n in DEV.SPECS),len(pages)
+assert len(pages)==84+5+sum(n not in DEV.READONLY for n in DEV.SPECS)+len(pur_pages),len(pages)
 assert len({int(p.name.split("-")[0][1:]) for p in pages})==len(pages)
 for path in A.APP.rglob("*.apx"):
     raw=path.read_text()

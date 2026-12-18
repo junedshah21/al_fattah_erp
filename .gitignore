@@ -27,3 +27,6 @@ al-fattah-erp.zip
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Generated development application (rebuild with tools/afgen/build_free_development.py)
+apex/aferp-free-development/
