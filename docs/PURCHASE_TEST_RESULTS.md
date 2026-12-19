@@ -1,6 +1,7 @@
 # Purchase Management — test results
 
-These are the actual results of the closure-phase runs on 2026-12-18. The final regression on Application 165858
+The PURCHASE-DEV-1.1 section below holds the 2026-12-19 runs. The sections after it are the actual results of the
+closure-phase runs on 2026-12-18. The final regression on Application 165858
 ran from 14:56 to 15:06 UTC. The App Builder route was checked afterwards on the isolated copy 965858.
 All tests ran on a **local replica**:
 - Oracle Database 23ai Free (FREEPDB1), APEX 26.2 and ORDS;
@@ -9,6 +10,75 @@ All tests ran on a **local replica**:
 
 **Nothing here was executed on the hosted workspace.** Hosted installation and acceptance are still owner steps
 (see PURCHASE_INSTALLATION.md).
+
+## PURCHASE-DEV-1.1: hosted-compatibility fix (2026-12-19)
+
+These runs reproduce and fix the hosted failures reported for 1.0. All ran on the local replica, Oracle 23ai Free
+with APEX 26.2.0 and ORDS. To model apex.oracle.com, they used:
+- **two extra workspaces**, each with its own schema and developer account;
+- **SQL Workshop → SQL Scripts** in the browser (`tests/e2e/sqlworkshop.js`), never SQLcl, for the Purchase
+  scripts. Phase 01 script 02 is 1.4 MB, above the 0.5 MB SQL Scripts limit, so it was loaded with SQLcl as that
+  workspace's schema;
+- **the App Builder UI** (`tests/e2e/t_appbuilder_import.js`) for every application and component import.
+
+**Nothing was executed on apex.oracle.com.**
+
+### Reproducing the reported problems with the 1.0 files
+| Check | Result |
+|---|---|
+| 1.0 `PURCHASE_COMPONENTS_165858.sql` in App Builder | Imported File Workspace ID, Application and Version **blank**. The tightened `t_appbuilder_import.js` now fails on this. The cause is the APEXlang-generated header (expressions instead of literals). APEX 26.2.2 refuses such a file. |
+| 1.0 P30 in SQL Scripts (workspace HOSTSIM) | 67 statements, 66 successful, **With Errors 1**: `PLS-00201: identifier 'AFD_PUR_AP.ON_DECISION' must be declared` |
+| 1.0 P40 in SQL Scripts | **With Errors 1**: `ORA-20100: The AI tool catalog is maintained by the installer only`. The whole block rolled back. |
+| 1.0 P90 in SQL Scripts | **RESULT: 4 check(s) failed.** Document types, Incoterms, AI catalog and component registration were missing. |
+| Native export of 165858 imported into another application (965858) | `Cannot import page; target application is not the source application or a copy of the source application` (copy rule). |
+
+### Database layer 1.1 through SQL Scripts
+| Run | P00 | P10 | P20 | P30 | P35 | P40 | P60 | P80 | P90 |
+|---|---|---|---|---|---|---|---|---|---|
+| **Path A**: workspace HOSTSIM, upgrade of the failed 1.0 state | not repeated | not repeated | not repeated | 67/67, errors 0 | not repeated | 2/2, errors 0 | 3/3, errors 0 | not run | **verified** |
+| **Path B**: workspace HOSTSIM2, fresh | errors 0 | 41/41 | 66/66 | 67/67 | 102/102 | 2/2 | 3/3 | **166 passed, 0 failed** (inside SQL Workshop) | **verified** |
+| Reference 165858 (SQL*Plus) | | | | 0 compile errors | | | | **173 passed, 0 failed** | **verified** |
+
+The 11 new P80 checks cover the installer context.
+- **SQL*Plus session:** recognised as the installer, so the catalog and test-user operations work.
+- **Real APEX application session** (created with `apex_session.create_session` for an end user):
+  - not recognised as the installer;
+  - catalog insert, update and delete are refused with ORA-20100;
+  - the call-log update is refused;
+  - `set_test_user` is refused;
+  - `app_user` is the session user.
+- **Test user:** applies only to the session that set it.
+
+In HOSTSIM2 there is no application, so P80 skipped the application-session checks there. On 165858 they ran.
+
+### Component file: native export, retargeted, imported through App Builder
+| Step | Result |
+|---|---|
+| Reference export | SQLcl `apex export-components` of 165858: PAGE:2, 101 PAGE:300xx, LIST navigation-menu. 1,479,561 bytes. 2,647 components defined in the file. Only 2 references point outside it: page group *Workspace* and authorization *page-export*. Generator self-check: literal header, REPLACE mode, no APEXlang calls. |
+| Hosted-like target | Workspace HOSTSIM (id 12800182484083417). Application 865858 was imported through the App Builder UI from the Phase 01 APEXlang ZIP, as on apex.oracle.com: 113 pages, navigation menu with 97 entries. |
+| A07 in SQL Workshop | Complete, 1 statement, 0 errors. 447 lines, including 69 theme templates. |
+| Generator unit tests (`test_apex_retarget.js`) | **11 passed, 0 failed.** |
+| Generated file | Header ws 12800182484083417, app 865858, owner WKSP_HOSTSIM. 173 references rewritten to the target's ids. 2,646 created ids moved by a random offset. All 12 theme templates present in the target. |
+| Negative: file with the reference workspace id | App Builder read the header, but the import failed with `WWV_FLOW_LISTS_UK` (a second "Navigation Menu"). **Nothing was imported**: still 113 pages, 97 entries. |
+| Negative: no id offset (same instance as the reference) | Failed with `WWV_FLOW_LIST_ITEMS_PK`. Nothing was imported. This led to the id offset. |
+| **App Builder import of the generated file** | Header read (ws 12800182484083417, app 865858, version 2026.04.07). Confirmation named 865858 only. **"Application components successfully imported."** in 12 s. |
+| Result | 214 pages: 101 Purchase pages, all in page group *Workspace*. One Navigation Menu with 120 entries, no duplicate. Lineage unchanged: offset 0, origin 865858 / HOSTSIM. |
+| Same file imported again | Success. Application and list rows identical before and after. |
+| **Owner path**: offline HTML page in Chromium, then App Builder | 0 network requests and 0 page errors. Download sha256 equal to the one shown. Bad input refused, with no file. The HTML-built file imported over the existing Purchase pages: success. **A06 identical before and after.** |
+| A06 before and after the first import | Differences only in the APEX_APPLICATIONS row (`LAST_IMPORT_FORMAT` APEXLANG → SQL), APEX_APPLICATION_LISTS (entry count), APEX_APPLICATION_LIST_ENTRIES (97 → 120) and PAGE 2. Every other APEX line, all 112 other pages below 30000 and every DATA line were identical. |
+| A05 after the import (SQL Workshop) | Configuration and platform pages: 112, signature 260243159375, equal to the repository build. **RESULT: ready**. |
+
+### Browser suites on the App Builder-imported application 865858
+CSS was uploaded first through App Builder Static Application Files (`t_appbuilder_static_css.js`): 2 files.
+
+| Suite | Result |
+|---|---|
+| t_purchase_flow.js | **24 passed, 0 failed, 0 JavaScript errors** (requisition → PO → receipt → invoice → payment request, RFQ, schedules, returns, advances, variances) |
+| t_purchase_security.js | **7 passed, 0 failed** |
+| t_purchase_ui.js | **7 passed, 0 failed**. A first run before the flow suite failed on 4 viewports, because HOSTSIM had no RFQ for the test to open (fixture data, not the import). |
+| t_purchase_closure.js | **13 passed, 0 failed** |
+| t_purchase_crawl.js | **97 Purchase pages opened, 0 with problems**, after the flow suite had created records to follow. A first run before it: 83 pages, 0 with problems. |
+| t_purchase_isolation.js (two users, on the local QA copy 965858 in WKSP_LABAIK with the 1.1 database code; 165858 admits only the owner) | **17 passed, 0 failed** |
 
 ## Summary — final regression on 165858
 
@@ -290,5 +360,13 @@ python3 tools/afgen/build_free_development.py <out>  # APEXlang application
 cd tests/e2e && AF_TEST_SECRETS=<dir with credentials> node t_purchase_flow.js
 AF_AB_TARGET=<copy id> AF_AB_FILE=<component file> node t_appbuilder_import.js   # never 165858
 AF_AB_TARGET=<copy id> node t_appbuilder_static_css.js                          # never 165858
+# 1.1: SQL Workshop runs, reference export, generator
+AF_SQLWS_OUT=<dir> node sqlworkshop.js <workspace> <developer> <pw file> <scripts...>   # local instance only
+tools/apex-retarget/export_reference_components.sh <out> WKSP_LABAIK <pw file> //localhost:1521/FREEPDB1 165858 30000 30999 "2" "navigation-menu"
+node tools/apex-retarget/test_apex_retarget.js
+node tools/apex-retarget/apex_retarget.js generate --template <out>/reference_f165858.sql --source <out>/reference_a07.txt \
+     --target <A07 output of the target> --owned 30000-30999 --out <file>
+AF_AB_TARGET=<target id> AF_AB_WORKSPACE=<ws> AF_AB_USER=<developer> AF_AB_PWFILE=<pw file> AF_AB_EXPECT_WS=<ws id> \
+     AF_AB_FILE=<file> node t_appbuilder_import.js
 ```
 Credentials come from files outside the repository. None are stored in it.

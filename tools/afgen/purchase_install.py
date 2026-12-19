@@ -12,7 +12,7 @@ import pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = ROOT / "src" / "database" / "purchase"
 SCHEMA = "WKSP_LABAIK"
-VERSION = "PURCHASE-DEV-1.0"
+VERSION = "PURCHASE-DEV-1.1"
 
 AUDIT = ("created_by varchar2(255 char) default on null coalesce(sys_context('APEX$SESSION','APP_USER'), "
          "sys_context('USERENV','SESSION_USER')) not null,\n"
@@ -272,6 +272,29 @@ end;
 """
 
 
+def ordered_plsql():
+    """P30 statements in dependency order: every package specification, then views, then triggers, then
+    package bodies. SQL Workshop (apex.oracle.com) counts a body compiled before a specification it calls as
+    a statement with errors, even though a later recompile makes it valid; SQL*Plus only warns. With this
+    order every statement compiles cleanly the first time."""
+    groups = {"spec": [], "view": [], "trigger": [], "body": []}
+    for p in sorted((SRC / "packages").glob("*.sql")):
+        for st in statements(p):
+            head = strip_comments(st).lower()
+            if re.match(r"create\s+or\s+replace\s+package\s+body\b", head):
+                kind = "body"
+            elif re.match(r"create\s+or\s+replace\s+package\b", head):
+                kind = "spec"
+            elif re.match(r"create\s+or\s+replace\s+(force\s+)?view\b", head):
+                kind = "view"
+            elif re.match(r"create\s+or\s+replace\s+trigger\b", head):
+                kind = "trigger"
+            else:
+                raise SystemExit(f"{p.name}: unexpected statement in package sources: {head[:60]}")
+            groups[kind].append(f"prompt {p.name}\n{st.rstrip()}\n/\n")
+    return groups["spec"] + groups["view"] + groups["trigger"] + groups["body"]
+
+
 def build(out):
     out.mkdir(parents=True, exist_ok=True)
     files = {}
@@ -324,10 +347,7 @@ end;
                 tables.append(table_info(st))
             body.append(guarded(s))
         files[name] = "".join(body)
-        pk = [HEADER]
-    for p in sorted((SRC / "packages").glob("*.sql")):
-        pk.append(f"prompt {p.name}\n" + p.read_text().rstrip() + "\n")
-    files["P30_PACKAGES_AND_VIEWS.sql"] = "".join(pk) + RECOMPILE
+        files["P30_PACKAGES_AND_VIEWS.sql"] = HEADER + "".join(ordered_plsql()) + RECOMPILE
     files["P35_AUDIT_TRIGGERS.sql"] = HEADER + triggers(tables) + RECOMPILE
     for p in sorted((SRC / "data").glob("*.sql")):
         files[p.name.upper().replace(".SQL", ".sql")] = HEADER + p.read_text()

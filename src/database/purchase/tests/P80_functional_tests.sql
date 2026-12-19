@@ -700,6 +700,46 @@ begin
   AFD_CORE.set_test_user(null);
   rollback to suite_start;
   rollback;
+
+  ---------------------------------------------------------------- installer context
+  -- Runs after the rollback: creating an APEX session below cannot keep any test data.
+  section('Installer context (SQL*Plus, SQLcl and SQL Workshop) and application sessions');
+  chk('a database session without APEX is installer context', AFD_CORE.installer_context and AFD_CORE.is_installer);
+  AFD_CORE.set_test_user('T_CTX');
+  chk('a test user acts as an application user, not as the installer', AFD_CORE.app_user = 'T_CTX' and not AFD_CORE.is_installer);
+  begin
+    insert into AFD_AI_TOOLS (tool_code, module_code, tool_name, description, access_mode, required_capability, status)
+    values ('T_CTX_TOOL', 'PURCHASE', 'x', 'x', 'READ', 'VIEWER', 'DISABLED');
+    rollback; chk('a test user cannot change installer-only data', false);
+  exception when others then rollback; chk('a test user cannot change installer-only data', sqlcode = -20100, sqlerrm); end;
+  select min(application_id) into x from apex_application_pages where page_id = 30000;
+  if x is null then
+    dbms_output.put_line('INFO no application with Purchase pages in this workspace; application-session checks skipped');
+  else
+    -- An application request that reuses this database connection must not see the test user.
+    apex_session.create_session(p_app_id => x, p_page_id => 1, p_username => 'T_APP_USER');
+    chk('an application session is never installer context', not AFD_CORE.installer_context and not AFD_CORE.is_installer,
+        'app ' || sys_context('APEX$SESSION','APP_ID'));
+    chk('a test user set outside the application session does not apply inside it', AFD_CORE.app_user = 'T_APP_USER', AFD_CORE.app_user);
+    begin AFD_CORE.set_test_user('AFERP_DEV_OWNER'); chk('an application session cannot switch to another user', false);
+    exception when others then chk('an application session cannot switch to another user', sqlcode = -20100, sqlerrm); end;
+    chk('the refused switch changed nothing', AFD_CORE.app_user = 'T_APP_USER', AFD_CORE.app_user);
+    begin
+      insert into AFD_AI_TOOLS (tool_code, module_code, tool_name, description, access_mode, required_capability, status)
+      values ('T_CTX_TOOL', 'PURCHASE', 'x', 'x', 'READ', 'VIEWER', 'DISABLED');
+      rollback; chk('an application session cannot change installer-only data', false);
+    exception when others then rollback; chk('an application session cannot change installer-only data', sqlcode = -20100, sqlerrm); end;
+    begin
+      update AFD_AI_CALL_LOG set outcome = outcome where rownum = 1;  -- statement trigger fires even for zero rows
+      rollback; chk('an application session cannot change the AI call log', false);
+    exception when others then rollback; chk('an application session cannot change the AI call log', sqlcode = -20100, sqlerrm); end;
+    apex_session.delete_session(p_session_id => to_number(sys_context('APEX$SESSION','APP_SESSION')));
+    chk('back in the database session the test user applies again', AFD_CORE.app_user = 'T_CTX', AFD_CORE.app_user);
+  end if;
+  AFD_CORE.set_test_user(null);
+  chk('after reset the installer context is restored', AFD_CORE.is_installer);
+  rollback;
+
   dbms_output.put_line('SUMMARY: ' || g_pass || ' passed, ' || g_fail || ' failed (all test data rolled back)');
 exception when others then
   dbms_output.put_line('ABORTED in section [' || g_section || ']: ' || sqlerrm);

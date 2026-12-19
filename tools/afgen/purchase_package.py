@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
 """Assemble the Purchase incremental installation package for Application 165858.
 
-usage: purchase_package.py <output-dir> [--components PURCHASE_COMPONENTS_165858.sql]
+usage: purchase_package.py <output-dir> --reference <dir with reference_f165858.sql and reference_a07.txt>
 
 Builds the database scripts (purchase_install.py) and the APEXlang application
 (build_free_development.py), then collects into <output-dir>/AL_FATTAH_PURCHASE_<version>/:
 
   README.md                 installation guide (docs/PURCHASE_INSTALLATION.md)
   PROGRESS.md, TEST_RESULTS.md
-  sql/                      P00..P99 database scripts, A05 APEX preflight and A06 preservation snapshot (read only)
-  apex/app/                 complete generated APEXlang application (input folder for SQLcl)
-  apex/IMPORT_FILES.txt     the only APEX files imported into Application 165858
-  apex/PURCHASE_COMPONENTS_165858.sql
-                            the same components as one App Builder component-import file (built by
-                            purchase_apex_sql.py from the SQLcl APEXlang compiler output; --components)
+  sql/                      P00..P99 database scripts; A05 APEX preflight, A06 preservation snapshot and
+                            A07 target component ids (all three read only)
+  apex/APEX_COMPONENT_RETARGET.html
+                            offline generator: reads the owner's A07 output and writes the native component
+                            file for the owner's own workspace and application (tools/apex-retarget)
+  apex/generator/           its inputs and command-line version: the genuine native component export of the
+                            reference application (SQLcl apex export-components; tools/apex-retarget/
+                            export_reference_components.sh), the reference A07 output, apex_retarget.js
+  apex/app/                 complete generated APEXlang application (input folder for SQLcl, local route)
+  apex/IMPORT_FILES.txt     the only APEX files imported into Application 165858 on the local route
   static-files/css/         module stylesheet (normal and minified) for manual upload
   tests/                    browser test scripts (local QA instances only)
   SHA256SUMS.txt            checksums of every file above
@@ -35,14 +39,19 @@ DOCS = {"README.md": "docs/PURCHASE_INSTALLATION.md", "PROGRESS.md": "docs/PURCH
 TESTS = ["tests/e2e/purlib.js", "tests/e2e/t_purchase_flow.js", "tests/e2e/t_purchase_crawl.js",
          "tests/e2e/t_purchase_security.js", "tests/e2e/t_purchase_ui.js", "tests/e2e/t_purchase_closure.js",
          "tests/e2e/t_purchase_isolation.js", "tests/e2e/purchase_isolation_fixture.sql", "tests/e2e/make_qa_multiuser_copy.py",
-         "tests/e2e/t_appbuilder_import.js", "tests/e2e/t_appbuilder_static_css.js"]
+         "tests/e2e/t_appbuilder_import.js", "tests/e2e/t_appbuilder_static_css.js", "tests/e2e/sqlworkshop.js"]
 
 
 def check_components(path: pathlib.Path, matched):
-    """The App Builder file must target 165858 and contain exactly the generated Purchase pages and page 2."""
+    """The reference export must be a literal native component export of 165858 with exactly the generated
+    Purchase pages, page 2 and the Navigation Menu list."""
     head = path.read_text(encoding="utf-8")[:20000]
-    if "--   Application:     165858" not in head:
-        raise SystemExit(f"{path.name}: not built for application 165858 (use purchase_apex_sql.py --app 165858)")
+    if "--   Application:     165858" not in head or "Export Type:     Component Export" not in head:
+        raise SystemExit(f"{path.name}: not a component export of application 165858")
+    if "p_is_apexlang" in path.read_text(encoding="utf-8") or "p_default_workspace_id=>wwv" in head:
+        raise SystemExit(f"{path.name}: APEXlang-generated, not a native export")
+    if len(re.findall(r"^--     LIST: \d+$", head, re.M)) != 1:
+        raise SystemExit(f"{path.name}: the Navigation Menu list is not in the manifest")
     pages = sorted(int(x) for x in re.findall(r"^--     PAGE: (\d+)$", head, re.M))
     want = sorted(int(re.match(r"pages/p0*(\d+)-", m).group(1)) for m in matched if m.startswith("pages/"))
     if pages != want:
@@ -51,7 +60,7 @@ def check_components(path: pathlib.Path, matched):
     return len(pages)
 
 
-def main(out_root: pathlib.Path, components: pathlib.Path = None):
+def main(out_root: pathlib.Path, reference: pathlib.Path):
     pkg = out_root / f"AL_FATTAH_PURCHASE_{VERSION}"
     if pkg.exists():
         shutil.rmtree(pkg)
@@ -59,6 +68,7 @@ def main(out_root: pathlib.Path, components: pathlib.Path = None):
     purchase_install.build(pkg / "sql")
     shutil.copy(ROOT / "src/apex/purchase/A05_APEX_PREFLIGHT_READ_ONLY.sql", pkg / "sql")
     shutil.copy(ROOT / "src/apex/purchase/A06_PRESERVATION_SNAPSHOT_READ_ONLY.sql", pkg / "sql")
+    shutil.copy(ROOT / "src/apex/purchase/A07_TARGET_COMPONENT_IDS_READ_ONLY.sql", pkg / "sql")
 
     subprocess.run([sys.executable, str(ROOT / "tools/afgen/build_free_development.py"), str(out_root / "_build")],
                    check=True, stdout=subprocess.DEVNULL)
@@ -69,10 +79,18 @@ def main(out_root: pathlib.Path, components: pathlib.Path = None):
     (pkg / "apex" / "IMPORT_FILES.txt").write_text(
         "# Files imported into Application 165858 (SQLcl -files argument, one quoted list):\n"
         + " ".join(IMPORT_FILES) + "\n\n# Expanded (" + str(len(matched)) + " files):\n" + "\n".join(matched) + "\n")
-    if components:
-        n = check_components(components, matched)
-        shutil.copy(components, pkg / "apex" / "PURCHASE_COMPONENTS_165858.sql")
-        print(f"App Builder component file: {n} pages")
+    ref_sql, ref_a07 = reference / "reference_f165858.sql", reference / "reference_a07.txt"
+    n = check_components(ref_sql, matched)
+    gen = pkg / "apex" / "generator"
+    gen.mkdir()
+    shutil.copy(ref_sql, gen / ref_sql.name)
+    shutil.copy(ref_a07, gen / ref_a07.name)
+    shutil.copy(ROOT / "tools/apex-retarget/apex_retarget.js", gen / "apex_retarget.js")
+    tool = ROOT / "tools/apex-retarget/apex_retarget.js"
+    subprocess.run(["node", str(tool), "html", "--template", str(ref_sql), "--source", str(ref_a07), "--owned", "30000-30999",
+                    "--title", f"Purchase Management {VERSION}", "--out", str(pkg / "apex" / "APEX_COMPONENT_RETARGET.html")],
+                   check=True, stdout=subprocess.DEVNULL)
+    print(f"Native reference export: {n} pages + Navigation Menu")
 
     css = pkg / "static-files" / "css"
     css.mkdir(parents=True)
@@ -105,9 +123,6 @@ def main(out_root: pathlib.Path, components: pathlib.Path = None):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    comp = None
-    if "--components" in args:
-        i = args.index("--components")
-        comp = pathlib.Path(args[i + 1]).resolve()
-        del args[i:i + 2]
-    main(pathlib.Path(args[0]).resolve(), comp)
+    if len(args) != 3 or args[1] != "--reference":
+        raise SystemExit(__doc__)
+    main(pathlib.Path(args[0]).resolve(), pathlib.Path(args[2]).resolve())

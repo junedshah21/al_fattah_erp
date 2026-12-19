@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
-"""Builds the Purchase APEX component installation script (SQL) for App Builder > Import.
+"""SUPERSEDED (PURCHASE-DEV-1.1): do not use its output for App Builder imports.
+
+The file this tool writes starts import_begin with expressions instead of literals (workspace id from
+wwv_flow_application_install.get_workspace_id, p_is_apexlang ...). App Builder cannot read the header
+(Imported File Workspace ID, Application and Version are blank); APEX 26.2.0 imported it anyway, but
+apex.oracle.com (APEX 26.2.2) rejects it with "File is not a valid Oracle APEX component import file".
+The hosted route now uses a genuine native component export retargeted to the owner's ids:
+tools/apex-retarget (export_reference_components.sh, apex_retarget.js) and A07. Kept for history only.
+
+Builds the Purchase APEX component installation script (SQL) for App Builder > Import.
 
 App Builder imports APEXlang only as a whole application (a ZIP with application.apx) and rejects
 single .apx files, and the PL/SQL API does the same. SQLcl `apex import -files` is the supported

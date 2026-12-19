@@ -8,7 +8,17 @@ create or replace package AFD_CORE authid definer as
   e_stale      exception; pragma exception_init(e_stale, -20102);
 
   function  app_user return varchar2;
-  -- Test harness only: works when no APEX session is active.
+  -- Installer context: the schema owner working directly with the database, never an application user.
+  -- True (a) without an APEX session (SQL*Plus, SQLcl, jobs), or (b) in an APEX development-environment
+  -- session (SQL Workshop 4500, App Builder 4000) of an unlocked developer of the session's workspace, which
+  -- is how scripts run on apex.oracle.com. APP_ID and APP_USER come from the APEX$SESSION context, which only
+  -- the APEX engine can set. Sessions of applications (165858 and any other) are never installer context.
+  function  installer_context return boolean;
+  -- Installer context with no test user acting: allowed to maintain installer-only data (guards).
+  function  is_installer return boolean;
+  -- Test and demo-data harness only, in installer context. The test user applies only to the session that
+  -- set it (database session without APEX, or the same APEX development session) and never to an
+  -- application session that later reuses the database connection.
   procedure set_test_user(p_user in varchar2);
 
   function  has_access(p_company_id in number, p_capability in varchar2) return boolean;
@@ -75,19 +85,61 @@ create or replace package AFD_CORE authid definer as
 end AFD_CORE;
 /
 create or replace package body AFD_CORE as
-  g_test_user varchar2(255);
+  g_test_user    varchar2(255);
+  g_test_session varchar2(64);   -- APEX session that set the test user ('-' = no APEX session)
+  c_no_session   constant varchar2(1) := '-';
+
+  function installer_context return boolean is
+    l_app varchar2(30) := sys_context('APEX$SESSION','APP_ID');
+    n pls_integer;
+  begin
+    if sys_context('APEX$SESSION','APP_SESSION') is null and sys_context('APEX$SESSION','APP_USER') is null then
+      return true;                                   -- direct database session (SQL*Plus, SQLcl, job)
+    end if;
+    if l_app is null or l_app not in ('4000', '4500') then
+      return false;                                  -- any application session, including 165858
+    end if;
+    select count(*) into n from apex_workspace_apex_users
+     where workspace_id = to_number(sys_context('APEX$SESSION','WORKSPACE_ID'))
+       and user_name = upper(sys_context('APEX$SESSION','APP_USER'))
+       and is_application_developer = 'Yes' and account_locked = 'No';
+    return n > 0;
+  end;
+
+  function current_session_key return varchar2 is
+  begin
+    return nvl(sys_context('APEX$SESSION','APP_SESSION'), c_no_session);
+  end;
+
+  -- The acting test user, or null when none applies to this session.
+  function test_user return varchar2 is
+  begin
+    if g_test_user is null or g_test_session is null or g_test_session <> current_session_key then
+      return null;
+    end if;
+    if not installer_context then
+      return null;
+    end if;
+    return g_test_user;
+  end;
+
+  function is_installer return boolean is
+  begin
+    return installer_context and test_user is null;
+  end;
 
   function app_user return varchar2 is
   begin
-    return upper(coalesce(sys_context('APEX$SESSION','APP_USER'), g_test_user, sys_context('USERENV','SESSION_USER')));
+    return upper(coalesce(test_user, sys_context('APEX$SESSION','APP_USER'), sys_context('USERENV','SESSION_USER')));
   end;
 
   procedure set_test_user(p_user in varchar2) is
   begin
-    if sys_context('APEX$SESSION','APP_USER') is not null then
+    if not installer_context then
       raise_application_error(-20100, 'Test user switching is not available in an application session.');
     end if;
     g_test_user := upper(p_user);
+    g_test_session := case when p_user is null then null else current_session_key end;
   end;
 
   procedure fail(p_message in varchar2, p_code in pls_integer default -20000) is
@@ -144,7 +196,7 @@ create or replace package body AFD_CORE as
 
   procedure check_row_access(p_company_id in number, p_capability in varchar2 default 'VIEWER') is
   begin
-    if p_company_id is null or (sys_context('APEX$SESSION','APP_USER') is null and g_test_user is null) then
+    if p_company_id is null or is_installer then
       return;
     end if;
     if not has_access(p_company_id, p_capability) then
@@ -158,7 +210,7 @@ create or replace package body AFD_CORE as
     n pls_integer;
     u varchar2(255) := app_user;
   begin
-    if p_company_id is null or (sys_context('APEX$SESSION','APP_USER') is null and g_test_user is null) or u = c_owner then
+    if p_company_id is null or is_installer or u = c_owner then
       return;
     end if;
     select count(*) into n from AFD_SEC_USER_ACCESS a

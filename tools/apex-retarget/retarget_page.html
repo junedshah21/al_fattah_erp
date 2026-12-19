@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>Al Fattah ERP — component file for your application (/*AF_TITLE*/)</title>
+<style>
+  :root { --ink:#1d2433; --muted:#5b6474; --line:#d9dee7; --bg:#f6f7f9; --ok:#1f7a3f; --bad:#b42318; --warn:#8a5a00; --accent:#0b5cad; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width:880px; margin:0 auto; padding:28px 20px 48px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 24px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:8px; padding:18px 20px; margin-bottom:16px; }
+  h2 { font-size:16px; margin:0 0 8px; }
+  ol { margin:0; padding-left:20px; }
+  textarea { width:100%; min-height:180px; font:12px/1.4 ui-monospace,Consolas,monospace; border:1px solid var(--line); border-radius:6px; padding:8px; }
+  button { font:inherit; padding:8px 16px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button[disabled] { opacity:.45; cursor:default; }
+  button.secondary { background:#fff; color:var(--accent); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+  pre { white-space:pre-wrap; word-break:break-word; font:12px/1.45 ui-monospace,Consolas,monospace; background:var(--bg); border-radius:6px; padding:10px; margin:8px 0 0; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); }
+  code { font:13px ui-monospace,Consolas,monospace; background:var(--bg); padding:0 4px; border-radius:4px; }
+  .small { font-size:13px; color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Component file for your application</h1>
+  <p class="sub">/*AF_TITLE*/ — works offline in this browser. Nothing is uploaded anywhere.</p>
+
+  <section>
+    <h2>1. Read your application's ids</h2>
+    <ol>
+      <li>In your workspace open <b>SQL Workshop &rsaquo; SQL Scripts</b>, upload <code>A07_TARGET_COMPONENT_IDS_READ_ONLY.sql</code> and run it. It only reads.</li>
+      <li>Open the result (View Results, Detail) and copy all lines from <code>AFTARGET|1</code> down to the <code>END|…</code> line.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>2. Paste the A07 output</h2>
+    <textarea id="target" spellcheck="false" placeholder="AFTARGET|1&#10;APP|WORKSPACE_ID|…&#10;…&#10;END|…"></textarea>
+    <div class="row">
+      <button id="gen">Check and generate</button>
+      <span class="small" id="tpl"></span>
+    </div>
+  </section>
+
+  <section id="result" hidden>
+    <h2>3. Result</h2>
+    <div id="status"></div>
+    <pre id="report"></pre>
+    <div class="row">
+      <button id="dl" disabled>Download component file</button>
+      <span class="small" id="sha"></span>
+    </div>
+    <p class="small">Import it with <b>App Builder &rsaquo; Import</b>, file type <b>Database Application, Page or Component Export</b>,
+      into the application named above. Follow INSTALLATION.md for the checks before and after.</p>
+  </section>
+</main>
+<script>
+/*AF_LIB*/
+</script>
+<script>
+/*AF_DATA*/
+</script>
+<script>
+(function () {
+  var B = window.AF_BUNDLE, R = window.ApexRetarget, result = null;
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  $('tpl').textContent = 'Bundled export sha256 ' + B.templateSha256.slice(0, 16) + '…';
+  $('gen').onclick = function () {
+    result = R.retarget(B.template, B.source, $('target').value, { owned: B.owned });
+    $('result').hidden = false;
+    var lines = [];
+    result.errors.forEach(function (e) { lines.push('<span class="bad">ERROR: ' + esc(e) + '</span>'); });
+    result.warnings.forEach(function (w) { lines.push('<span class="warn">WARNING: ' + esc(w) + '</span>'); });
+    result.report.forEach(function (r) { lines.push(esc(r)); });
+    $('report').innerHTML = lines.join('\n');
+    $('status').innerHTML = result.ok
+      ? '<b class="ok">The component file is ready.</b>'
+      : '<b class="bad">No file was generated.</b> Nothing has been changed in your application.';
+    $('dl').disabled = !result.ok;
+    $('sha').textContent = '';
+    if (result.ok && window.crypto && crypto.subtle) {
+      crypto.subtle.digest('SHA-256', new TextEncoder().encode(result.sql)).then(function (h) {
+        $('sha').textContent = 'sha256 ' + Array.prototype.map.call(new Uint8Array(h), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+      }, function () {});
+    }
+  };
+  $('dl').onclick = function () {
+    if (!result || !result.ok) return;
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([result.sql], { type: 'application/sql;charset=utf-8' }));
+    a.download = result.fileName;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  };
+})();
+</script>
+</body>
+</html>

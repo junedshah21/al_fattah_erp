@@ -21,7 +21,7 @@ begin
   select version_no into l_ver from apex_release;
   say('Application ' || c_app || ' alias ' || nvl(l_alias, '(missing)') || ', ' || l_pages || ' page(s); APEX ' || l_ver);
   verdict(l_alias is not null, 'application ' || c_app || ' found', 'application ' || c_app || ' not found in this workspace');
-  verdict(to_number(regexp_substr(l_ver, '^\d+')) >= 26, 'APEX release supports APEXlang files', 'APEX release older than 26: APEXlang files cannot be imported');
+  verdict(to_number(regexp_substr(l_ver, '^\d+')) >= 26, 'APEX release 26 or later (component file format 2026.04.07)', 'APEX release older than 26: the component file cannot be imported');
 
   select count(*) into l_pur from apex_application_pages where application_id = c_app and page_id between 30000 and 39999;
   say('INFO  Purchase pages already present: ' || l_pur || case when l_pur = 0 then ' (first installation)' else ' (upgrade)' end);
@@ -59,7 +59,7 @@ begin
   verdict(l_n = 2, 'button templates present', 'Universal Theme button templates missing');
 
   select count(*) into l_n from apex_application_static_files where application_id = c_app and file_name in ('css/aferp-modules.css','css/aferp-modules.min.css');
-  say('INFO  Module stylesheets uploaded: ' || l_n || ' of 2' || case when l_n < 2 then ' (upload them in step 4)' end);
+  say('INFO  Module stylesheets uploaded: ' || l_n || ' of 2' || case when l_n < 2 then ' (upload them in step 5)' end);
 
   say(case when l_stop = 0 then 'RESULT: ready for the Purchase APEX import.'
            else 'RESULT: ' || l_stop || ' blocking difference(s). Do not import; send this output.' end);

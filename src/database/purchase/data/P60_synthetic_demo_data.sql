@@ -158,6 +158,12 @@ begin
   commit;
   AFD_CORE.set_test_user(null);
   dbms_output.put_line('Synthetic demo company AFPDEMO loaded (company_id ' || co || ').');
+exception
+  when others then
+    -- Nothing is kept from a failed run, and the demo identity never outlives the script.
+    rollback;
+    AFD_CORE.set_test_user(null);
+    raise;
 end;
 /
 

@@ -9,10 +9,10 @@ follows the 55-item scope and the engineering, testing and installation sections
 | Milestone | Status | Evidence |
 |---|---|---|
 | Source implementation complete | **Complete for the eligible scope below**, with the partial items listed | this document |
-| Database compilation verified | **Done (local)** | Oracle 23ai Free: P00–P60 without errors; P90 "Purchase database layer verified" (67 tables, 10 packages), 0 invalid objects |
-| Automated testing complete | **Done (local)** | TEST_RESULTS.md: P80 162/0, browser workflow, closure (print, AI, downloads), two-user isolation, crawl, security, UI/mobile/PWA; all 101 Purchase pages opened |
-| Installation method verified | **Done (local)** | App Builder component import of `PURCHASE_COMPONENTS_<app>.sql` into the existing application, verified on the isolated copy 965858 with a temporary local developer account: only the expected components changed (A06), 0 differences from the SQLcl route |
-| Hosted installation complete | **Not started** | owner steps in PURCHASE_INSTALLATION.md (SQL Workshop + App Builder only); apex.oracle.com is not reachable from this environment |
+| Database compilation verified | **Done (local)** | Oracle 23ai Free: P00–P60 without errors; P90 "Purchase database layer verified" (67 tables, 10 packages), 0 invalid objects. 1.1: also through SQL Workshop → SQL Scripts in two separate workspaces, with 0 errors in every script |
+| Automated testing complete | **Done (local)** | TEST_RESULTS.md: P80 173/0 (166/0 inside SQL Workshop), browser workflow, closure (print, AI, downloads), two-user isolation, crawl, security, UI/mobile/PWA; all 101 Purchase pages opened |
+| Installation method verified | **Done (local, 1.1)** | 1.0's APEXlang-built component file is refused by APEX 26.2.2 (blank header), so it is superseded. 1.1 uses a native component export, retargeted to the owner's ids by the offline generator (A07 → `APEX_COMPONENT_RETARGET.html`). It was imported through the App Builder UI into a hosted-like application in a separate workspace. A06 showed only the expected changes, A05 showed the Configuration signature unchanged, and all browser suites passed. Not yet executed on apex.oracle.com. |
+| Hosted installation complete | **In progress (owner)**: 1.0 database scripts P00–P40 and P90 run by the owner; P40 and P90 failed there (fixed in 1.1, Path A) | owner steps in PURCHASE_INSTALLATION.md (SQL Workshop + App Builder only); apex.oracle.com is not reachable from this environment |
 | Hosted functional acceptance complete | **Not started** | after hosted installation |
 | Commercial SaaS production readiness | **Not ready** | see "Commercial prerequisites" |
 
@@ -123,6 +123,44 @@ Legend: **B** = exercised end to end in the browser workflow test. **P** = cover
   Two-user browser isolation therefore runs on the copy 965858 with a local test-only variant that also admits
   QA_NORTH and QA_SOUTH (`tests/e2e/make_qa_multiuser_copy.py`); 165858 refusing both users is itself tested.
 
+## PURCHASE-DEV-1.1: hosted-compatibility fix (2026-12-19)
+- **Component file.** The 1.0 `PURCHASE_COMPONENTS_165858.sql` came from the SQLcl APEXlang compiler output. Its
+  `import_begin` uses expressions:
+  - `wwv_flow_application_install.get_workspace_id`;
+  - `p_is_apexlang`;
+  - `wwv_imp_util` name lookups.
+
+  App Builder reads the header as text, so it showed workspace id, application and version blank. APEX 26.2.0
+  continued; apex.oracle.com (26.2.2) refuses the file.
+
+  Replaced by a genuine native export (SQLcl `apex export-components`) plus `tools/apex-retarget`:
+  - **A07** (read only) prints the target's ids.
+  - **`apex_retarget.js`** (Node CLI and offline HTML) does three things:
+    - writes the target workspace id, application id and owner as literals;
+    - points the navigation menu, page group and authorization at the target's ids;
+    - moves created ids by a random offset in [10^11, 10^12).
+
+    It checks every theme template, and refuses to write a file if a navigation entry or a page 2
+    region/item/button of the target would be lost.
+  - **Findings that shaped the design** (tested):
+    - With a foreign workspace id, APEX re-offsets ids and fails on a duplicate Navigation Menu.
+    - Without the offset, created ids collide when the reference app is in the same instance.
+    - The copy rule requires the target application as the file's application.
+- **SQL Workshop installer context.** SQL Scripts run inside an APEX developer session (app 4500). The AI catalog
+  guard treated it as an end user, so P40 rolled back. `set_test_user` refused it, so P60 failed.
+  - `AFD_CORE.installer_context` accepts a session with no APEX identity. It also accepts an App Builder or SQL
+    Workshop session whose user is an unlocked developer of the session's workspace.
+  - Application sessions are unchanged.
+  - The test user is bound to the session that set it.
+  - P80 has 11 new checks, using a real `apex_session` application session.
+- **P30 order.** Specifications, then views, then triggers, then bodies, so SQL Scripts reports 0 errors.
+- **P60.** A failed run rolls back and clears the demo identity.
+- **Hosted upgrade path (no reinstall).** P30 (1.1), then P40, then P90, with P60 optional. Then A07, the
+  generator, the App Builder import and the A06 comparison.
+- **Local test workspaces left in place** (local instance only):
+  - HOSTSIM, with application 865858 and a REST-enabled WKSP_HOSTSIM schema;
+  - HOSTSIM2.
+
 ## Commits on `feat/purchase-management`
 1c86a98 database layer · bb6368d reference/synthetic data and P80 · 41e21e2 row-level company authorization ·
 a85bf77 shared module stylesheet · dcb0956 APEX pages · 978b0a2 browser workflow test and fixes ·
@@ -133,8 +171,12 @@ a85bf77 shared module stylesheet · dcb0956 APEX pages · 978b0a2 browser workfl
 safeguard · f1707f8 print and AI pages · 6d854c2 closure and isolation browser tests · later: package and documents (`git log`).
 
 ## Known limitations
-- Hosted workspace not installed or tested from here (no access to apex.oracle.com). Hosted upload size limits for
-  SQL Scripts (largest script about 0.3 MB) and App Builder import (component file about 3.4 MB) are not verified.
+- Hosted workspace not installed or tested from here (no access to apex.oracle.com). Two hosted upload limits are
+  not verified:
+  - SQL Scripts: the largest script is about 0.3 MB; the local limit is 0.5 MB;
+  - App Builder import: the component file is about 1.5 MB.
+- The component file must be generated for the owner's workspace, because its id is not known here. The offline
+  generator does this from the A07 output, with no round trip.
 - DBMS_CRYPTO unavailable: bank accounts keep only the last four digits.
 - No e-mail, payments, ledger postings, stock balances or external APIs. Integration events wait in 30202.
 - Approval routing uses the Configuration approval workflows. Segregation of duties blocks self-approval by
