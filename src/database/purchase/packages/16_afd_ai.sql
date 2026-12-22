@@ -44,7 +44,7 @@ create or replace package body AFD_AI as
      where t.status = 'ENABLED' and t.access_mode = 'READ'
        and (p_module is null or t.module_code = upper(p_module))
        and exists (select 1 from AFD_SAAS_COMPANIES c
-                    where c.status = 'ACTIVE' and AFD_CORE.has_access_y(c.company_id, t.required_capability) = 'Y');
+                    where c.status = 'ACTIVE' and AFD_CORE.has_access_y(c.company_id, t.required_capability, t.module_code) = 'Y');
     return nvl(l, to_clob('[]'));
   end;
 
@@ -82,7 +82,8 @@ create or replace package body AFD_AI as
   begin
     -- Only companies the caller can see are logged against; anything else is logged without a company.
     select max(company_id) into l_co from AFD_SAAS_COMPANIES
-     where company_id = p_company_id and AFD_CORE.has_access_y(company_id, 'VIEWER') = 'Y';
+     where company_id = p_company_id
+       and (AFD_CORE.has_access_y(company_id, 'VIEWER') = 'Y' or AFD_CORE.has_access_y(company_id, 'VIEWER', 'INVENTORY') = 'Y');
     begin
       select * into t from AFD_AI_TOOLS where tool_code = upper(p_tool_code);
     exception when no_data_found then
@@ -93,14 +94,14 @@ create or replace package body AFD_AI as
     if l_chan = 'ASSISTANT' and assistant_status <> 'CONNECTED' then
       return refuse('NOT_ALLOWED', 'No AI assistant is connected.');
     end if;
-    if not AFD_CORE.has_access(p_company_id, t.required_capability) then
+    if not AFD_CORE.has_access(p_company_id, t.required_capability, t.module_code) then
       return refuse('DENIED', 'You do not have ' || lower(t.required_capability) || ' access to this company.');
     end if;
     if dbms_lob.getlength(l_args) > 4000 or not json_exists(l_args, '$?(@.type() == "object")') then
       return refuse('INVALID_INPUT', 'The arguments must be a JSON object.');
     end if;
     -- Fixed module dispatch (no caller-supplied code or names reach dynamic SQL).
-    l_pkg := case t.module_code when 'PURCHASE' then 'AFD_PUR_AI' end;
+    l_pkg := case t.module_code when 'PURCHASE' then 'AFD_PUR_AI' when 'INVENTORY' then 'AFD_INV_AI' end;
     if l_pkg is null then return refuse('NOT_ALLOWED', 'No tool provider for module ' || t.module_code || '.'); end if;
     begin
       execute immediate 'begin :r := ' || dbms_assert.simple_sql_name(l_pkg) || '.run(:t, :c, :a, :m); end;'

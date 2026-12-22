@@ -113,7 +113,10 @@ def guarded(sql):
 ADMIN_TABLES = {"AFD_ITEMS", "AFD_ITEM_CATEGORIES", "AFD_WAREHOUSES", "AFD_STORAGE_LOCATIONS", "AFD_COST_CENTERS",
                 "AFD_PROJECTS", "AFD_PAYMENT_TERMS", "AFD_ACCOUNT_REFS", "AFD_PURCHASING_ORGS", "AFD_ITEM_UOM_CONVERSIONS",
                 "AFD_BUDGETS"}
-ROW_CAPABILITY = {**{t: "'ADMIN'" for t in ADMIN_TABLES},
+# Masters shared with Inventory: an administrator of either module may maintain them.
+SHARED_MASTERS = {"AFD_ITEMS", "AFD_ITEM_CATEGORIES", "AFD_WAREHOUSES", "AFD_STORAGE_LOCATIONS", "AFD_ITEM_UOM_CONVERSIONS"}
+MASTER_CHECK = "AFD_CORE.check_master_access(l_co);"
+ROW_CAPABILITY = {**{t: "'ADMIN'" for t in ADMIN_TABLES - SHARED_MASTERS},
                   # The settings row is created on first use by any user; changing it needs an administrator.
                   "AFD_PUR_SETTINGS": "case when inserting then 'VIEWER' else 'ADMIN' end",
                   "AFD_PUR_PRICE_LISTS": "'BUYER'", "AFD_PUR_PRICE_LIST_LINES": "'BUYER'"}
@@ -132,7 +135,8 @@ def triggers(tables):
         if has_co and table not in NO_ROW_CHECK:
             check = (f"  if updating and AFD_CORE.differs(:new.company_id, :old.company_id) then\n"
                      f"    raise_application_error(-20100, 'Records cannot be moved to another company.');\n  end if;\n"
-                     f"  AFD_CORE.check_row_access(l_co, {ROW_CAPABILITY.get(table, DEFAULT_CAP)});\n")
+                     + (f"  {MASTER_CHECK}\n" if table in SHARED_MASTERS else
+                        f"  AFD_CORE.check_row_access(l_co, {ROW_CAPABILITY.get(table, DEFAULT_CAP)});\n"))
         out.append(f"""create or replace trigger {table}_BU
 before update on {table} for each row
 begin

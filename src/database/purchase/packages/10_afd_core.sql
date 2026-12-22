@@ -23,6 +23,19 @@ create or replace package AFD_CORE authid definer as
 
   function  has_access(p_company_id in number, p_capability in varchar2) return boolean;
   function  has_access_y(p_company_id in number, p_capability in varchar2) return varchar2;
+  -- Module-aware forms (grants in AFD_SEC_USER_ACCESS are per module: PURCHASE, INVENTORY, ...). The forms
+  -- without p_module are the Purchase checks and behave exactly as before.
+  function  has_access(p_company_id in number, p_capability in varchar2, p_module in varchar2) return boolean;
+  function  has_access_y(p_company_id in number, p_capability in varchar2, p_module in varchar2) return varchar2;
+  procedure assert_access(p_company_id in number, p_capability in varchar2, p_module in varchar2);
+  procedure assert_any(p_company_id in number, p_caps in varchar2, p_module in varchar2);
+  procedure check_row_access(p_company_id in number, p_capability in varchar2, p_module in varchar2);
+  procedure check_grant_change(p_company_id in number, p_changed_ids in varchar2, p_module in varchar2);
+  function  company_ids_csv(p_capability in varchar2, p_module in varchar2) return varchar2;
+  function  self_approval_effective(p_company_id in number, p_user in varchar2, p_capability in varchar2, p_module in varchar2) return boolean;
+  -- Shared masters (items, categories, warehouses, locations, unit conversions, ...): writable by an administrator
+  -- of any installed module of the company (Purchase or Inventory), the installer, or the development owner.
+  procedure check_master_access(p_company_id in number);
   -- Self-approval applies only when the company setting allows it AND nobody else holds the capability
   -- (or ADMIN) for the company: a single-user evaluation. As soon as a second approver exists, segregation
   -- of duties is enforced whatever the setting says.
@@ -155,6 +168,11 @@ create or replace package body AFD_CORE as
   begin return (a is null and b is not null) or (a is not null and b is null) or a <> b; end;
 
   function has_access(p_company_id in number, p_capability in varchar2) return boolean is
+  begin
+    return has_access(p_company_id, p_capability, 'PURCHASE');
+  end;
+
+  function has_access(p_company_id in number, p_capability in varchar2, p_module in varchar2) return boolean is
     n pls_integer;
     u varchar2(255) := app_user;
   begin
@@ -164,7 +182,7 @@ create or replace package body AFD_CORE as
     -- The single development owner administers every company in this edition.
     if u = c_owner then return true; end if;
     select count(*) into n from AFD_SEC_USER_ACCESS
-     where user_name = u and company_id = p_company_id and module_code = 'PURCHASE' and status = 'ACTIVE'
+     where user_name = u and company_id = p_company_id and module_code = upper(p_module) and status = 'ACTIVE'
        and (capability = upper(p_capability) or capability = 'ADMIN'
             or (upper(p_capability) = 'VIEWER'));
     return n > 0;
@@ -175,20 +193,51 @@ create or replace package body AFD_CORE as
     return case when has_access(p_company_id, p_capability) then 'Y' else 'N' end;
   end;
 
+  function has_access_y(p_company_id in number, p_capability in varchar2, p_module in varchar2) return varchar2 is
+  begin
+    return case when has_access(p_company_id, p_capability, p_module) then 'Y' else 'N' end;
+  end;
+
+  -- Company setting of a module, read without a compile-time dependency on the module's tables.
+  function module_setting(p_company_id in number, p_module in varchar2, p_column in varchar2) return varchar2 is
+    l varchar2(100);
+  begin
+    if p_column not in ('SELF_APPROVAL','APPROVAL_FALLBACK') then return null; end if;
+    if upper(p_module) = 'PURCHASE' then
+      execute immediate 'select max(' || p_column || ') from AFD_PUR_SETTINGS where company_id = :c' into l using p_company_id;
+    elsif upper(p_module) = 'INVENTORY' then
+      execute immediate 'select max(' || p_column || ') from AFD_INV_SETTINGS where company_id = :c' into l using p_company_id;
+    end if;
+    return l;
+  exception when others then
+    if sqlcode = -942 then return null; end if;   -- module not installed
+    raise;
+  end;
+
   function self_approval_effective(p_company_id in number, p_user in varchar2, p_capability in varchar2 default 'APPROVER') return boolean is
+  begin
+    return self_approval_effective(p_company_id, p_user, p_capability, 'PURCHASE');
+  end;
+
+  function self_approval_effective(p_company_id in number, p_user in varchar2, p_capability in varchar2, p_module in varchar2) return boolean is
     l_self varchar2(1); n pls_integer;
   begin
-    select nvl(max(self_approval), 'N') into l_self from AFD_PUR_SETTINGS where company_id = p_company_id;
+    l_self := nvl(module_setting(p_company_id, p_module, 'SELF_APPROVAL'), 'N');
     if l_self <> 'Y' then return false; end if;
     select count(*) into n from AFD_SEC_USER_ACCESS
-     where company_id = p_company_id and module_code = 'PURCHASE' and status = 'ACTIVE'
+     where company_id = p_company_id and module_code = upper(p_module) and status = 'ACTIVE'
        and capability in (upper(p_capability), 'ADMIN') and user_name <> nvl(p_user, '-');
     return n = 0;
   end;
 
   procedure assert_access(p_company_id in number, p_capability in varchar2) is
   begin
-    if not has_access(p_company_id, p_capability) then
+    assert_access(p_company_id, p_capability, 'PURCHASE');
+  end;
+
+  procedure assert_access(p_company_id in number, p_capability in varchar2, p_module in varchar2) is
+  begin
+    if not has_access(p_company_id, p_capability, p_module) then
       raise_application_error(-20100, 'You are not authorized to perform this action for the selected company ('
         || lower(replace(p_capability, '_', ' ')) || ' access required).');
     end if;
@@ -196,17 +245,37 @@ create or replace package body AFD_CORE as
 
   procedure check_row_access(p_company_id in number, p_capability in varchar2 default 'VIEWER') is
   begin
+    check_row_access(p_company_id, p_capability, 'PURCHASE');
+  end;
+
+  procedure check_row_access(p_company_id in number, p_capability in varchar2, p_module in varchar2) is
+  begin
     if p_company_id is null or is_installer then
       return;
     end if;
-    if not has_access(p_company_id, p_capability) then
+    if not has_access(p_company_id, p_capability, p_module) then
       raise_application_error(-20100, case when upper(p_capability) = 'VIEWER'
         then 'You are not authorized to change data of this company.'
         else 'You are not authorized to change this data (' || lower(replace(p_capability, '_', ' ')) || ' access required).' end);
     end if;
   end;
 
+  procedure check_master_access(p_company_id in number) is
+  begin
+    if p_company_id is null or is_installer then
+      return;
+    end if;
+    if not has_access(p_company_id, 'ADMIN', 'PURCHASE') and not has_access(p_company_id, 'ADMIN', 'INVENTORY') then
+      raise_application_error(-20100, 'You are not authorized to change this data (administrator access required).');
+    end if;
+  end;
+
   procedure check_grant_change(p_company_id in number, p_changed_ids in varchar2) is
+  begin
+    check_grant_change(p_company_id, p_changed_ids, 'PURCHASE');
+  end;
+
+  procedure check_grant_change(p_company_id in number, p_changed_ids in varchar2, p_module in varchar2) is
     n pls_integer;
     u varchar2(255) := app_user;
   begin
@@ -214,27 +283,37 @@ create or replace package body AFD_CORE as
       return;
     end if;
     select count(*) into n from AFD_SEC_USER_ACCESS a
-     where a.user_name = u and a.company_id = p_company_id and a.module_code = 'PURCHASE' and a.status = 'ACTIVE'
+     where a.user_name = u and a.company_id = p_company_id and a.module_code = upper(p_module) and a.status = 'ACTIVE'
        and a.capability = 'ADMIN'
        and a.access_id not in (select to_number(column_value) from table(apex_string.split(p_changed_ids, ',')));
     if n = 0 then
-      raise_application_error(-20100, 'Access grants can be changed only by a Purchase administrator of the company.');
+      raise_application_error(-20100, 'Access grants can be changed only by a ' || initcap(p_module) || ' administrator of the company.');
     end if;
   end;
 
   procedure assert_any(p_company_id in number, p_caps in varchar2) is
   begin
+    assert_any(p_company_id, p_caps, 'PURCHASE');
+  end;
+
+  procedure assert_any(p_company_id in number, p_caps in varchar2, p_module in varchar2) is
+  begin
     for r in (select trim(column_value) c from table(apex_string.split(p_caps, ','))) loop
-      if has_access(p_company_id, r.c) then return; end if;
+      if has_access(p_company_id, r.c, p_module) then return; end if;
     end loop;
     raise_application_error(-20100, 'You are not authorized to perform this action for the selected company.');
   end;
 
   function company_ids_csv(p_capability in varchar2 default 'VIEWER') return varchar2 is
+  begin
+    return company_ids_csv(p_capability, 'PURCHASE');
+  end;
+
+  function company_ids_csv(p_capability in varchar2, p_module in varchar2) return varchar2 is
     l varchar2(32767);
   begin
     for r in (select company_id from AFD_SAAS_COMPANIES where status = 'ACTIVE' order by company_id) loop
-      if has_access(r.company_id, p_capability) then l := l || case when l is not null then ',' end || r.company_id; end if;
+      if has_access(r.company_id, p_capability, p_module) then l := l || case when l is not null then ',' end || r.company_id; end if;
     end loop;
     return l;
   end;
@@ -263,6 +342,13 @@ create or replace package body AFD_CORE as
       when 'PURCHASE_CONTRACT' then 'CTR-' when 'PURCHASE_RETURN' then 'PRT-' when 'PURCHASE_DEBIT_NOTE' then 'PDN-'
       when 'PURCHASE_CREDIT_NOTE' then 'PCN-' when 'SUPPLIER_ADVANCE' then 'ADV-' when 'PAYMENT_REQUEST' then 'PAY-'
       when 'LANDED_COST' then 'LC-' when 'QUALITY_INSPECTION' then 'QI-' when 'SUPPLIER' then 'SUP-'
+      when 'OPENING_STOCK' then 'OS-' when 'INV_GOODS_RECEIPT' then 'IGR-' when 'MATERIAL_RECEIPT' then 'MRC-'
+      when 'MATERIAL_ISSUE' then 'MIS-' when 'MATERIAL_RETURN' then 'MRT-' when 'STOCK_TRANSFER' then 'TRF-'
+      when 'INTERNAL_MOVE' then 'MOV-' when 'STOCK_ADJUSTMENT' then 'ADJ-' when 'STOCK_WRITE_OFF' then 'WOF-'
+      when 'DAMAGE_MOVEMENT' then 'DMG-' when 'EXPIRY_MOVEMENT' then 'EXP-' when 'STOCK_RECLASSIFICATION' then 'RCL-'
+      when 'SUPPLIER_RETURN' then 'SRT-' when 'QUALITY_RELEASE' then 'QRL-' when 'COUNT_ADJUSTMENT' then 'CVA-'
+      when 'COST_ADJUSTMENT' then 'CAD-' when 'STOCK_REVERSAL' then 'REV-' when 'STOCK_COUNT' then 'CNT-'
+      when 'STOCK_RESERVATION' then 'RES-'
       else substr(p_doc_type, 1, 4) || '-' end;
   end;
 
@@ -515,7 +601,7 @@ create or replace package body AFD_CORE as
       end loop;
     end if;
     if n = 0 then
-      select max(approval_fallback) into l_fallback from AFD_PUR_SETTINGS where company_id = p_company_id;
+      l_fallback := module_setting(p_company_id, p_module, 'APPROVAL_FALLBACK');
       if nvl(l_fallback, 'SINGLE') = 'BLOCK' then
         fail('No active approval workflow covers this ' || lower(replace(p_doc_type, '_', ' ')) || '. Configure one under Configuration > Approval Workflows.');
       end if;
@@ -538,7 +624,7 @@ create or replace package body AFD_CORE as
       from AFD_CFG_APPROVAL_LIMITS l
       join AFD_SEC_USER_ACCESS a on a.role_id = l.role_id and a.company_id = l.company_id
      where l.company_id = t.company_id and l.document_type = t.doc_type and l.status = 'ACTIVE'
-       and a.user_name = p_user and a.status = 'ACTIVE' and a.module_code = 'PURCHASE'
+       and a.user_name = p_user and a.status = 'ACTIVE' and a.module_code = t.module_code
        and trunc(sysdate) >= l.effective_from and (l.effective_to is null or trunc(sysdate) <= l.effective_to)
        and l.currency_code = t.currency_code
        and t.amount >= l.min_amount and (l.max_amount is null or t.amount <= l.max_amount);
@@ -549,8 +635,8 @@ create or replace package body AFD_CORE as
     l_self varchar2(1); n pls_integer;
   begin
     if t.status <> 'PENDING' then return 'This approval step is not pending.'; end if;
-    if not has_access(t.company_id, 'APPROVER') then return 'Approver access is required for this company.'; end if;
-    l_self := case when self_approval_effective(t.company_id, p_user, 'APPROVER') then 'Y' else 'N' end;
+    if not has_access(t.company_id, 'APPROVER', t.module_code) then return 'Approver access is required for this company.'; end if;
+    l_self := case when self_approval_effective(t.company_id, p_user, 'APPROVER', t.module_code) then 'Y' else 'N' end;
     if p_user = t.requested_by and l_self = 'N' then
       return 'Segregation of duties: you cannot approve a document you submitted.';
     end if;

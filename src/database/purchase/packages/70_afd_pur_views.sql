@@ -14,7 +14,7 @@ select t.task_id, t.company_id, t.module_code, t.doc_type, t.doc_id, t.doc_no, t
        AFD_CORE.can_approve(t.task_id) can_act,
        case when t.due_at < systimestamp then 'Y' else 'N' end overdue
   from AFD_APPROVAL_TASKS t
- where t.status = 'PENDING'
+ where t.status = 'PENDING' and t.module_code = 'PURCHASE'
    and t.company_id in (select company_id from AFD_PUR_MY_COMPANIES_V)
 /
 create or replace view AFD_PUR_SUPPLIERS_V as

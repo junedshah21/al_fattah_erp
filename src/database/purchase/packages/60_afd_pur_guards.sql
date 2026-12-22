@@ -230,23 +230,30 @@ end;
 
 create or replace trigger AFD_SEC_USER_ACCESS_GUARD
 for insert or update or delete on AFD_SEC_USER_ACCESS compound trigger
-  -- Access grants change only by a Purchase administrator of the company (or the development owner).
-  -- Checked after the statement, ignoring the grants being changed, so nobody can grant themselves access.
+  -- Access grants change only by an administrator of the grant's module (Purchase, Inventory, ...) in the
+  -- company, or the development owner. Checked after the statement, ignoring the grants being changed, so
+  -- nobody can grant themselves access.
   type t_ids is table of number index by pls_integer;
+  type t_mods is table of varchar2(30) index by pls_integer;
   g_co  t_ids;
+  g_mod t_mods;
   g_ids varchar2(32767);
   before each row is
   begin
     if updating and AFD_CORE.differs(:new.company_id, :old.company_id) then
       raise_application_error(-20100, 'Access grants cannot be moved to another company.');
     end if;
+    if updating and AFD_CORE.differs(:new.module_code, :old.module_code) then
+      raise_application_error(-20100, 'Access grants cannot be moved to another module.');
+    end if;
+    g_mod(g_co.count + 1) := coalesce(:new.module_code, :old.module_code);
     g_co(g_co.count + 1) := coalesce(:new.company_id, :old.company_id);
     g_ids := g_ids || case when g_ids is not null then ',' end || coalesce(:new.access_id, :old.access_id);
   end before each row;
   after statement is
   begin
     for i in 1 .. g_co.count loop
-      AFD_CORE.check_grant_change(g_co(i), g_ids);
+      AFD_CORE.check_grant_change(g_co(i), g_ids, g_mod(i));
     end loop;
   end after statement;
 end;
