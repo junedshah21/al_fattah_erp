@@ -69,7 +69,7 @@ create or replace package body AFD_INV_AI as
       select json_arrayagg(json_object('item' value item_code, 'warehouse' value warehouse_code, 'type' value rec_type,
                 'alert' value alert_level, 'suggested_qty' value suggested_qty, 'source_warehouse' value source_warehouse_code,
                 'status' value rec_status) order by item_code returning clob)
-        into l from (select * from AFD_INV_REPLENISHMENT_V where company_id = p_company_id and rec_status = 'OPEN' order by item_code)
+        into l from (select * from AFD_INV_REPLENISHMENT_V where company_id = p_company_id and rec_status in ('NEW','APPROVED') order by item_code)
        where rownum <= p_max;
     when 'INV_VALUATION_SUMMARY' then
       only_keys(p_args, null);
