@@ -459,7 +459,8 @@ create or replace package body AFD_INV_STOCK as
            where layer_id = u.layer_id;
           l_val := l_val + u.value_base;
         end loop;
-        if l_val = 0 then l_val := round(m.value, 4); end if;
+        -- Moving average: the layers are quantity bookkeeping only; the reversal restores exactly the value issued.
+        if l_val = 0 or s.costing_method = 'MOVING_AVERAGE' then l_val := round(m.value, 4); end if;
       end if;
     else  -- outbound
       if m.movement_type = 'REVERSAL' and m.reversal_of is not null then

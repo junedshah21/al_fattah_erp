@@ -301,7 +301,7 @@ create or replace package body AFD_INV_RPL as
   c_mod constant varchar2(30) := 'INVENTORY';
 
   function calculate(p_company_id in number, p_warehouse_id in number default null) return number is
-    n pls_integer := 0; l_level varchar2(12); l_type varchar2(10); l_qty number; l_src number;
+    n pls_integer := 0; l_level varchar2(16); l_type varchar2(10); l_qty number; l_src number;
   begin
     AFD_INV.assert_cap(p_company_id, 'VIEWER');
     if p_warehouse_id is not null then AFD_INV.assert_wh(p_warehouse_id, 'VIEW'); end if;

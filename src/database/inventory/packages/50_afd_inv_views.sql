@@ -81,7 +81,7 @@ select w.company_id, w.item_id, w.warehouse_id, wh.warehouse_code, wh.warehouse_
        i.reorder_level, i.safety_stock_qty, i.min_stock_qty, i.max_stock_qty,
        case when w.available_qty <= 0 then 'OUT_OF_STOCK'
             when i.safety_stock_qty is not null and w.available_qty - w.reserved_qty <= i.safety_stock_qty then 'BELOW_SAFETY'
-            when i.reorder_level is not null and w.available_qty - w.reserved_qty <= i.reorder_level then 'LOW'
+            when i.reorder_level is not null and w.available_qty - w.reserved_qty <= i.reorder_level then 'BELOW_REORDER'
             when i.max_stock_qty is not null and w.available_qty > i.max_stock_qty then 'OVERSTOCK'
             else 'OK' end stock_alert
   from AFD_INV_ITEM_WH w
@@ -229,7 +229,7 @@ select w.company_id, w.item_id, w.warehouse_id, i.item_code, i.item_name, wh.war
                           and e.source_type = 'PURCHASE_ORDER'), 0) <= i.safety_stock_qty then 'BELOW_SAFETY'
             when coalesce(i.reorder_level, i.min_stock_qty) is not null and AFD_INV.free_qty(w.item_id, w.warehouse_id) + w.in_transit_qty
                  + nvl((select sum(e.expected_qty) from AFD_INV_EXPECTED_V e where e.item_id = w.item_id and e.warehouse_id = w.warehouse_id
-                          and e.source_type = 'PURCHASE_ORDER'), 0) <= coalesce(i.reorder_level, i.min_stock_qty) then 'LOW'
+                          and e.source_type = 'PURCHASE_ORDER'), 0) <= coalesce(i.reorder_level, i.min_stock_qty) then 'BELOW_REORDER'
             when i.max_stock_qty is not null and w.available_qty > i.max_stock_qty then 'OVERSTOCK'
             else 'OK' end alert_level,
        -- Order up to the maximum (or reorder level + reorder quantity), net of free, in-transit and on-order stock.
@@ -336,24 +336,30 @@ select r.company_id, r.receipt_id, r.receipt_no, r.receipt_date, r.warehouse_id,
 /
 -- Purchase receipt reconciliation: Purchase quantities per receipt line against stock brought in by Inventory.
 create or replace view AFD_INV_RECEIPT_RECON_V as
-select r.company_id, r.receipt_id, r.receipt_no, r.receipt_date, rl.receipt_line_id, i.item_id, i.item_code, i.item_name,
+-- Purchase goods receipt lines against the stock they produced: MATCHED when the received and returned base quantities
+-- agree, DIFFERENCE when they do not, NOT_IN_STOCK when no stock document exists (e.g. received before the integration).
+select x.*,
+       case when x.receipt_status = 'CANCELLED' then case when x.inv_received_base = 0 then 'REVERSED' else 'DIFFERENCE' end
+            when x.inv_doc_id is null then 'NOT_IN_STOCK'
+            when x.pur_received_base = x.inv_received_base and x.pur_returned_base = x.inv_returned_base then 'MATCHED'
+            else 'DIFFERENCE' end recon_state
+  from (
+select r.company_id, r.receipt_id, r.receipt_no, r.receipt_date, r.doc_status receipt_status, rl.receipt_line_id, i.item_id, i.item_code, i.item_name,
        AFD_INV.to_base(r.company_id, i.item_id, pl.unit_id, rl.received_qty) pur_received_base,
        AFD_INV.to_base(r.company_id, i.item_id, pl.unit_id, rl.returned_qty) pur_returned_base,
        nvl((select sum(g.qty_base) from AFD_INV_LEDGER g where g.source_line_id = rl.receipt_line_id and g.source_module = 'PURCHASE'
-              and g.movement_type in ('RECEIPT')), 0)
+              and g.company_id = r.company_id and g.movement_type in ('RECEIPT')), 0)
        + nvl((select sum(g.qty_base) from AFD_INV_LEDGER g where g.source_line_id = rl.receipt_line_id and g.source_module = 'PURCHASE'
-              and g.movement_type = 'REVERSAL' and g.doc_type = 'STOCK_REVERSAL'), 0) inv_received_base,
-       -nvl((select sum(g.qty_base) from AFD_INV_LEDGER g where g.source_line_id = rl.receipt_line_id and g.movement_type = 'RETURN_OUT'), 0) inv_returned_base,
-       (select max(k.doc_id) from AFD_INV_SOURCE_LINKS k where k.source_type = 'GOODS_RECEIPT_LINE' and k.source_line_id = rl.receipt_line_id) inv_doc_id,
-       case when r.doc_status = 'CANCELLED' then 'REVERSED'
-            when not exists (select 1 from AFD_INV_SOURCE_LINKS k where k.source_type = 'GOODS_RECEIPT_LINE' and k.source_line_id = rl.receipt_line_id)
-            then 'NOT_IN_STOCK' else 'LINKED' end recon_state
+              and g.company_id = r.company_id and g.movement_type = 'REVERSAL' and g.doc_type = 'STOCK_REVERSAL' and g.qty_base < 0), 0) inv_received_base,
+       -nvl((select sum(g.qty_base) from AFD_INV_LEDGER g where g.source_line_id = rl.receipt_line_id and g.company_id = r.company_id
+              and g.movement_type = 'RETURN_OUT'), 0) inv_returned_base,
+       (select max(k.doc_id) from AFD_INV_SOURCE_LINKS k where k.source_type = 'GOODS_RECEIPT_LINE' and k.source_line_id = rl.receipt_line_id) inv_doc_id
   from AFD_PUR_RECEIPTS r
   join AFD_PUR_RECEIPT_LINES rl on rl.receipt_id = r.receipt_id
   join AFD_PUR_ORDER_LINES pl on pl.po_line_id = rl.po_line_id
   join AFD_ITEMS i on i.item_id = pl.item_id
  where r.receipt_type = 'GOODS' and r.doc_status in ('POSTED','CANCELLED') and i.item_type = 'STOCK'
-   and r.company_id in (select company_id from AFD_INV_MY_COMPANIES_V)
+   and r.company_id in (select company_id from AFD_INV_MY_COMPANIES_V)) x
 /
 -- Ledger to balance reconciliation per item and warehouse (zero differences expected).
 create or replace view AFD_INV_RECON_V as
@@ -498,7 +504,7 @@ create or replace view AFD_INV_KPI_V as
 select c.company_id, c.company_name, c.base_currency,
        (select nvl(sum(s.stock_value), 0) from AFD_INV_STOCK_V s where s.company_id = c.company_id) stock_value,
        (select count(*) from AFD_INV_STOCK_V s where s.company_id = c.company_id and s.on_hand_qty > 0) items_in_stock,
-       (select count(*) from AFD_INV_STOCK_V s where s.company_id = c.company_id and s.stock_alert in ('LOW','BELOW_SAFETY')) low_stock,
+       (select count(*) from AFD_INV_STOCK_V s where s.company_id = c.company_id and s.stock_alert in ('BELOW_REORDER','BELOW_SAFETY')) low_stock,
        (select count(*) from AFD_INV_STOCK_V s where s.company_id = c.company_id and s.stock_alert = 'OUT_OF_STOCK') out_of_stock,
        (select count(*) from AFD_INV_STOCK_V s where s.company_id = c.company_id and s.stock_alert = 'OVERSTOCK') overstock,
        (select count(*) from AFD_INV_NEAR_EXPIRY_V n where n.company_id = c.company_id and n.expiry_state = 'NEAR_EXPIRY') near_expiry,

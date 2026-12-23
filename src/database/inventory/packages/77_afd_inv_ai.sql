@@ -63,7 +63,7 @@ create or replace package body AFD_INV_AI as
                 'free' value free_qty, 'reorder_level' value reorder_level, 'safety_stock' value safety_stock_qty,
                 'alert' value stock_alert) order by stock_alert, item_code returning clob)
         into l from (select * from AFD_INV_STOCK_V where company_id = p_company_id and (l_wh is null or warehouse_id = l_wh)
-                        and stock_alert in ('OUT_OF_STOCK','BELOW_SAFETY','REORDER') order by stock_alert, item_code) where rownum <= p_max;
+                        and stock_alert in ('OUT_OF_STOCK','BELOW_SAFETY','BELOW_REORDER') order by stock_alert, item_code) where rownum <= p_max;
     when 'INV_REORDER_RECOMMENDATIONS' then
       only_keys(p_args, null);
       select json_arrayagg(json_object('item' value item_code, 'warehouse' value warehouse_code, 'type' value rec_type,
@@ -82,7 +82,7 @@ create or replace package body AFD_INV_AI as
       only_keys(p_args, 'days'); l_n := nvl(arg_num(p_args, 'days'), 30);
       if l_n not between 1 and 365 then raise_application_error(-20000, 'days must be between 1 and 365.'); end if;
       select json_arrayagg(json_object('item' value item_code, 'batch' value batch_no, 'warehouse' value warehouse_code,
-                'location' value location_code, 'expiry_date' value to_char(expiry_date, 'YYYY-MM-DD'), 'days_to_expiry' value days_to_expiry,
+                'location' value location_code, 'expiry_date' value to_char(expiry_date, 'YYYY-MM-DD'), 'days_to_expiry' value to_number(days_to_expiry),
                 'quantity' value qty_on_hand, 'stock_status' value stock_status) order by expiry_date returning clob)
         into l from (select * from AFD_INV_NEAR_EXPIRY_V where company_id = p_company_id and days_to_expiry <= l_n order by expiry_date)
        where rownum <= p_max;

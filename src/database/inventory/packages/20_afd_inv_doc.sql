@@ -180,9 +180,11 @@ create or replace package body AFD_INV_DOC as
       return round(l, 4);
     end if;
     for x in (select * from AFD_INV_DOC_LINES where doc_id = p_doc_id) loop
+      -- unit_cost on a line is per document unit; the average cost is per base unit.
       l := l + case when d.doc_type = 'COST_ADJUSTMENT' then abs(nvl(x.line_value, 0))
+                    when x.unit_cost is not null then abs(x.quantity) * x.unit_cost
                     else abs(nvl(x.qty_base, AFD_INV.to_base(d.company_id, x.item_id, x.unit_id, x.quantity)))
-                         * nvl(x.unit_cost, AFD_INV.unit_cost(x.item_id, d.warehouse_id)) end;
+                         * AFD_INV.unit_cost(x.item_id, d.warehouse_id) end;
     end loop;
     return round(l, 4);
   end;
@@ -264,8 +266,10 @@ create or replace package body AFD_INV_DOC as
   end;
 
   ---------------------------------------------------------------- posting
-  function batch_for(d in AFD_INV_DOCS%rowtype, l in AFD_INV_DOC_LINES%rowtype, p_create in boolean, p_no in varchar2 default null) return number is
-    it AFD_ITEMS%rowtype; l_id number; l_no varchar2(60) := trim(nvl(p_no, l.batch_no)); l_exp date;
+  -- p_src_batch: when a new batch is split from an existing one (reclassification), it inherits its dates.
+  function batch_for(d in AFD_INV_DOCS%rowtype, l in AFD_INV_DOC_LINES%rowtype, p_create in boolean, p_no in varchar2 default null,
+                     p_src_batch in number default null) return number is
+    it AFD_ITEMS%rowtype; l_id number; l_no varchar2(60) := trim(nvl(p_no, l.batch_no)); l_exp date; l_mfg date := l.mfg_date;
   begin
     select * into it from AFD_ITEMS where item_id = l.item_id;
     if it.lot_controlled = 'N' then return null; end if;
@@ -274,11 +278,14 @@ create or replace package body AFD_INV_DOC as
     l_id := AFD_INV.find_batch(d.company_id, l.item_id, l_no);
     if l_id is null and p_create then
       l_exp := l.expiry_date;
-      if l_exp is null and it.shelf_life_days is not null then l_exp := nvl(l.mfg_date, d.doc_date) + it.shelf_life_days; end if;
+      if l_exp is null and p_src_batch is not null then
+        select expiry_date, nvl(l_mfg, mfg_date) into l_exp, l_mfg from AFD_INV_BATCHES where batch_id = p_src_batch;
+      end if;
+      if l_exp is null and it.shelf_life_days is not null then l_exp := nvl(l_mfg, d.doc_date) + it.shelf_life_days; end if;
       if l_exp is null and it.expiry_tracked = 'Y' then AFD_CORE.fail('Enter the expiry date of new batch ' || l_no || '.'); end if;
       insert into AFD_INV_BATCHES (company_id, item_id, batch_no, supplier_batch_no, supplier_id, mfg_date, receipt_date, expiry_date,
                                    source_doc_type, source_doc_no)
-      values (d.company_id, l.item_id, l_no, l.supplier_batch_no, d.supplier_id, l.mfg_date, d.doc_date, l_exp, d.doc_type, d.doc_no)
+      values (d.company_id, l.item_id, l_no, l.supplier_batch_no, d.supplier_id, l_mfg, d.doc_date, l_exp, d.doc_type, d.doc_no)
       returning batch_id into l_id;
     elsif l_id is null then
       AFD_CORE.fail('Batch ' || l_no || ' of ' || it.item_code || ' does not exist.');
@@ -364,8 +371,11 @@ create or replace package body AFD_INV_DOC as
                               AFD_INV.default_location(l.item_id, d.warehouse_id));
     m.stock_status := nvl(l.to_status, 'AVAILABLE');
     m.batch_id := batch_for(d, l, true);
-    m.unit_cost := coalesce(l.unit_cost, case when d.doc_type in ('MATERIAL_RETURN','STOCK_ADJUSTMENT','COUNT_ADJUSTMENT')
-                                              then AFD_INV.unit_cost(l.item_id, d.warehouse_id) end);
+    -- The line's unit cost is per document unit; the engine values per base unit.
+    m.unit_cost := coalesce(round(l.unit_cost * abs(l.quantity)
+                                  / nullif(abs(nvl(l.qty_base, AFD_INV.to_base(d.company_id, l.item_id, l.unit_id, l.quantity))), 0), 8),
+                            case when d.doc_type in ('MATERIAL_RETURN','STOCK_ADJUSTMENT','COUNT_ADJUSTMENT')
+                                 then AFD_INV.unit_cost(l.item_id, d.warehouse_id) end);
     m.serials := AFD_INV_STOCK.serial_ids(d.company_id, l.item_id, l.serial_numbers, true, m.batch_id);
     l_id := AFD_INV_STOCK.post(m);
     p_seq := p_seq + 1;
@@ -407,7 +417,7 @@ create or replace package body AFD_INV_DOC as
       m.movement_type := p_out_type; m.qty := -p(i).qty; m.location_id := p(i).location_id; m.batch_id := p(i).batch_id;
       m.stock_status := p_from_status; m.serials := serials_at(d, l, p(i).location_id, p(i).batch_id);
       if m.location_id is null then AFD_CORE.fail('Line ' || l.line_no || ': no ' || lower(p_from_status) || ' stock of ' || AFD_INV.item_label(l.item_id) || '.'); end if;
-      l_new_batch := case when l.to_batch_no is not null then batch_for(d, l, true, l.to_batch_no) else p(i).batch_id end;
+      l_new_batch := case when l.to_batch_no is not null then batch_for(d, l, true, l.to_batch_no, p(i).batch_id) else p(i).batch_id end;
       m.value_mode := case when AFD_CORE.differs(l_new_batch, p(i).batch_id) then 'COST' else 'NEUTRAL' end;
       if d.doc_type <> 'INTERNAL_MOVE' then m.reservation_id := null; end if;
       l_id := AFD_INV_STOCK.post(m);
@@ -442,7 +452,7 @@ create or replace package body AFD_INV_DOC as
               from AFD_INV_LEDGER g where g.doc_id = d.doc_id and g.doc_type = d.doc_type
                and g.posting_key like d.doc_type || ':' || d.doc_id || ':%:' || case p_step when 'RECEIVE' then 'R' else '%' end || '%'
              group by g.item_id, g.warehouse_id, g.movement_type having sum(g.value_base) <> 0) x;
-    if json_value(l_payload, '$.lines.size()' returning number) > 0 then
+    if json_exists(l_payload, '$.lines[0]') then
       AFD_CORE.emit(d.company_id, 'FINANCE', 'INVENTORY_VALUE_CHANGE', d.doc_type, d.doc_id, d.doc_no,
                     'INV-VAL:' || d.doc_id || ':' || p_step, l_payload, 'INVENTORY');
     end if;
@@ -927,7 +937,8 @@ create or replace package body AFD_INV_DOC as
     l_qty := least(nvl(p_qty, r.reserved_qty - r.consumed_qty - r.released_qty), r.reserved_qty - r.consumed_qty - r.released_qty);
     if l_qty <= 0 then AFD_CORE.fail('Nothing left to issue on this reservation.'); end if;
     if p_request_key is not null then
-      select max(doc_id) into l_id from AFD_INV_DOCS where reference_no = substr('REQ:' || p_request_key, 1, 60) and doc_type = 'MATERIAL_ISSUE';
+      select max(doc_id) into l_id from AFD_INV_DOCS where company_id = r.company_id and reference_no = substr('REQ:' || p_request_key, 1, 60)
+         and doc_type = 'MATERIAL_ISSUE' and source_doc_type = 'STOCK_RESERVATION' and source_doc_id = r.reservation_id;
       if l_id is not null then return l_id; end if;
     end if;
     wrap_begin;

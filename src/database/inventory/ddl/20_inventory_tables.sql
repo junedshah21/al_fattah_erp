@@ -577,7 +577,7 @@ create table AFD_INV_REPLENISHMENT (
   warehouse_id    number not null,
   calc_at         timestamp with time zone default on null systimestamp not null,
   rec_type        varchar2(10 char) not null,
-  alert_level     varchar2(12 char) not null,
+  alert_level     varchar2(16 char) not null,
   available_qty   number(20,6) not null,
   on_order_qty    number(20,6) default on null 0 not null,
   in_transit_qty  number(20,6) default on null 0 not null,
