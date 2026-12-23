@@ -715,6 +715,9 @@ begin
   select min(application_id) into x from apex_application_pages where page_id = 30000;
   if x is null then
     dbms_output.put_line('INFO no application with Purchase pages in this workspace; application-session checks skipped');
+  elsif sys_context('APEX$SESSION', 'APP_SESSION') is not null then
+    -- SQL Workshop runs the script inside its own APEX session; APEX refuses a nested application session there.
+    dbms_output.put_line('INFO running inside an APEX session (SQL Workshop); application-session checks skipped (run them in SQL*Plus or SQLcl)');
   else
     -- An application request that reuses this database connection must not see the test user.
     apex_session.create_session(p_app_id => x, p_page_id => 1, p_username => 'T_APP_USER');
