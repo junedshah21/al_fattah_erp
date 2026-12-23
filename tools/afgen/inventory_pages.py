@@ -100,13 +100,17 @@ def head(title, desc, crumb=None, icon="fa-cubes"):
         css="af-head-region")
 
 
+# Own cache-busting version: Inventory added rules to the shared module stylesheet.
+CSS_URL = "#APP_FILES#css/aferp-modules#MIN#.css?v=inv1"
+
+
 def page(pid, title, members, modal=False, width="840", template=None, onload=None):
     assert 40000 <= pid <= 49999, pid
     p = A.app_page(pid, title, f"INV-{pid}", title, "AUTHENTICATED", group="workspace", members=[], modal=modal,
                    template=template, dialog_width=width, onload=onload)
     for m in p.members:
         if getattr(m, "name", None) == "css":
-            m.props["fileUrls"] = PUR.CSS_URL
+            m.props["fileUrls"] = CSS_URL
     p.add(*[m for m in members if m is not None])
     A.write_page(p)
     PAGES.append((pid, title))

@@ -88,3 +88,36 @@ html.af-dark .af-doc-summary div { background: #16263a; border-color: #33465a; }
 @media (prefers-reduced-motion: reduce) {
   a.af-kpi { transition: none !important; }
 }
+
+/* Inventory: warehouse cards on the Inventory home page. */
+.af-wh-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--af-s3, 12px); margin-bottom: var(--af-s4, 16px); }
+.af-wh-card { border: 1px solid var(--af-border, #dce4e7); border-radius: 12px; background: var(--af-surface, #fff); padding: 12px 14px; }
+.af-wh-card header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+.af-wh-card header a { color: inherit; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
+.af-wh-card header a:hover strong, .af-wh-card header a:focus-visible strong { color: var(--af-primary); text-decoration: underline; }
+.af-wh-card dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; }
+.af-wh-card dt { font-size: .8rem; color: var(--af-text-3); }
+.af-wh-card dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+
+/* Inventory: compact tables rendered by the database (availability, reconciliation, historical receipts). */
+.af-table { width: 100%; border-collapse: collapse; margin: 0 0 var(--af-s3, 12px); font-variant-numeric: tabular-nums; }
+.af-table th, .af-table td { padding: 6px 8px; border-bottom: 1px solid var(--af-border, #dce4e7); text-align: start; vertical-align: top; }
+.af-table th { font-size: .78rem; font-weight: 600; color: var(--af-text-3); text-transform: uppercase; letter-spacing: .03em; }
+.af-table th.u-tR, .af-table td.u-tR { text-align: end; }
+.af-avail { overflow-x: auto; display: block; }
+
+/* Inventory: KPI definitions and link rows. */
+.af-defs { display: grid; grid-template-columns: minmax(160px, 260px) 1fr; gap: 8px 20px; margin: 0; }
+.af-defs dt { font-weight: 600; }
+.af-defs dd { margin: 0; color: var(--af-text-2, inherit); }
+.af-links { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 0; }
+.af-links a { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* Inventory: camera scanning preview. */
+.af-scan-video { width: 100%; max-width: 480px; border-radius: 12px; background: #000; margin-top: 8px; }
+.af-timeline-region .af-timeline { margin: 0; }
+
+@media (max-width: 767px) {
+  .af-defs { grid-template-columns: 1fr; gap: 2px 0; }
+  .af-defs dd { margin-bottom: 8px; }
+}
