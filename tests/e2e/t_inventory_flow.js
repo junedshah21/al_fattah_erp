@@ -258,6 +258,29 @@ async function freeQty(page, itemCode, whCode) {
       return `${dl.suggestedFilename()} (${body.split('\n').length} lines)`;
     });
 
+    await step('9 Purchase receipt waiting for a batch: complete and post the inventory receipt', async () => {
+      // Needs a draft goods receipt created from Purchase (t_purchase_flow.js receives batch-tracked steel without a batch).
+      await L.go(page, 40312);
+      const row = page.locator('table.a-IRR-table tr').filter({ hasText: /DRAFT/ }).first();
+      if (!(await row.count())) throw Error('SKIPPED: no draft goods receipt from Purchase; run t_purchase_flow.js first');
+      await Promise.all([page.waitForEvent('load'), row.locator('a').first().click()]);
+      await L.settle(page);
+      const no = await L.display(page, 'P40301_DOC_NO');
+      const summary = await page.evaluate(() => (document.querySelector('.af-doc-summary') || {}).parentElement?.innerText || '');
+      if (!/batch/i.test(summary)) throw Error('no batch warning on the draft: ' + summary.replace(/\s+/g, ' ').slice(0, 200));
+      const lines = page.locator('table.a-IRR-table tr').filter({ hasText: 'RM-STL-304' });
+      const frame = await L.openDialog(page, lines.first().locator('a').first());
+      await L.fill(frame, 'P40302_BATCH_NO', 'HT-E2E-' + stamp.slice(-6));
+      await L.dialogAction(page, frame, 'Save');
+      await L.submit(page, page, 'Submit', { confirm: true });
+      if (/Submitted/i.test(await status(page))) { await approveInInbox(page, no); await openDoc(page, no); }
+      await L.submit(page, page, 'Post', { confirm: true });
+      await expectStatus(page, /Posted/i);
+      const moves = await page.locator('table.a-IRR-table').filter({ hasText: 'RM-STL-304' }).count();
+      if (!moves) throw Error('no ledger moves after posting');
+      return `${no} completed with a batch and posted`;
+    });
+
     await step('8 mobile viewport and dark theme', async () => {
       const m = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: 'dark' });
       const mp = await m.newPage();
