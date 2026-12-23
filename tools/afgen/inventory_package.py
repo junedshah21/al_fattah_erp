@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble the Inventory incremental installation package (INVENTORY-DEV-1.0) for Application 165858.
+"""Assemble the Inventory incremental installation package (INVENTORY-DEV-1.1) for Application 165858.
 
 usage: inventory_package.py <output-dir> --reference <dir with reference_f165858.sql and reference_a07.txt>
                             [--release <repository release folder>]
@@ -10,7 +10,7 @@ then collects into <output-dir>/AL_FATTAH_INVENTORY_<version>/:
   README.md, INSTALLATION.md, TEST_RESULTS.md   release index, hosted installation guide, actual test results
   docs/                     architecture and ERD, flows, page inventory, Purchase integration, security,
                             preservation, known limitations, KPI definitions (docs/inventory)
-  sql/                      I00..I99 database scripts; A05 APEX preflight, A06 preservation snapshot and
+  sql/                      I00..I99 database scripts (I05 records the invalid-object baseline); A05 APEX preflight, A06 preservation snapshot and
                             A07 target component ids (all three read only)
   apex/APEX_COMPONENT_RETARGET.html
                             offline generator: reads the owner's A07 output and writes the native component
@@ -84,6 +84,8 @@ def main(out_root: pathlib.Path, reference: pathlib.Path, release: pathlib.Path 
     inventory_install.build(pkg / "sql")
     for n in APEX_SQL:
         shutil.copy(ROOT / "src/apex/inventory" / n, pkg / "sql")
+    if inventory_install.GATE_PROC not in (ROOT / "src/apex/inventory/A05_APEX_PREFLIGHT_READ_ONLY.sql").read_text():
+        raise SystemExit("A05: the invalid-object gate differs from inventory_install.GATE_PROC; update A05")
 
     subprocess.run([sys.executable, str(ROOT / "tools/afgen/build_free_development.py"), str(out_root / "_build")],
                    check=True, stdout=subprocess.DEVNULL)

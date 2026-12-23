@@ -1,4 +1,4 @@
-# Inventory security (INVENTORY-DEV-1.0)
+# Inventory security (INVENTORY-DEV-1.1)
 
 Inventory uses the existing security model. There is no separate user list, role table or login:
 - **Who you are:** the APEX login of Application 165858.

@@ -1,4 +1,4 @@
-# Inventory database architecture (INVENTORY-DEV-1.0)
+# Inventory database architecture (INVENTORY-DEV-1.1)
 
 Inventory is an additive module in schema `WKSP_LABAIK` of Application 165858. It reuses the shared masters
 (companies, branches, users and roles, financial years, currencies, units, items, categories, warehouses, storage
@@ -15,7 +15,7 @@ creates a second item, warehouse, unit or user master.
 | Guard triggers | 21 | 14 on engine tables (direct DML refused), ledger append-only, documents/lines/settings/items/locations/warehouses business rules |
 | Audit triggers | 28 | row audit of every `AFD_INV_*` table into `AFD_AUDIT_TRAIL`, plus access triggers |
 | Integration trigger | 1 | `AFD_INV_PURCHASE_EVENTS` on `AFD_INTEGRATION_EVENTS` (Purchase → Inventory) |
-| Reference data | | 19 document types with numbering, 12 read-only AI tools (status NOT_CONNECTED), component registration `INVENTORY-DEV-1.0` |
+| Reference data | | 19 document types with numbering, 12 read-only AI tools (status NOT_CONNECTED), component registration `INVENTORY-DEV-1.1` |
 
 Shared Purchase-phase packages extended in a reviewed, additive way (I30): `AFD_CORE` (module-aware capabilities,
 approvals for module INVENTORY, `emit` for Finance events), `AFD_AI` (module filter), the access-grant guard
@@ -83,7 +83,8 @@ locations, units, cost centres, projects, branches, categories, currencies and i
 ## Installation scripts
 | Script | Contents |
 |---|---|
-| I00 | read-only preflight |
+| I00 | read-only preflight; lists every invalid object of the schema and classifies it (unrelated, invalid ERP object, needed by ERP objects) |
+| I05 | invalid-object baseline: records once, before any change, the pre-existing unrelated invalid objects in two installation control tables (AFD_INV_INSTALL_BASELINE, AFD_INV_INSTALL_BASELINE_OBJ); refuses while an ERP object is invalid or depends on an invalid object |
 | I10 | guarded `ALTER TABLE … ADD` on shared masters |
 | I20 | guarded `CREATE TABLE`/`INDEX` of the 23 tables |
 | I30 | reviewed shared-package changes (module-aware AFD_CORE, AFD_AI, grant guard, approval inbox view, shared audit triggers) |
@@ -93,7 +94,15 @@ locations, units, cost centres, projects, branches, categories, currencies and i
 | I50 | Purchase integration trigger and company settings; no historical backfill |
 | I60 | optional synthetic demo data through the APIs (company AFPDEMO) |
 | I80 | functional tests, everything rolled back |
-| I90 | read-only verification |
-| I99 | removes Inventory objects only while they hold no data |
+| I90 | read-only verification, including the invalid-object gate |
+| I99 | removes Inventory objects (and the two baseline tables) only while they hold no data |
 
 Every script is idempotent, checks that it runs in `WKSP_LABAIK`, and works in SQL Workshop → SQL Scripts.
+
+**Invalid-object gate.** ERP objects are the schema's `AFD_` objects. Every script from I10 to I60 requires the
+I05 baseline before it changes anything; I10 and I20 check it in every statement, because SQL Workshop continues
+after an error. Every script ends by compiling invalid `AFD_` objects only, then runs the gate (also part of
+I90 and A05). The gate stops when an object is invalid that is not in the baseline, an `AFD_` object is invalid, or
+an `AFD_` object depends on an invalid object, directly or through other objects. Dependencies are followed through
+USER_DEPENDENCIES, and a package or type body counts with its specification. Objects of other applications are only
+read, never compiled or changed.

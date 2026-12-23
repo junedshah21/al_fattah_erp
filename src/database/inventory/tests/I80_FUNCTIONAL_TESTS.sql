@@ -13,6 +13,8 @@ declare
   s1 number; po number; pol number; pol2 number; grn number; grn2 number; rl number; rl2 number; ret number; lc number;
   d number; d2 number; d3 number; ln number; r1 number; r2 number; c1 number; rec number; req number; x number;
   n number; m number; v varchar2(4000); c clob; t number; l_before number;
+  i_lc number; po3 number; pol3 number; grn3 number; rl3 number; lc3 number; dn3 number; di3 number; rem3 number; in3 number;
+  v0 number; c0 number; tries pls_integer;
 
   procedure section(p varchar2) is begin g_section := p; dbms_output.put_line('-- ' || p); end;
   procedure chk(p_name varchar2, p_ok boolean, p_info varchar2 default null) is
@@ -659,6 +661,57 @@ begin
       num('select count(*) from AFD_INV_RECEIPT_RECON_V where receipt_id = ' || grn || ' and recon_state <> ''MATCHED''') = 0,
       str('select listagg(item_code || '':'' || recon_state, '','') within group (order by 1) from AFD_INV_RECEIPT_RECON_V where receipt_id = ' || grn));
   chk('stock reconciles after Purchase integration', recon_ok(co), recon_info(co));
+  -- Purchase receipt lines and Inventory document lines have separate id sequences, so a receipt line id can equal the id
+  -- of a native Inventory line in the same warehouse. A landed cost must revalue only the receipt line's own cost layers.
+  section('Landed cost with overlapping Purchase and Inventory line ids');
+  as_user('TI_ADM');
+  insert into AFD_ITEMS (company_id, item_code, item_name, item_type, base_unit_id)
+  values (co, 'TI-LC', 'Landed cost overlap item', 'STOCK', u_ea) returning item_id into i_lc;
+  as_user('TI_BUY');
+  insert into AFD_PUR_ORDERS (company_id, branch_id, supplier_id, currency_code, ship_to_warehouse_id) values (co, br, s1, 'AED', wh1) returning po_id into po3;
+  insert into AFD_PUR_ORDER_LINES (po_id, company_id, line_no, item_id, description, unit_id, quantity, unit_price, warehouse_id)
+  values (po3, co, 10, i_lc, 'Overlap', u_ea, 10, 10, wh1) returning po_line_id into pol3;
+  AFD_PUR.po_recalc(po3); AFD_PUR.po_submit(po3);
+  as_user('TI_PAPP'); AFD_PUR.approval_decide(task('PURCHASE_ORDER', po3), 'APPROVE', 'ok');
+  as_user('TI_BUY'); AFD_PUR.po_issue(po3);
+  as_user('TI_RCV');
+  rl3 := null; tries := 0;
+  while rl3 is null and tries < 5 loop
+    tries := tries + 1;
+    grn3 := AFD_PUR_RCV.receipt_from_po(po3, trunc(sysdate), 'TI-DN-LC' || tries, 'N');
+    update AFD_PUR_RECEIPT_LINES set received_qty = 2 where receipt_id = grn3;
+    AFD_PUR_RCV.receipt_post(grn3);
+    select receipt_line_id into x from AFD_PUR_RECEIPT_LINES where receipt_id = grn3;
+    if num('select count(*) from AFD_INV_DOC_LINES where line_id = ' || x) = 0 then rl3 := x; end if;
+  end loop;
+  chk('overlap staged: a native Inventory line gets the id of the receipt line', rl3 is not null, tries || ' receipt(s)');
+  if rl3 is not null then
+    as_user('TI_OP');
+    dn3 := AFD_INV_DOC.create_doc(co, 'MATERIAL_RECEIPT', wh1, p_remarks => 'Native receipt, line id equal to a receipt line id');
+    insert into AFD_INV_DOC_LINES (line_id, doc_id, company_id, line_no, item_id, unit_id, quantity, unit_cost)
+    values (rl3, dn3, co, 10, i_lc, u_ea, 10, 20);
+    flow(dn3);
+    di3 := AFD_INV_DOC.create_doc(co, 'MATERIAL_ISSUE', wh1, p_purpose => 'CONSUMPTION');
+    ln := AFD_INV_DOC.add_line(di3, i_lc, 1, u_ea);
+    flow(di3);
+    select nvl(sum(c.qty_remaining), 0), nvl(sum(c.qty_in), 0) into rem3, in3
+      from AFD_INV_COST_LAYERS c join AFD_INV_LEDGER g on g.movement_id = c.movement_id
+     where c.item_id = i_lc and c.warehouse_id = wh1 and g.source_module = 'PURCHASE' and g.source_line_id = rl3;
+    select max(c.unit_cost) into c0 from AFD_INV_COST_LAYERS c join AFD_INV_LEDGER g on g.movement_id = c.movement_id
+     where g.doc_id = dn3 and g.doc_line_id = rl3;
+    v0 := wval(i_lc, wh1);
+    as_user('TI_RCV');
+    insert into AFD_PUR_LANDED_COSTS (company_id, receipt_id, charge_type, currency_code, exchange_rate, amount, allocation_basis)
+    values (co, grn3, 'FREIGHT', 'AED', 1, 12, 'QUANTITY') returning landed_cost_id into lc3;
+    AFD_PUR_RCV.landed_cost_allocate(lc3);
+    chk('landed cost capitalised on the receipt line''s own remaining stock only',
+        in3 > 0 and wval(i_lc, wh1) - v0 = round(12 * rem3 / in3, 4),
+        (wval(i_lc, wh1) - v0) || ' added, expected ' || round(12 * rem3 / nullif(in3, 0), 4) || ' (' || rem3 || ' of ' || in3 || ' on hand)');
+    chk('native stock with the same line id keeps its cost',
+        num('select max(c.unit_cost) from AFD_INV_COST_LAYERS c join AFD_INV_LEDGER g on g.movement_id = c.movement_id where g.doc_id = '
+            || dn3 || ' and g.doc_line_id = ' || rl3) = c0, c0);
+    chk('stock reconciles after the overlapping landed cost', recon_ok(co), recon_info(co));
+  end if;
 
   ---------------------------------------------------------------- security
   section('Company and warehouse security');

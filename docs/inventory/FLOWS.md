@@ -1,4 +1,4 @@
-# Inventory process flows (INVENTORY-DEV-1.0)
+# Inventory process flows (INVENTORY-DEV-1.1)
 
 ## Document workflow (all stock documents)
 ```mermaid

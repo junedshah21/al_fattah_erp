@@ -30,7 +30,7 @@ begin
     insert into AFD_INV_SETTINGS (company_id, base_currency) values (c.company_id, c.base_currency);
     dbms_output.put_line('Inventory settings created for company ' || c.company_id);
   end loop;
-  merge into AFD_SCHEMA_COMPONENTS t using (select 'INVENTORY_PURCHASE_LINK' c, 'INVENTORY-DEV-1.0' v from dual) s
+  merge into AFD_SCHEMA_COMPONENTS t using (select 'INVENTORY_PURCHASE_LINK' c, 'INVENTORY-DEV-1.1' v from dual) s
      on (t.component_code = s.c and t.version_label = s.v)
    when not matched then insert (component_code, version_label, notes)
         values (s.c, s.v, 'Purchase goods receipts, inspections, returns, reversals and landed costs post to Inventory from this point on.');

@@ -1,4 +1,4 @@
-# Integration (INVENTORY-DEV-1.0)
+# Integration (INVENTORY-DEV-1.1)
 
 ## Purchase → Inventory
 Purchase writes an outbox event (`AFD_INTEGRATION_EVENTS`, target INVENTORY) in the same transaction as the

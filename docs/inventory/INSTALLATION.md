@@ -1,4 +1,4 @@
-# INVENTORY-DEV-1.0 — hosted installation guide (apex.oracle.com, Application 165858)
+# INVENTORY-DEV-1.1 — hosted installation guide (apex.oracle.com, Application 165858)
 
 This adds Inventory & Warehouse Management to the **existing** Application 165858 (alias AL-FATTAH-DEV,
 workspace LABAIK, schema WKSP_LABAIK). Nothing is deleted or reinstalled:
@@ -15,9 +15,19 @@ Only **page 2 (Modules)** and the **Navigation Menu** are replaced, each with a 
   the output; do not continue.
 - **SQL Workshop errors:** SQL Workshop continues after an error, so always open the run's results and check the
   **With Errors** count.
+- **Invalid objects of other applications:** the schema may already contain invalid objects that do not belong to
+  the ERP. They are allowed, and the installation never compiles or changes them. Step 4a records exactly which
+  ones exist. From then on every script stops on any other invalid object (see "Invalid-object gate" below).
 
-All file names are relative to the release folder `release/inventory/INVENTORY-DEV-1.0/` (or the ZIP
-`AL_FATTAH_INVENTORY_INVENTORY-DEV-1.0.zip`). First check the files: compare their SHA-256 values with
+**Coming from INVENTORY-DEV-1.0?** INVENTORY-DEV-1.0 is superseded: its preflight stopped on any invalid object,
+including objects unrelated to the ERP. If you ran only its read-only steps (1 to 3), keep your safety export and
+your `A06_before.txt`: A06 is byte-identical in this release, so that snapshot stays valid. Continue with this
+release from step 2. If you already ran INVENTORY-DEV-1.0's database scripts, this release is still the
+right one: run it from step 2. Every script checks what already exists, and I05 then records the invalid
+objects present at that point (`EXISTING_INSTALL`).
+
+All file names are relative to the release folder `release/inventory/INVENTORY-DEV-1.1/` (or the ZIP
+`AL_FATTAH_INVENTORY_INVENTORY-DEV-1.1.zip`). First check the files: compare their SHA-256 values with
 `SHA256SUMS.txt` (Windows: `certutil -hashfile <file> SHA256`; macOS/Linux: `shasum -a 256 <file>`).
 
 How to run a script in SQL Workshop:
@@ -42,13 +52,23 @@ Run `sql/I00_PREFLIGHT_READ_ONLY.sql`.
   - `OK: Configuration and Purchase tables present.`
   - `OK: Purchase packages present and valid.`
   - `Existing Inventory objects: 0` (first installation)
-  - `Invalid objects in schema before install: 0`
+  - `Invalid objects in schema before install: <n>`, then one line per invalid object:
+    `INFO  unrelated invalid object: <type> <name> (<k> error(s), last DDL <time>)`. Unrelated objects are allowed. An
+    object that uses ERP tables, for example a view of your own on AFD_ITEMS, is marked `[it uses ERP objects]`.
+    It is still allowed, because the ERP does not depend on it.
+  - `Invalid objects: <n> (unrelated: <n>; invalid ERP objects: 0; needed by ERP objects: 0); list fingerprint <f>`
+  - `OK: no invalid ERP object and no ERP dependency on an invalid object. …`
+  - Check that the listed objects are exactly the invalid objects you know of (for example the 12 you found), and
+    note the fingerprint.
 - **Note:** the line `Purchase events addressed to Inventory so far: N (they stay HISTORICAL; reconcile explicitly)`
   is information only. Receipts posted before Inventory existed are **not** added to stock automatically (see step 15).
 - **STOP if:**
-  - any line starts with `STOP:`;
+  - any line starts with `STOP:` or `STOP `. In particular:
+    - `STOP  invalid ERP object: …`: an AFD_ object is invalid;
+    - `STOP  ERP objects depend on the invalid object …`: an AFD_ object needs an invalid object, directly or through
+      other objects (USER_DEPENDENCIES is followed all the way down);
   - the schema is not WKSP_LABAIK;
-  - invalid objects are greater than 0. Recompile in **SQL Workshop → Utilities → Object Browser** first, or report.
+  - the list contains an object you did not expect. Find out what it is before continuing.
 
 ## 3. Before snapshot (read only)
 Run `sql/A06_PRESERVATION_SNAPSHOT_READ_ONLY.sql`.
@@ -70,33 +90,58 @@ Run these scripts one after another, each in SQL Workshop:
 
 | # | File | Statements | Expected |
 |---|---|---|---|
-| 4a | `sql/I10_MASTER_EXTENSIONS.sql` | 46 | Complete, With Errors 0 |
-| 4b | `sql/I20_INVENTORY_TABLES.sql` | 51 | Complete, With Errors 0 |
-| 4c | `sql/I30_SHARED_INTEGRATION.sql` | 13 | Complete, With Errors 0 |
-| 4d | `sql/I31_PACKAGES_AND_VIEWS.sql` | 82 | Complete, With Errors 0 |
-| 4e | `sql/I35_AUDIT_TRIGGERS.sql` | 30 | Complete, With Errors 0 |
-| 4f | `sql/I40_REFERENCE_DATA.sql` | 2 | Complete, With Errors 0 |
+| 4a | `sql/I05_INVALID_OBJECT_BASELINE.sql` | 4 | Complete, With Errors 0; `Baseline recorded: <n> pre-existing unrelated invalid object(s); list fingerprint <f> …` |
+| 4b | `sql/I10_MASTER_EXTENSIONS.sql` | 49 | Complete, With Errors 0; last output line `GATE  I10: OK - …` |
+| 4c | `sql/I20_INVENTORY_TABLES.sql` | 54 | Complete, With Errors 0; `GATE  I20: OK - …` |
+| 4d | `sql/I30_SHARED_INTEGRATION.sql` | 15 | Complete, With Errors 0; `GATE  I30: OK - …` |
+| 4e | `sql/I31_PACKAGES_AND_VIEWS.sql` | 84 | Complete, With Errors 0; `GATE  I31: OK - …` |
+| 4f | `sql/I35_AUDIT_TRIGGERS.sql` | 32 | Complete, With Errors 0; `GATE  I35: OK - …` |
+| 4g | `sql/I40_REFERENCE_DATA.sql` | 4 | Complete, With Errors 0; `GATE  I40: OK - …` |
 
-These scripts add 23 tables, 9 packages, 41 views and the triggers. They add columns to AFD_ITEMS,
+**4a, the invalid-object baseline,** runs once, before anything else changes. It creates two small installation
+control tables, AFD_INV_INSTALL_BASELINE and AFD_INV_INSTALL_BASELINE_OBJ, and records in them every invalid object
+of the schema, one `RECORDED  <type> <name> …` line each. Its fingerprint must equal the one I00 printed. It
+refuses to record anything (`ORA-20006 … Baseline not recorded`) while an ERP object is invalid or depends on an
+invalid object. A recorded baseline is never changed: running I05 again only compares the schema with it.
+
+The other scripts add 23 tables, 9 packages, 41 views and the triggers. They add columns to AFD_ITEMS,
 AFD_STORAGE_LOCATIONS and AFD_WAREHOUSES, and insert 17 new document types and 12 AI tools (all NOT_CONNECTED).
 Every script checks what already exists, so running one again is safe.
 
-- **STOP if:** any script shows **With Errors** greater than 0. Re-run that same script once; if the error remains, stop and
-  keep the result page. The usual cause is a script run out of order.
+**Invalid-object gate.** Each script from I10 on starts by checking that the baseline is recorded. I10 and I20 repeat
+that check in every statement, because SQL Workshop continues after an error. Without the baseline they change
+nothing and end with `ORA-20004 … Run I05_INVALID_OBJECT_BASELINE.sql first`. Each script ends by compiling the
+ERP's own AFD_ objects if needed, then runs the gate:
+`GATE  <script>: OK - invalid objects now: <n>; in the baseline: <n> of <n> (recorded …)`. The gate stops with
+`ORA-20005 Invalid-object gate failed after <script>` and a `STOP` line for each object:
+- `STOP  newly invalid object (not in the baseline): …`: an object that was valid before is now invalid. If it
+  uses ERP objects, the line says to compile it in **SQL Workshop → Object Browser** (its code is not changed)
+  and run the script again;
+- `STOP  invalid ERP object …`;
+- `STOP  ERP objects depend on the invalid object …`: this applies even to an object in the baseline.
+
+Objects of other applications are never compiled, changed or dropped by any script.
+
+- **STOP if:**
+  - any script shows **With Errors** greater than 0;
+  - the gate line says `STOP`, or is missing.
+
+  Re-run that same script once. If the error remains, stop and keep the result page. The usual cause is a script
+  run out of order.
 
 ## 5. Purchase integration migration
-Run `sql/I50_PURCHASE_INTEGRATION.sql` (4 statements).
+Run `sql/I50_PURCHASE_INTEGRATION.sql` (6 statements).
 
-- **Expected:** Complete, With Errors 0.
+- **Expected:** Complete, With Errors 0; `GATE  I50: OK - …`.
 - **Effect:**
   - Creates Inventory settings for each company (integration mode AUTO, starting now).
   - Enables trigger AFD_INV_PURCHASE_EVENTS: Purchase goods receipts, inspections, returns, reversals and landed
     costs posted **from now on** move stock.
   - Leaves earlier Purchase events as HISTORICAL. They are not posted.
-- **STOP if:** With Errors is greater than 0.
+- **STOP if:** With Errors is greater than 0, or the gate line says `STOP`.
 
 ## 6. Optional demo data
-Only if you want the fictional demo company. Run `sql/I60_SYNTHETIC_DEMO_DATA.sql` (2 statements).
+Only if you want the fictional demo company. Run `sql/I60_SYNTHETIC_DEMO_DATA.sql` (4 statements).
 
 - **What it uses:** it works only on company AFPDEMO (created by the Purchase demo) and goes through the same APIs
   as the pages.
@@ -108,7 +153,7 @@ Only if you want the fictional demo company. Run `sql/I60_SYNTHETIC_DEMO_DATA.sq
     replenishment recommendations.
 - **Running it again:** a second run changes nothing (it checks reference DEMO-OPENING).
 - **Expected:** Complete, With Errors 0, output `Synthetic Inventory demo loaded for AFPDEMO …` (or `Synthetic
-  Inventory demo already present; nothing loaded.`).
+  Inventory demo already present; nothing loaded.`), then `GATE  I60: OK - …`.
 - **Skip** this step for a company with real data. It never touches other companies.
 
 ## 7. Database verification (read only)
@@ -119,9 +164,13 @@ Run `sql/I90_POST_INSTALL_VERIFY.sql`.
   - tables 23/23; extensions 7/7 and 3/3;
   - package bodies 9/9 valid; views 41/41;
   - guard triggers 21/21 and audit triggers 28/28 enabled;
-  - integration trigger enabled; invalid objects 0;
+  - integration trigger enabled; invalid AFD objects 0;
+  - one `OK    pre-existing unrelated invalid object (baseline): …` line per baseline object still invalid, then
+    `GATE  I90: OK - invalid objects now: <n>; in the baseline: <n> of <n> …` and
+    `OK    invalid-object gate: 0 blocking object(s) …`;
   - document types 19; AI tools 12, 0 of them able to change stock, status NOT_CONNECTED.
-- **Optional extra check:** run `sql/I80_FUNCTIONAL_TESTS.sql`. Expected `SUMMARY: 183 passed, 0 failed`. All test data is
+- I90 is read only. Run it at any time to check the schema against the baseline again.
+- **Optional extra check:** run `sql/I80_FUNCTIONAL_TESTS.sql`. Expected `SUMMARY: 187 passed, 0 failed`. All test data is
   rolled back.
 - **STOP if:** the last line is `RESULT: <n> check(s) failed.` or is missing. The lines that do not start with `OK`
   name the missing or invalid objects.
@@ -148,7 +197,9 @@ Run `sql/I90_POST_INSTALL_VERIFY.sql`.
      - the navigation menu has 120 entries (or 161 if Inventory is already installed) and was not edited;
      - page 2 was not edited;
      - the templates exist;
-     - the Inventory database layer is installed.
+     - the Inventory database layer is installed;
+     - the invalid-object gate passes (`GATE  A05: OK - …`, then `OK    invalid-object gate: only pre-existing unrelated
+       objects of the I05 baseline are invalid`).
    - The stylesheet line shows the size found (8875 after step 8).
    - **STOP if:** any line starts with `STOP`. Do not import. The message says what differs. For example, an edited
      page 2 or navigation menu would be overwritten by the import; save those changes first and report.
@@ -218,6 +269,9 @@ The only lines allowed to differ are:
 | `DATA|AFD_AI_TOOLS`, `DATA|AFD_CFG_DOCUMENT_TYPES`, `DATA|AFD_SCHEMA_COMPONENTS`, `DATA|AFD_AUDIT_TRAIL` | rows added: 12 AI tools, 17 document types, 2 component registrations, audit rows |
 | `DATA|` of Purchase and master tables | only if you ran the demo (step 6) or used the application between the snapshots |
 
+A06 leaves out all AFD_INV_* tables, so the two baseline tables of step 4a add no lines. Objects of other
+applications are not part of A06; I90 and A05 check them against the baseline.
+
 - **STOP and report if:**
   - any other `PAGE|` line differs. Configuration and Purchase pages must be identical;
   - a `DATA|` table shows **fewer** rows than before.
@@ -261,4 +315,5 @@ Expected: each GRN line enters stock once, and repeating an action never posts t
 - **APEX:** import the step 1 export only if Configuration or Purchase pages are damaged. That is a full
   application replacement, so check with the developer first.
 - **Database:** the Inventory objects can stay; they do nothing until used. `sql/I99_ROLLBACK_EMPTY_INSTALL.sql`
-  removes them only while they hold no stock data.
+  removes them, including the two baseline tables, only while they hold no stock data. A later installation then
+  records a new baseline.

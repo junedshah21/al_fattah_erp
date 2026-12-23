@@ -66,7 +66,7 @@ begin
     select r.c, 'INVENTORY', r.n, r.d, 'READ', r.cap, r.j, 'ENABLED' from dual
      where not exists (select 1 from AFD_AI_TOOLS where tool_code = r.c);
   end loop;
-  merge into AFD_SCHEMA_COMPONENTS t using (select 'INVENTORY' c, 'INVENTORY-DEV-1.0' v from dual) s
+  merge into AFD_SCHEMA_COMPONENTS t using (select 'INVENTORY' c, 'INVENTORY-DEV-1.1' v from dual) s
      on (t.component_code = s.c and t.version_label = s.v)
    when not matched then insert (component_code, version_label, notes)
         values (s.c, s.v, 'Inventory & Warehouse Management development edition: AFD_INV objects and master extensions.');

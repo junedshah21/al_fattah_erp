@@ -421,15 +421,24 @@ create or replace package body AFD_INV_STOCK as
       if w.stock_value + l_val < 0 then AFD_CORE.fail('The revaluation would make the stock value negative.'); end if;
       if s.costing_method = 'FIFO' or m.prefer_line is not null then
         -- Spread over open layers (of the source line when given), remainder to the last one.
-        select sum(qty_remaining), max(layer_id) into l_basis, l_last from AFD_INV_COST_LAYERS
-         where item_id = m.item_id and warehouse_id = m.warehouse_id and qty_remaining > 0
-           and (m.prefer_line is null or source_line_id = m.prefer_line);
+        -- A source line is a line of the source module (a Purchase receipt line for landed costs). COST_LAYERS.source_line_id
+        -- also holds Inventory line ids of native documents, so the layer's movement must come from that module and line.
+        select sum(c.qty_remaining), max(c.layer_id) into l_basis, l_last from AFD_INV_COST_LAYERS c
+         where c.item_id = m.item_id and c.warehouse_id = m.warehouse_id and c.qty_remaining > 0
+           and (m.prefer_line is null
+                or (c.source_line_id = m.prefer_line
+                    and exists (select 1 from AFD_INV_LEDGER g where g.movement_id = c.movement_id
+                                   and g.source_module = m.source_module and g.source_line_id = m.prefer_line)));
         if nvl(l_basis, 0) = 0 then
           if s.costing_method = 'FIFO' then AFD_CORE.fail('No remaining stock to revalue.'); end if;
         else
           l_done := 0;
-          for ly in (select * from AFD_INV_COST_LAYERS where item_id = m.item_id and warehouse_id = m.warehouse_id and qty_remaining > 0
-                        and (m.prefer_line is null or source_line_id = m.prefer_line) order by layer_id for update) loop
+          for ly in (select * from AFD_INV_COST_LAYERS c where c.item_id = m.item_id and c.warehouse_id = m.warehouse_id and c.qty_remaining > 0
+                        and (m.prefer_line is null
+                             or (c.source_line_id = m.prefer_line
+                                 and exists (select 1 from AFD_INV_LEDGER g where g.movement_id = c.movement_id
+                                                and g.source_module = m.source_module and g.source_line_id = m.prefer_line)))
+                      order by c.layer_id for update) loop
             if ly.layer_id = l_last then
               update AFD_INV_COST_LAYERS set value_remaining = value_remaining + (l_val - l_done),
                      unit_cost = round((value_remaining + (l_val - l_done)) / qty_remaining, 8) where layer_id = ly.layer_id;

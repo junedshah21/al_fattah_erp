@@ -1,4 +1,4 @@
-# Known limitations (INVENTORY-DEV-1.0)
+# Known limitations (INVENTORY-DEV-1.1)
 
 ## Testing and hosting
 - **No apex.oracle.com run yet.** Nothing in this release was executed on apex.oracle.com. The hosted procedure
@@ -10,6 +10,17 @@
 - **P80 inside SQL Workshop.** It runs inside an APEX session there, which cannot open a nested application
   session. Its 7 application-session checks are skipped there (reported as INFO, not counted): 166 tests there,
   173 in SQL*Plus.
+- **The invalid-object gate is strict after the baseline.** I05 records the invalid objects once. If an object of
+  another application becomes invalid later, for any reason, the gate in I90 and A05 and in any script re-run
+  stops on it, although the ERP does not use it. Compile or fix that object, or report it. The baseline is never
+  widened automatically.
+- **ERP objects are the `AFD_` objects.** The gate treats every `AFD_` object as part of the ERP and every other
+  object as belonging to something else. An object of your own that is named `AFD_…` is treated as an ERP object.
+- **Baseline after an earlier installation.** If Inventory objects already exist when I05 first runs, the baseline
+  is marked `EXISTING_INSTALL`. It then describes the schema at that moment, not before the first installation.
+- **SQL Workshop and the baseline check.** SQL Workshop runs the rest of a script after an error. I10 and I20
+  therefore check the baseline in every statement. I30 to I60 check it once, at the start; I05 must be run first in
+  any case (step 4a).
 - **Clean-room row comparison needs a DBA account.** It runs on the local replica only. On apex.oracle.com the
   check is A06 (row counts and content fingerprints).
 
@@ -34,6 +45,20 @@
   scanner entry works.
 - **Sales range moved.** The planned Sales page range was moved to 20000–29999 so that Inventory could use
   40000–49999, as ordered. No Sales pages exist yet.
+
+## Fixed in INVENTORY-DEV-1.1
+- **Preflight stopped on any invalid object.** INVENTORY-DEV-1.0 told the owner to stop when any invalid object
+  existed, including objects unrelated to the ERP. 1.1 records the unrelated ones (I05) and stops only on invalid
+  ERP objects, ERP dependencies on invalid objects, or newly invalid objects.
+- **Landed cost with overlapping line ids.** In 1.0 a landed cost on a posted Purchase receipt looked up cost layers
+  by line id alone. A Purchase receipt line can have the same id as a native Inventory document line in the same
+  warehouse, because the two use separate id sequences. The landed cost then used the wrong share of stock on hand,
+  and could revalue the native stock. 1.1 matches only layers whose stock movement came from Purchase with that
+  receipt line. Found when I80 ran on a schema without Purchase demo data. A new I80 test stages the overlap on
+  purpose: it fails on the 1.0 code (`11 added, expected 6`) and passes on 1.1.
+- **I99 stopped halfway.** In 1.0 the empty-install rollback dropped the Inventory packages before the audit
+  triggers that call them, then failed (`ORA-04098 … AFD_INV_SETTINGS_AUD is invalid`). 1.1 drops the Inventory
+  tables' own triggers first.
 
 ## Development edition
 - **One development owner.** `AFERP_DEV_OWNER` administers every company (shared development rule; see

@@ -1,4 +1,4 @@
-# Preservation of Application 165858 and its data (INVENTORY-DEV-1.0)
+# Preservation of Application 165858 and its data (INVENTORY-DEV-1.1)
 
 ## Rules followed
 - **The application stays.** Application 165858 is never deleted, replaced or reinstalled.
@@ -13,6 +13,12 @@
     document, and remove that draft's own lines and source links.
   - I99 is the one script that removes anything. It is used only on request, and removes Inventory objects only
     while they hold no data.
+- **Objects of other applications are left alone (1.1):** the schema may contain invalid objects that do not
+  belong to the ERP. I05 records them once, before any change. The scripts never compile, change or drop them;
+  they compile invalid `AFD_` objects only. After every script, the invalid-object gate accepts only those recorded
+  objects. It stops on a newly invalid object, an invalid `AFD_` object, or an `AFD_` object that depends on an
+  invalid object. In the HOSTSIM4 clean room the 12 seeded objects kept their status, last DDL time and error
+  count through the whole installation (TEST_RESULTS.md, section 0).
 - **Additive database changes only:**
   - new `AFD_INV_*` objects;
   - new nullable or defaulted columns on three shared masters;

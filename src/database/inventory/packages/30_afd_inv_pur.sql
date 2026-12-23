@@ -377,8 +377,13 @@ create or replace package body AFD_INV_PUR as
         continue;
       end if;
       -- Posted receipt: revalue the part still in stock (layers of this receipt line); the rest is a variance.
-      select nvl(sum(qty_remaining), 0), nvl(sum(qty_in), 0) into l_rem, l_in
-        from AFD_INV_COST_LAYERS where warehouse_id = d.warehouse_id and source_line_id = a.receipt_line_id;
+      -- Layers of this receipt line only: COST_LAYERS.source_line_id also holds Inventory line ids of native
+      -- documents, so the layer's own movement must come from Purchase with this receipt line.
+      select nvl(sum(c.qty_remaining), 0), nvl(sum(c.qty_in), 0) into l_rem, l_in
+        from AFD_INV_COST_LAYERS c
+       where c.warehouse_id = d.warehouse_id and c.source_line_id = a.receipt_line_id
+         and exists (select 1 from AFD_INV_LEDGER g where g.movement_id = c.movement_id
+                        and g.source_module = 'PURCHASE' and g.source_line_id = a.receipt_line_id);
       if l_in = 0 then continue; end if;
       if p_sign < 0 then
         -- Reversal: undo what was capitalised for the stock still remaining, pro rata to what remains since.

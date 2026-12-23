@@ -1,4 +1,4 @@
-# Al Fattah ERP — Inventory & Warehouse Management, INVENTORY-DEV-1.0
+# Al Fattah ERP — Inventory & Warehouse Management, INVENTORY-DEV-1.1
 
 This adds the Inventory module to the **existing** Application 165858 (workspace LABAIK, schema WKSP_LABAIK).
 - **Prerequisites:** Configuration (Phase 01) and PURCHASE-DEV-1.1 must already be installed.
@@ -9,6 +9,15 @@ This adds the Inventory module to the **existing** Application 165858 (workspace
 - Developed and tested on a local replica, including a full hosted simulation through SQL Workshop and the App
   Builder UI (see TEST_RESULTS.md).
 - **Not yet installed on apex.oracle.com.** Follow INSTALLATION.md.
+
+**Changes in 1.1** (supersedes INVENTORY-DEV-1.0; the APEX files are unchanged):
+- **Invalid objects of other applications are allowed.** I00 lists and classifies every invalid object. The new
+  I05 records the pre-existing unrelated ones once. After every script, a gate stops on any newly invalid object,
+  any invalid ERP (AFD_) object, or any ERP object that depends on an invalid object. The installation never
+  compiles or changes objects of other applications.
+- **Landed cost fix:** cost layers are matched to a Purchase receipt line by their stock movement, not by line id
+  alone (see KNOWN_LIMITATIONS.md, "Fixed in INVENTORY-DEV-1.1").
+- **I99 fix:** the empty-install rollback no longer stops halfway.
 
 ## What it contains
 - **Masters:** stock settings on the existing items, brands, product groups, multiple barcodes, warehouse
@@ -51,7 +60,7 @@ This adds the Inventory module to the **existing** Application 165858 (workspace
 |---|---|
 | `INSTALLATION.md` | the 15-step hosted installation guide, with expected results and stop conditions |
 | `TEST_RESULTS.md` | the actual test results |
-| `sql/I00 … I99` | database scripts: preflight, master extensions, tables, shared integration, packages and views, audit triggers, reference data, Purchase integration, demo data, tests, verification, empty-install rollback |
+| `sql/I00 … I99` | database scripts: preflight, invalid-object baseline (I05), master extensions, tables, shared integration, packages and views, audit triggers, reference data, Purchase integration, demo data, tests, verification, empty-install rollback |
 | `sql/A05`, `A06`, `A07` | read-only APEX preflight, preservation snapshot, target component ids |
 | `apex/APEX_COMPONENT_RETARGET.html` | offline generator of the component file for your own workspace and application |
 | `apex/generator/` | its inputs (genuine native component export of the reference application, reference A07 output) and the command-line version |
@@ -60,7 +69,7 @@ This adds the Inventory module to the **existing** Application 165858 (workspace
 | `docs/` | ARCHITECTURE (with ERD), FLOWS, PAGE_INVENTORY, INTEGRATION, SECURITY, PRESERVATION, KPI_DEFINITIONS, KNOWN_LIMITATIONS |
 | `tests/` | browser and database tests (local QA instances only) |
 | `SHA256SUMS.txt` | SHA-256 of every file |
-| `AL_FATTAH_INVENTORY_INVENTORY-DEV-1.0.zip` | everything above plus the full generated APEXlang application |
+| `AL_FATTAH_INVENTORY_INVENTORY-DEV-1.1.zip` | everything above plus the full generated APEXlang application |
 
 ## Cost
 No paid service is used or required: no paid Oracle option, AI, API, email or payment service. Everything runs on
