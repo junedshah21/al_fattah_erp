@@ -117,10 +117,6 @@ create or replace package body AFD_INV_UI as
       when 'FILL_EXPIRED' then d.doc_type = 'EXPIRY_MOVEMENT' and d.doc_status = 'DRAFT' and cap('RECEIVER')
       when 'PRINT' then true
       else false end;
-    if upper(p_action) = 'POST' and d.doc_status = 'DRAFT' then
-      -- Direct posting from draft only when the company policy needs no approval for it.
-      l_ok := false;
-    end if;
     return case when l_ok then 'Y' else 'N' end;
   end;
 
@@ -324,6 +320,11 @@ create or replace package body AFD_INV_UI as
       when 'RESERVATION' then select max(res_status) into l from AFD_INV_RESERVATIONS_V where reservation_id = p_id;
       when 'BATCH' then select max(batch_status) into l from AFD_INV_BATCHES_V where batch_id = p_id;
       when 'DOC_TYPE' then select max(doc_type) into l from AFD_INV_DOCS_V where doc_id = p_id;
+      when 'REC' then select max(rec_status) into l from AFD_INV_REPLENISHMENT_V where rec_id = p_id;
+      when 'REC_TYPE' then select max(rec_type) into l from AFD_INV_REPLENISHMENT_V where rec_id = p_id;
+      when 'EVENT' then select max(proc_status) into l from AFD_INV_EVENTS_V where event_id = p_id;
+      -- 'Y' when the company has Purchase receipts that are not in stock yet (historical reconciliation).
+      when 'RECON_PENDING' then select case when count(*) > 0 then 'Y' else 'N' end into l from AFD_INV_PUR_RECON_V where company_id = p_id;
       else l := null;
     end case;
     return l;

@@ -10,6 +10,7 @@ import apex_pages_public as P
 import apex_pages_platform as PL
 import apex_crud as X
 import purchase_pages as PUR
+import inventory_pages as INV
 from apxw import c,g
 A.ROOT=ROOT
 A.APP=ROOT/"apex"/"aferp-free-development"
@@ -147,9 +148,9 @@ sections={k:(letter,title,icon,desc) for k,letter,title,icon,desc in C.SECTIONS}
 MODULES = [
  ("Configuration","Organization, master data, access and policies","fa-sliders",1000,1999,1000),
  ("Administration","Read-only administration design catalogue","fa-shield",8000,8999,8000),
- ("Inventory","Items, warehouses and stock movements","fa-cubes",20000,29999,None),
+ ("Sales","Quotations, orders and invoices","fa-line-chart",20000,29999,None),
  ("Purchase","Requisitions, sourcing, orders, receipts and supplier invoices","fa-shopping-cart",30000,39999,30000),
- ("Sales","Quotations, orders and invoices","fa-line-chart",40000,49999,None),
+ ("Inventory","Items, warehouses, stock movements, counts and replenishment","fa-cubes",40000,49999,40000),
  ("Finance & Accounting","Ledgers and financial operations","fa-bank",50000,59999,None),
  ("Manufacturing","Production and planning","fa-industry",60000,69999,None),
  ("Quality Control","Inspection and quality management","fa-check-circle",70000,79999,None),
@@ -259,6 +260,11 @@ pur_pages,pur_nav=PUR.build(A,X)
 nav.add(A.entry("purchase","Purchase",250,page=30000,icon="fa-shopping-cart"))
 for ident,label,seq,pid,parent,icon in pur_nav:
     nav.add(A.entry(ident,label,seq,page=pid,parent=parent,icon=icon))
+# Inventory & Warehouse Management (40000-40999): database-backed pages over the AFD_INV objects.
+inv_pages,inv_nav=INV.build(A,X)
+nav.add(A.entry("inventory","Inventory",260,page=40000,icon="fa-cubes"))
+for ident,label,seq,pid,parent,icon in inv_nav:
+    nav.add(A.entry(ident,label,seq,page=pid,parent=parent,icon=icon))
 for n in ["aferp-modules.css","aferp-modules.min.css"]:
     (A.APP/"shared-components"/"static-files"/"css"/n).write_text((ROOT/"src/ui/css"/n).read_text())
 sf=A.APP/"shared-components"/"static-files.apx"
@@ -282,7 +288,7 @@ bar.add(A.entry("eval","Development only",10,page=1,icon="fa-flask"),
 A.write("shared-components/lists/navigation-bar.apx",A.render(bar))
 # Never permit original runtime packages or external execution in this edition.
 pages=list((A.APP/"pages").glob("*.apx"))
-assert len(pages)==84+5+sum(n not in DEV.READONLY for n in DEV.SPECS)+len(pur_pages),len(pages)
+assert len(pages)==84+5+sum(n not in DEV.READONLY for n in DEV.SPECS)+len(pur_pages)+len(inv_pages),len(pages)
 assert len({int(p.name.split("-")[0][1:]) for p in pages})==len(pages)
 for path in A.APP.rglob("*.apx"):
     raw=path.read_text()
