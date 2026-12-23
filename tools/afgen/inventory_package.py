@@ -45,7 +45,8 @@ DOC_DIR = ROOT / "docs" / "inventory"
 TESTS = ["tests/e2e/purlib.js", "tests/e2e/t_inventory_flow.js", "tests/e2e/t_inventory_crawl.js",
          "tests/e2e/t_inventory_isolation.js", "tests/e2e/inventory_isolation_fixture.sql", "tests/e2e/purchase_isolation_fixture.sql",
          "tests/e2e/make_qa_multiuser_copy.py", "tests/e2e/t_appbuilder_import.js", "tests/e2e/t_appbuilder_static_css.js",
-         "tests/e2e/sqlworkshop.js", "tests/db/inv_concurrency.sh"]
+         "tests/e2e/sqlworkshop.js", "tests/e2e/t_retarget_html.js", "tests/e2e/t_purchase_flow.js",
+         "tests/db/inv_concurrency.sh", "tests/preservation/clean_room_row_compare.sql"]
 APEX_SQL = ["A05_APEX_PREFLIGHT_READ_ONLY.sql", "A06_PRESERVATION_SNAPSHOT_READ_ONLY.sql", "A07_TARGET_COMPONENT_IDS_READ_ONLY.sql"]
 
 

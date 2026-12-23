@@ -1609,7 +1609,7 @@ def integration():
         A.region_plsql("preview", "Historical receipts not in stock", 30,
                        f"""declare l clob; n pls_integer := 0;
 begin
-  l := '<p>Receipts posted while the integration was off or before it started. Bringing one in posts it to stock now, once, with an audit record.</p>'
+  l := '<p>Receipts posted while the integration was off or before it started. Bringing one in creates a draft goods receipt, once per receipt, with an audit record; it enters stock when that draft is approved and posted.</p>'
     || '<table class="af-table"><thead><tr><th>Receipt</th><th>Date</th><th class="u-tR">Lines</th><th class="u-tR">Quantity</th></tr></thead><tbody>';
   for r in (select * from AFD_INV_PUR_RECON_V where company_id = :{P}_COMPANY_ID order by receipt_date, receipt_id) loop
     n := n + 1;
@@ -1644,15 +1644,15 @@ end;""",
                        f"AFD_INV_UI.status_of('EVENT', :{P}_EVENT_ID) in ('WAITING','FAILED')", None, True)])
     P = "P40802"
     PUR.action_modal(40802, "Bring a receipt into stock",
-                     "return '<p>The receipt is posted to stock as it stands in Purchase (received less returned). This is recorded in the audit "
-                     "trail and can be done only once per receipt.</p>';",
+                     "return '<p>A draft goods receipt is created from the receipt as it stands in Purchase (received less returned). Check it, then "
+                     "submit, approve and post it like any stock document. This is recorded in the audit trail and can be done only once per receipt.</p>';",
                      ["COMPANY_ID"],
                      [("RECEIPT_ID", "Receipt", "select", True,
                        sel(f"select receipt_no || ' - ' || to_char(receipt_date, 'YYYY-MM-DD') d, receipt_id r from AFD_INV_PUR_RECON_V "
                            f"where company_id = :{P}_COMPANY_ID order by receipt_date")),
                       ("REASON", "Reason", "textarea", True, None)],
                      [("apply", "Bring into stock", f"declare n number;\nbegin\n  n := AFD_INV_PUR.reconcile_apply(:{P}_COMPANY_ID, :{P}_RECEIPT_ID, :{P}_REASON);\nend;",
-                       None, "Post this historical receipt to stock now?", True)])
+                       None, "Create a draft goods receipt for this historical receipt?", True)])
 
 
 # ----------------------------------------------------------------------------------------- reports
