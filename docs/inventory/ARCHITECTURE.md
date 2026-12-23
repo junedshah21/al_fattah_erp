@@ -1,4 +1,4 @@
-# Inventory database architecture (INVENTORY-DEV-1.1)
+# Inventory database architecture (INVENTORY-DEV-1.2)
 
 Inventory is an additive module in schema `WKSP_LABAIK` of Application 165858. It reuses the shared masters
 (companies, branches, users and roles, financial years, currencies, units, items, categories, warehouses, storage
@@ -15,7 +15,7 @@ creates a second item, warehouse, unit or user master.
 | Guard triggers | 21 | 14 on engine tables (direct DML refused), ledger append-only, documents/lines/settings/items/locations/warehouses business rules |
 | Audit triggers | 28 | row audit of every `AFD_INV_*` table into `AFD_AUDIT_TRAIL`, plus access triggers |
 | Integration trigger | 1 | `AFD_INV_PURCHASE_EVENTS` on `AFD_INTEGRATION_EVENTS` (Purchase → Inventory) |
-| Reference data | | 19 document types with numbering, 12 read-only AI tools (status NOT_CONNECTED), component registration `INVENTORY-DEV-1.1` |
+| Reference data | | 19 document types with numbering, 12 read-only AI tools (status NOT_CONNECTED), component registration `INVENTORY-DEV-1.1` (the database layer's label; unchanged in 1.2, which changes only the APEX stage) |
 
 Shared Purchase-phase packages extended in a reviewed, additive way (I30): `AFD_CORE` (module-aware capabilities,
 approvals for module INVENTORY, `emit` for Finance events), `AFD_AI` (module filter), the access-grant guard

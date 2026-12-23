@@ -1,11 +1,14 @@
-# INVENTORY-DEV-1.1 — test results
+# INVENTORY-DEV-1.2 — test results
 
 Every result below was produced by running the named test; nothing is estimated or copied from a plan.
 
-INVENTORY-DEV-1.1 changes only database scripts: the invalid-object baseline and gate, two package fixes and one
-rollback fix. The APEX part is byte-identical to INVENTORY-DEV-1.0: component template, generator, reference A07,
-stylesheets, A06 and A07 (the generator page differs only in its version label). Section 0 has the 1.1 runs,
-from 2026-12-23. Sections 1 to 5 are the INVENTORY-DEV-1.0 runs; their APEX import results apply unchanged.
+INVENTORY-DEV-1.2 changes only the APEX stage:
+- the A05 page check, now page by page;
+- the new per-page diagnostic A08;
+- the Inventory pages' stylesheet link, removed in favour of the application-level CSS File URLs.
+
+Its database scripts are byte-identical to INVENTORY-DEV-1.1. Section A has the 1.2 runs. Section 0 has the 1.1
+runs. Sections 1 to 5 are the INVENTORY-DEV-1.0 runs. All are from 2026-12-23.
 
 **Environment.** All runs used a **local replica**: Oracle Database 23ai Free, APEX 26.2.0 and ORDS in one
 container. Hosted conditions were simulated with:
@@ -14,6 +17,86 @@ container. Hosted conditions were simulated with:
 - the **App Builder UI** (`tests/e2e/t_appbuilder_import.js`) for every import.
 
 **Not executed on apex.oracle.com (APEX 26.2.2).** That run is the owner's, following INSTALLATION.md.
+
+## A. INVENTORY-DEV-1.2: APEX preflight and stylesheet (2026-12-23)
+The diagnosis and its evidence are in `docs/APEX_PREFLIGHT_DIAGNOSIS.md`.
+
+### A.1 Reproducing the hosted A05 result
+| Check | Result |
+|---|---|
+| Configuration Development 1.1 build (commit c49104a), built and imported into a throwaway local application | 112 Configuration and platform pages, signature **261605851242** (= hosted); compared page by page with the current build, only page 9000 differs (Header region) |
+| Text change alone (page 9000, `DEVICE SETTINGS` → `DEFERRED`) | page hash changes by exactly 1362691867 (= hosted difference) |
+| A08 comparison of the Development 1.1 build with the current build, all ten component kinds | identical on all pages except 2 (excluded; it differs in every build) and 9000 (regions only) |
+| Hosted-like replica (HOSTSIM, application 865858, restored to its pre-Inventory state) | Page 9000 has the Development 1.1 text. Root-level `aferp-modules.css` was uploaded through App Builder, and APEX generated `aferp-modules.min.css` at **7,739 bytes**, as hosted. No `css/aferp-modules` files. The application CSS File URLs load `#APP_FILES#aferp-modules#MIN#.css`. 214 pages, none with LAST_UPDATED_ON, navigation 120 |
+| INVENTORY-DEV-1.1 A05 on the replica | `INFO  … (except page 2): 213, signature 493424924757 (repository: 213, 492062232890)`, `STOP  Configuration/platform/Purchase pages differ …`, `RESULT: 1 blocking difference(s)`: the hosted output |
+
+### A.2 New A05 and A08 on the hosted-like replica, before the import
+| Check | Result |
+|---|---|
+| A05 (SQL*Plus) | `INFO  page 9000 (App settings): Configuration Development 1.1 build (commit c49104a) …`; Configuration 112, signature 261605851242 (repository 260243159375; with the documented earlier build 261605851242); Purchase 101, 231819073515 (= repository); `OK    … match the repository build, page by page (1 page(s) of a documented earlier build …)`; navigation, page 2, templates, database layer, invalid-object gate OK; `aferp-modules.css is identical to static-files/aferp-modules.css of this release (8875 bytes)`; `OK    module stylesheet …`; `RESULT: ready for the Inventory APEX import.` |
+| A08 (SQL*Plus) | `SUMMARY\|pages 214\|match 212\|match an earlier build 2\|differ 0\|missing 0\|not in the repository build 0\|Inventory pages not installed yet 94\|edited in App Builder (LAST_UPDATED_ON set) 0`, i.e. page 9000 (Development 1.1) and page 2 (PURCHASE-DEV-1.1) are earlier builds |
+
+### A.3 Negative tests (replica, each change reverted, then the replica re-imported to restore it exactly)
+| Change | A05 | A08 |
+|---|---|---|
+| N1 Configuration page 1000, Header text edited | `STOP  page 1000 (Configuration) differs from the repository build (signature 2532332899, repository 286911757)`, 1 blocking difference | `PAGE\|1000\|DIFFERS\|SIG,REG`, the edited region listed with its text `<h1>Configuration (edited)</h1>` |
+| N2 page 9000 edited to a third text | `STOP  page 9000 (App settings) differs … (… repository 2254101711, earlier build 3616793578)` | `DIFFERS\|SIG,REG`, both expectations printed |
+| N3 application CSS File URLs without aferp-modules | `STOP  module stylesheet: the application CSS File URLs do not load aferp-modules …` | `UI\|CSS\|` shows only the base stylesheet |
+| N4 `aferp-modules.min.css` without the Inventory rules | `STOP  module stylesheet: the aferp-modules file … lacks the Inventory rules …` | `FILE\|aferp-modules.min.css\|31\|…` |
+| After reverting | `RESULT: ready …` | `RESULT: every page matches …` |
+
+LAST_UPDATED_ON stayed set on pages 1000 and 9000 after N1 and N2. The replica was therefore re-imported and
+the root-level stylesheet uploaded again. A05 and A08 then gave output identical to A.2.
+
+### A.4 Owner path on the replica: A06, A07, offline generator, App Builder import
+| Step | Result |
+|---|---|
+| A06 before | 349 lines, `END\|snapshot complete` |
+| A07 | 447 lines, `AFTARGET\|1` … `END\|447` |
+| New reference export (SQLcl export-components of the rebuilt local 165858) | identical to INVENTORY-DEV-1.1 except the 94 removed page-level stylesheet links (`p_css_file_urls`), 15 branch ids that APEX regenerates on every import, and the export date; reference A07 identical |
+| `APEX_COMPONENT_RETARGET.html` of the release (`tests/e2e/t_retarget_html.js`, with the replica's A07) | 4 passed, 0 failed. Incomplete paste refused without a file. Component file 1,189,843 bytes, with 0 `p_css_file_urls`. Its sha256 equals the one shown on the page. 0 network requests, 0 page errors. Report: `Theme templates used: 11, all present in the target with the same ids`; `Pages: 95 in the file; 94 new (40000 .. 40950); 1 replaced` (page 2, 2 regions kept); `List "Navigation Menu": … (120 entries now, 161 after import; 41 added, 0 removed)` |
+| App Builder import (`tests/e2e/t_appbuilder_import.js`) | "Import Application Components", header workspace/application/version read, confirmation names 865858 only, `Application components successfully imported.` (15 s) |
+| After the import | 308 pages, 0 with LAST_UPDATED_ON. Navigation 161. The application CSS File URLs and the root-level files are unchanged (8,875 / 7,739 bytes) |
+| A05 after (SQL*Plus, and SQL Workshop → SQL Scripts: Complete, 1 statement, With Errors 0, same content) | `Inventory pages already present: 94 (upgrade)`, all checks OK, page 9000 INFO as before, `RESULT: ready for the Inventory APEX import.` |
+| A08 after (SQL*Plus, and SQL Workshop: Complete, 1 statement, With Errors 0, same content) | `SUMMARY\|pages 308\|match 307\|match an earlier build 1\|differ 0\|missing 0\|…\|Inventory pages not installed yet 0\|edited … 0`. All 94 Inventory pages and the new page 2 match the repository build after the App Builder import. |
+| A06 before/after (349 lines each) | only `SNAPSHOT`, `PAGE\|2`, `APEX\|APEX_APPLICATION_LISTS` and `APEX\|APEX_APPLICATION_LIST_ENTRIES` (125 → 166) differ; every Configuration and Purchase page line and every DATA line is identical |
+
+### A.5 Browser tests on the replica after the import
+| Test | Result |
+|---|---|
+| `t_inventory_crawl.js`, extended in 1.2: every stylesheet request must succeed, and the module stylesheet must be applied with its Inventory rule on every page | 93 Inventory pages, 0 problems. `INFO module stylesheet with the Inventory rules: files/static/aferp-modules.min.css (209 page loads)`: the root-level file, through the application CSS File URLs |
+| `t_purchase_flow.js` | 24 passed, 0 failed, 0 JS errors |
+| `t_inventory_flow.js` | 10 passed, 0 failed |
+| Purchase pages (probe) | their page-level link `css/aferp-modules.min.css?v=pur1` gets 404 (`net::ERR_ABORTED`), but the module rules are applied from the root-level file. Unchanged Purchase behaviour, see the diagnosis, section 4 |
+
+Some sign-in attempts after the replica was re-imported timed out (`#P9999_USERNAME` not reached). Cause: the shared sign-in
+helper filled the form as soon as the HTML was parsed, before APEX had bound the Sign in button. The helpers now
+wait for the page load (`purlib.js`, `t_inventory_crawl.js`, `t_purchase_crawl.js`). All results above are from
+runs after that change.
+
+### A.6 Local main application 165858 (repository build, rebuilt)
+| Check | Result |
+|---|---|
+| Rebuild | Inventory pages, page 2, navigation, application.apx with theme.apx, static files. The application CSS File URLs now include `#APP_FILES#aferp-modules#MIN#.css`; root-level and `css/` copies of the module stylesheet; 0 Inventory pages with a page-level stylesheet link |
+| A05 | all OK, page check without any earlier build; `RESULT: ready …` |
+| A08 | `match 308`, 0 differ |
+| I90 | `RESULT: Inventory database layer verified.` (gate OK) |
+| `t_purchase_flow.js` / `t_inventory_flow.js` | 24/0 (0 JS errors) / 10/0 |
+| `t_inventory_crawl.js` / `t_purchase_crawl.js` | 94 Inventory pages, 0 problems (module stylesheet from the root-level file on every page) / 95 Purchase pages, 0 problems |
+
+Found while rebuilding: importing `application.apx` alone, without `theme.apx`, left the user interface without its
+theme. The sign-in page then failed with "Error processing request". Importing both together fixed it.
+`apex/IMPORT_FILES.txt` lists them together. This concerns the local SQLcl route only. The hosted route imports
+no application attributes.
+
+### A.7 Release files
+| Check | Result |
+|---|---|
+| Database scripts I00–I99 | generated and compared by the packager: 13 scripts byte-identical to INVENTORY-DEV-1.1 |
+| A05 and A08 expected values | generated by `tools/afgen/inventory_apex_expect.py` from the reference outputs. The packager checks that A08 covers all 308 generated pages and that A05's 213 page signatures equal A08's |
+| A05, A08 and the generator page in the release | identical to the files tested above (apart from the application id set for the replica) |
+| A06, A07, `aferp-modules.css` | byte-identical to INVENTORY-DEV-1.1 (the stylesheet now at `static-files/aferp-modules.css`, root level) |
+| Generator unit tests (`tools/apex-retarget/test_apex_retarget.js`) | 11 passed, 0 failed |
 
 ## 0. INVENTORY-DEV-1.1: invalid-object baseline and gate (2026-12-23)
 Test fixture: 12 invalid objects that do not belong to the ERP, created in the schema before the installation.

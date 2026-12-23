@@ -2,6 +2,9 @@
 // Local isolated QA only: signs in with an Oracle APEX account, opens every Inventory page reachable
 // from the navigation and follows checksummed links (records and dialogs) one level deep.
 // Read-only: it never clicks buttons that submit. Reports page errors, error regions and ORA text.
+// Stylesheets: every stylesheet request must succeed (no 4xx/5xx), and every Inventory page must have the
+// module stylesheet aferp-modules applied (its Inventory rule .af-wh-card is present), wherever it is loaded from
+// (application-level CSS File URLs since INVENTORY-DEV-1.2).
 //
 // Environment:
 //   AF_PUR_BASE   http://localhost:8181/ords   (local endpoints only)
@@ -31,7 +34,16 @@ async function pageState(page) {
       .filter(visible).map(e => e.innerText.trim().slice(0, 300));
     const body = document.body ? document.body.innerText : '';
     const ora = (body.match(/(ORA-\d{5}[^\n]{0,160}|PLS-\d{5}[^\n]{0,160}|checksum[^\n]{0,120}|Error processing[^\n]{0,160})/gi) || []).slice(0, 3);
-    return { pageId: String(window.apex?.env?.APP_PAGE_ID || ''), title: document.title, errs, ora };
+    // Module stylesheet: loaded and carrying the Inventory rules (same-origin sheets are readable).
+    let moduleCss = null;
+    for (const s of document.styleSheets) {
+      if (!/aferp-modules/.test(s.href || '')) continue;
+      let rules = '';
+      try { rules = [...s.cssRules].map(r => r.selectorText || '').join(' '); } catch (e) { rules = ''; }
+      moduleCss = { href: s.href.replace(/^.*\/files\//, 'files/'), inv: /\.af-wh-card/.test(rules) };
+      if (moduleCss.inv) break;
+    }
+    return { pageId: String(window.apex?.env?.APP_PAGE_ID || ''), title: document.title, errs, ora, moduleCss };
   });
 }
 
@@ -50,8 +62,14 @@ function linksIn(raw) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   let pageErrors = [];
+  let cssFailures = [];
   page.on('pageerror', e => pageErrors.push(String(e).slice(0, 200)));
-  await page.goto(`${BASE}/f?p=${APP}:9999`, { waitUntil: 'domcontentloaded' });
+  page.on('response', r => { if (r.request().resourceType() === 'stylesheet' && r.status() >= 400) cssFailures.push(r.status() + ' ' + r.url().replace(/^.*\/ords\//, '')); });
+  // A missing stylesheet can also end as an aborted request (Chromium reports a 404 stylesheet as net::ERR_ABORTED).
+  page.on('requestfailed', r => { if (r.resourceType() === 'stylesheet') cssFailures.push((r.failure()?.errorText || 'failed') + ' ' + r.url().replace(/^.*\/ords\//, '')); });
+  const cssSources = new Map();   // where the module stylesheet came from -> pages
+  // Wait for "load": APEX binds the Sign in button in its page scripts; clicking earlier can do nothing.
+  await page.goto(`${BASE}/f?p=${APP}:9999`, { waitUntil: 'load' });
   await page.fill('#P9999_USERNAME', USER);
   await page.fill('#P9999_PASSWORD', pw);
   await Promise.all([page.waitForURL(x => !/:9999|\/login/.test(String(x)), { timeout: 60000 }),
@@ -68,6 +86,7 @@ function linksIn(raw) {
     if (visitedUrls.has(target)) continue;
     visitedUrls.add(target);
     pageErrors = [];
+    cssFailures = [];
     let res, st;
     try {
       res = await page.goto(target, { waitUntil: 'domcontentloaded', timeout: 45000 });
@@ -81,6 +100,10 @@ function linksIn(raw) {
     const key = pid;
     const problems = [...st.errs, ...st.ora, ...pageErrors.map(e => 'JS: ' + e)];
     if (res && res.status() >= 400) problems.push('HTTP ' + res.status());
+    for (const f of cssFailures) problems.push('stylesheet ' + f);
+    if (!st.moduleCss) problems.push('module stylesheet aferp-modules not loaded');
+    else if (!st.moduleCss.inv) problems.push('module stylesheet loaded without the Inventory rules: ' + st.moduleCss.href);
+    else cssSources.set(st.moduleCss.href.replace(/\/v\d+\//, '/'), (cssSources.get(st.moduleCss.href.replace(/\/v\d+\//, '/')) || 0) + 1);
     if (!seen.has(key) || problems.length) {
       seen.set(key, { pid, from: job.from, problems: [...new Set(problems)], title: st.title });
       if (SHOTS && !problems.length) await page.screenshot({ path: path.join(SHOTS, `p${pid}.png`), fullPage: true }).catch(() => {});
@@ -103,6 +126,7 @@ function linksIn(raw) {
   const results = [...seen.values()].sort((a, b) => a.pid - b.pid);
   const bad = results.filter(r => r.problems.length);
   for (const r of results) console.log(`${r.problems.length ? 'FAIL' : 'OK  '} ${r.pid} ${r.title}${r.problems.length ? ' :: ' + r.problems.join(' | ') : ''}`);
+  for (const [src, n] of cssSources) console.log(`INFO module stylesheet with the Inventory rules: ${src} (${n} page loads)`);
   console.log(`SUMMARY: ${results.length} Inventory pages opened, ${bad.length} with problems`);
   await browser.close();
   process.exit(bad.length ? 1 : 0);

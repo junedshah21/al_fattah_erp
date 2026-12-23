@@ -19,7 +19,8 @@ const url = pid => `${BASE}/f?p=${APP}:${pid}:${SESSION}`;
 async function signIn(page, { user = USER, pwFile = 'labaik_pw' } = {}) {
   if (!/^[a-z0-9_]+$/i.test(pwFile)) throw Error('pwFile must be a plain file name');
   const pw = fs.readFileSync(path.join(SECRETS, pwFile), 'utf8').trim();
-  await page.goto(`${BASE}/f?p=${APP}:9999`, { waitUntil: 'domcontentloaded' });
+  // Wait for "load": APEX binds the Sign in button in its page scripts; clicking earlier can do nothing.
+  await page.goto(`${BASE}/f?p=${APP}:9999`, { waitUntil: 'load' });
   await page.fill('#P9999_USERNAME', user);
   await page.fill('#P9999_PASSWORD', pw);
   await Promise.all([page.waitForURL(x => !/:9999|\/login/.test(String(x)), { timeout: 60000 }),

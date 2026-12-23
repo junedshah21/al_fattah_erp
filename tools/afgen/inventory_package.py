@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble the Inventory incremental installation package (INVENTORY-DEV-1.1) for Application 165858.
+"""Assemble the Inventory incremental installation package (INVENTORY-DEV-1.2) for Application 165858.
 
-usage: inventory_package.py <output-dir> --reference <dir with reference_f165858.sql and reference_a07.txt>
-                            [--release <repository release folder>]
+usage: inventory_package.py <output-dir> --reference <dir with reference_f165858.sql, reference_a07.txt and
+                            A08_REFERENCE_COMPONENTS.txt> [--release <repository release folder>]
+
+INVENTORY-DEV-1.2 changes only the APEX stage: the database scripts are generated unchanged (their version label
+stays INVENTORY-DEV-1.1, inventory_install.VERSION) and must be byte-identical to the INVENTORY-DEV-1.1 release.
 
 Builds the database scripts (inventory_install.py) and the APEXlang application (build_free_development.py),
 then collects into <output-dir>/AL_FATTAH_INVENTORY_<version>/:
@@ -10,8 +13,8 @@ then collects into <output-dir>/AL_FATTAH_INVENTORY_<version>/:
   README.md, INSTALLATION.md, TEST_RESULTS.md   release index, hosted installation guide, actual test results
   docs/                     architecture and ERD, flows, page inventory, Purchase integration, security,
                             preservation, known limitations, KPI definitions (docs/inventory)
-  sql/                      I00..I99 database scripts (I05 records the invalid-object baseline); A05 APEX preflight, A06 preservation snapshot and
-                            A07 target component ids (all three read only)
+  sql/                      I00..I99 database scripts (I05 records the invalid-object baseline); A05 APEX preflight, A06 preservation snapshot,
+                            A07 target component ids and A08 per-page diagnostic (all four read only); A08_REFERENCE_COMPONENTS.txt
   apex/APEX_COMPONENT_RETARGET.html
                             offline generator: reads the owner's A07 output and writes the native component
                             file for the owner's own workspace and application (tools/apex-retarget)
@@ -20,7 +23,8 @@ then collects into <output-dir>/AL_FATTAH_INVENTORY_<version>/:
                             the Navigation Menu), the reference A07 output, apex_retarget.js
   apex/app/                 complete generated APEXlang application (input folder for SQLcl, local route; ZIP only)
   apex/IMPORT_FILES.txt     the only APEX files imported into Application 165858 on the local route
-  static-files/css/         module stylesheet (normal and minified) for manual upload
+  static-files/             module stylesheet aferp-modules.css (and the reference .min file), root level as on the
+                            hosted application; loaded by the application-level CSS File URLs
   tests/                    browser and database test scripts (local QA instances only)
   SHA256SUMS.txt            checksums of every file above
 
@@ -33,11 +37,16 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "afgen"))
 import inventory_install  # noqa: E402
 
-VERSION = inventory_install.VERSION
+VERSION = "INVENTORY-DEV-1.2"            # this release (APEX stage)
+DB_VERSION = inventory_install.VERSION   # database scripts, unchanged since INVENTORY-DEV-1.1
+DB_RELEASE = ROOT / "release" / "inventory" / DB_VERSION
 APP_DIR = ROOT / "apex" / "aferp-free-development"
 OWNED = (40000, 49999)
 # Inventory pages, the navigation menu (Inventory entries) and page 2 (module directory card).
+# application.apx carries the application-level CSS File URLs; it must be imported together with theme.apx
+# (imported alone, it leaves the user interface without its theme).
 IMPORT_FILES = ["pages/p4*.apx", "shared-components/lists/navigation-menu.apx", "pages/p00002-eval-2.apx",
+                "application.apx", "shared-components/themes/universal-theme/theme.apx",
                 "shared-components/static-files.apx", "shared-components/static-files/**/*"]
 DOCS = {"README.md": "docs/inventory/README.md", "INSTALLATION.md": "docs/inventory/INSTALLATION.md",
         "TEST_RESULTS.md": "docs/inventory/TEST_RESULTS.md"}
@@ -46,8 +55,25 @@ TESTS = ["tests/e2e/purlib.js", "tests/e2e/t_inventory_flow.js", "tests/e2e/t_in
          "tests/e2e/t_inventory_isolation.js", "tests/e2e/inventory_isolation_fixture.sql", "tests/e2e/purchase_isolation_fixture.sql",
          "tests/e2e/make_qa_multiuser_copy.py", "tests/e2e/t_appbuilder_import.js", "tests/e2e/t_appbuilder_static_css.js",
          "tests/e2e/sqlworkshop.js", "tests/e2e/t_retarget_html.js", "tests/e2e/t_purchase_flow.js",
+         "tests/e2e/t_purchase_crawl.js", "tools/afgen/inventory_apex_expect.py",
          "tests/db/inv_concurrency.sh", "tests/preservation/clean_room_row_compare.sql"]
-APEX_SQL = ["A05_APEX_PREFLIGHT_READ_ONLY.sql", "A06_PRESERVATION_SNAPSHOT_READ_ONLY.sql", "A07_TARGET_COMPONENT_IDS_READ_ONLY.sql"]
+APEX_SQL = ["A05_APEX_PREFLIGHT_READ_ONLY.sql", "A06_PRESERVATION_SNAPSHOT_READ_ONLY.sql", "A07_TARGET_COMPONENT_IDS_READ_ONLY.sql",
+            "A08_PAGE_DIAGNOSTIC_READ_ONLY.sql"]
+
+
+def check_expectations(a05: str, a08: str, pages: int):
+    """A05 and A08 must carry the generated expected values (tools/afgen/inventory_apex_expect.py), consistent
+    with each other and covering every generated page."""
+    e = dict(re.findall(r"^  e\((\d+)\) := 'SIG=(\d+)", a08, re.M))
+    es = dict(re.findall(r"^  es\((\d+)\) := (\d+);", a05, re.M))
+    if len(e) != pages:
+        raise SystemExit(f"A08: {len(e)} expected pages, the generated application has {pages}; run inventory_apex_expect.py")
+    kept = {p: s for p, s in e.items() if int(p) < 40000 and int(p) != 2}
+    if es != kept:
+        raise SystemExit("A05 page signatures differ from A08 (pages below 40000 except 2); run inventory_apex_expect.py")
+    if "c_css_bytes :=" not in a05:
+        raise SystemExit("A05: module stylesheet values missing; run inventory_apex_expect.py")
+    return len(es)
 
 
 def check_components(path: pathlib.Path, matched):
@@ -86,6 +112,14 @@ def main(out_root: pathlib.Path, reference: pathlib.Path, release: pathlib.Path 
         shutil.copy(ROOT / "src/apex/inventory" / n, pkg / "sql")
     if inventory_install.GATE_PROC not in (ROOT / "src/apex/inventory/A05_APEX_PREFLIGHT_READ_ONLY.sql").read_text():
         raise SystemExit("A05: the invalid-object gate differs from inventory_install.GATE_PROC; update A05")
+    # The database layer is unchanged: every generated script must equal the published DB_VERSION release.
+    same = 0
+    for f in sorted((pkg / "sql").glob("I*.sql")):
+        old = DB_RELEASE / "sql" / f.name
+        if not old.exists() or old.read_bytes() != f.read_bytes():
+            raise SystemExit(f"{f.name}: differs from {DB_VERSION}; this release must not change the database scripts")
+        same += 1
+    print(f"Database scripts: {same}, byte-identical to {DB_VERSION}")
 
     subprocess.run([sys.executable, str(ROOT / "tools/afgen/build_free_development.py"), str(out_root / "_build")],
                    check=True, stdout=subprocess.DEVNULL)
@@ -99,6 +133,13 @@ def main(out_root: pathlib.Path, reference: pathlib.Path, release: pathlib.Path 
         + " ".join(IMPORT_FILES) + "\n\n# Expanded (" + str(len(matched)) + " files):\n" + "\n".join(matched) + "\n")
     ref_sql, ref_a07 = reference / "reference_f165858.sql", reference / "reference_a07.txt"
     n = check_components(ref_sql, [m for m in matched if m.startswith("pages/")])
+    if "p_css_file_urls" in ref_sql.read_text(encoding="utf-8"):
+        raise SystemExit(f"{ref_sql.name}: a page has a page-level stylesheet link; Inventory pages use the application-level link")
+    pages_total = len(list((APP_DIR / "pages").glob("*.apx")))
+    k = check_expectations((ROOT / "src/apex/inventory/A05_APEX_PREFLIGHT_READ_ONLY.sql").read_text(),
+                           (ROOT / "src/apex/inventory/A08_PAGE_DIAGNOSTIC_READ_ONLY.sql").read_text(), pages_total)
+    print(f"Expected values: A08 {pages_total} pages, A05 {k} preserved pages")
+    shutil.copy(reference / "A08_REFERENCE_COMPONENTS.txt", pkg / "sql" / "A08_REFERENCE_COMPONENTS.txt")
     gen = pkg / "apex" / "generator"
     gen.mkdir()
     shutil.copy(ref_sql, gen / ref_sql.name)
@@ -109,12 +150,13 @@ def main(out_root: pathlib.Path, reference: pathlib.Path, release: pathlib.Path 
                     "--out", str(pkg / "apex" / "APEX_COMPONENT_RETARGET.html")], check=True, stdout=subprocess.DEVNULL)
     print(f"Native reference export: {n} pages + Navigation Menu")
 
-    css = pkg / "static-files" / "css"
+    css = pkg / "static-files"
     css.mkdir(parents=True)
     for name in ("aferp-modules.css", "aferp-modules.min.css"):
         src = ROOT / "src/ui/css" / name
-        if src.read_bytes() != (APP_DIR / "shared-components/static-files/css" / name).read_bytes():
-            raise SystemExit(f"{name}: generated static file differs from src/ui/css; rebuild")
+        for d in ("", "css/"):
+            if src.read_bytes() != (APP_DIR / "shared-components/static-files" / (d + name)).read_bytes():
+                raise SystemExit(f"{d}{name}: generated static file differs from src/ui/css; rebuild")
         shutil.copy(src, css / name)
 
     for dst, src in DOCS.items():

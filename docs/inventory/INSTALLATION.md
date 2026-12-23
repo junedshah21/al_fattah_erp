@@ -1,4 +1,4 @@
-# INVENTORY-DEV-1.1 — hosted installation guide (apex.oracle.com, Application 165858)
+# INVENTORY-DEV-1.2 — hosted installation guide (apex.oracle.com, Application 165858)
 
 This adds Inventory & Warehouse Management to the **existing** Application 165858 (alias AL-FATTAH-DEV,
 workspace LABAIK, schema WKSP_LABAIK). Nothing is deleted or reinstalled:
@@ -19,6 +19,17 @@ Only **page 2 (Modules)** and the **Navigation Menu** are replaced, each with a 
   the ERP. They are allowed, and the installation never compiles or changes them. Step 4a records exactly which
   ones exist. From then on every script stops on any other invalid object (see "Invalid-object gate" below).
 
+**Coming from INVENTORY-DEV-1.1 and the database steps are done?** (I90 passed, A06 before snapshot saved, the
+I05 baseline recorded.) Do **not** run any database script again. Continue with **step 8** of this guide. This release
+changes only the APEX stage: the database scripts are byte-identical to INVENTORY-DEV-1.1, so their version label
+stays `INVENTORY-DEV-1.1`. Your `A06_before.txt` stays valid, because A06 is byte-identical.
+What changed and why: see `docs/APEX_PREFLIGHT_DIAGNOSIS.md`.
+- The page check of A05 now works page by page. It accepts exactly one documented earlier build: page 9000 of the
+  Configuration Development 1.1 build. That explains the signature `493424924757` reported by the 1.1 preflight.
+- Inventory pages load the module stylesheet through the application-level CSS File URLs. The root-level
+  `aferp-modules.css`, as on the hosted application, is used and checked.
+- New read-only per-page diagnostic `sql/A08_PAGE_DIAGNOSTIC_READ_ONLY.sql`.
+
 **Coming from INVENTORY-DEV-1.0?** INVENTORY-DEV-1.0 is superseded: its preflight stopped on any invalid object,
 including objects unrelated to the ERP. If you ran only its read-only steps (1 to 3), keep your safety export and
 your `A06_before.txt`: A06 is byte-identical in this release, so that snapshot stays valid. Continue with this
@@ -26,8 +37,8 @@ release from step 2. If you already ran INVENTORY-DEV-1.0's database scripts, th
 right one: run it from step 2. Every script checks what already exists, and I05 then records the invalid
 objects present at that point (`EXISTING_INSTALL`).
 
-All file names are relative to the release folder `release/inventory/INVENTORY-DEV-1.1/` (or the ZIP
-`AL_FATTAH_INVENTORY_INVENTORY-DEV-1.1.zip`). First check the files: compare their SHA-256 values with
+All file names are relative to the release folder `release/inventory/INVENTORY-DEV-1.2/` (or the ZIP
+`AL_FATTAH_INVENTORY_INVENTORY-DEV-1.2.zip`). First check the files: compare their SHA-256 values with
 `SHA256SUMS.txt` (Windows: `certutil -hashfile <file> SHA256`; macOS/Linux: `shasum -a 256 <file>`).
 
 How to run a script in SQL Workshop:
@@ -175,35 +186,70 @@ Run `sql/I90_POST_INSTALL_VERIFY.sql`.
 - **STOP if:** the last line is `RESULT: <n> check(s) failed.` or is missing. The lines that do not start with `OK`
   name the missing or invalid objects.
 
-## 8. Static files (stylesheet)
-1. Open **App Builder → 165858 → Shared Components → Static Application Files**.
-2. For each file, `css/aferp-modules.css` and `css/aferp-modules.min.css`:
-   1. Open it from the list. Both already exist from Purchase.
-   2. Replace its content with the file of the same name from `static-files/css/`: open the file in a text editor,
-      copy all of it, then select all text in the App Builder editor and paste over it.
-   3. Click **Save Changes**.
-3. Upload or paste `aferp-modules.css` first, then `aferp-modules.min.css`. Saving the normal file can regenerate
-   the `.min` file, and the second save makes sure the `.min` content matches this release.
+## 8. Module stylesheet (check, upload only if needed)
+Inventory pages have **no page-level stylesheet link**. They use the module stylesheet `aferp-modules` that the
+**application-level CSS File URLs** load. On the hosted application these are root-level static files:
+`aferp-modules.css` and `aferp-modules.min.css`. APEX generates the `.min` file when the normal file is saved.
+Step 9 (A05) checks all of this, so normally nothing is uploaded here.
 
-- **Expected:** sizes 8,875 bytes (`aferp-modules.css`) and 7,044 bytes (`aferp-modules.min.css`). Purchase pages keep
-  working; Inventory pages load the new version by their own `?v=inv1` link.
-- **STOP if:** a file cannot be saved.
+Check:
+1. **App Builder → 165858 → Shared Components → User Interface Attributes**, section **CSS File URLs**. One line
+   must name `aferp-modules`, for example `#APP_FILES#aferp-modules#MIN#.css`.
+2. **Shared Components → Static Application Files**: `aferp-modules.css` must be listed (8,875 bytes), together
+   with `aferp-modules.min.css`.
 
-## 9. APEX preflight and target ids (read only)
+Only if step 9 reports a `STOP` line about the module stylesheet:
+- **File missing or without the Inventory rules:** open `aferp-modules.css` in Static Application Files (or
+  **Create File** with an empty directory, so it is stored at the root level). Replace its content with
+  `static-files/aferp-modules.css` of this release and click **Save Changes**. APEX regenerates
+  `aferp-modules.min.css`.
+- **No CSS File URL names aferp-modules:** add the line `#APP_FILES#aferp-modules#MIN#.css` under CSS File URLs and
+  apply the change. Keep the existing lines; do not add a duplicate.
+
+- **Not needed:** a `css/aferp-modules.css` copy. Inventory pages do not use it. Purchase pages still link
+  `css/aferp-modules#MIN#.css?v=pur1` from their own page attributes. Where that file is absent, the browser gets a
+  404 for that link, but the same rules come from the application-level file. This is unchanged by this release
+  (see `docs/APEX_PREFLIGHT_DIAGNOSIS.md`).
+
+## 9. APEX preflight, page diagnostic and target ids (read only)
 1. Run `sql/A05_APEX_PREFLIGHT_READ_ONLY.sql`.
    - **Expected** last line: `RESULT: ready for the Inventory APEX import.` The script checks that:
      - 101 Purchase pages are present;
-     - Configuration and Purchase pages match the repository build (213 pages, signature 492062232890);
+     - every page below 40000 except page 2 matches the repository build, **page by page** (213 pages). One
+       documented earlier build is accepted, and shown as an `INFO` line:
+       `INFO  page 9000 (App settings): Configuration Development 1.1 build (commit c49104a): header text 'Development - DEFERRED'; …`.
+       The summary lines then read:
+       - `INFO  Configuration and platform pages (except page 2): 112, signature 261605851242 (repository build: 112,
+         260243159375; with the documented earlier build: 261605851242)`;
+       - `INFO  Purchase pages: 101, signature 231819073515 (repository build: 101, 231819073515)`;
      - the navigation menu has 120 entries (or 161 if Inventory is already installed) and was not edited;
      - page 2 was not edited;
      - the templates exist;
      - the Inventory database layer is installed;
-     - the invalid-object gate passes (`GATE  A05: OK - …`, then `OK    invalid-object gate: only pre-existing unrelated
-       objects of the I05 baseline are invalid`).
-   - The stylesheet line shows the size found (8875 after step 8).
-   - **STOP if:** any line starts with `STOP`. Do not import. The message says what differs. For example, an edited
-     page 2 or navigation menu would be overwritten by the import; save those changes first and report.
-2. Run `sql/A07_TARGET_COMPONENT_IDS_READ_ONLY.sql`.
+     - the invalid-object gate passes (`GATE  A05: OK - …`, then `OK    invalid-object gate: …`);
+     - the module stylesheet:
+       - `INFO  application CSS File URL #APP_FILES#aferp-modules#MIN#.css: aferp-modules.css 8875 bytes,
+         aferp-modules.min.css <n> bytes`;
+       - `INFO  aferp-modules.css is identical to static-files/aferp-modules.css of this release (8875 bytes)`;
+       - `OK    module stylesheet: the application CSS File URLs load aferp-modules with the Inventory rules`.
+   - **STOP if:** any line starts with `STOP`. Do not import. The message says what differs. In particular:
+     - `STOP  page <n> (<name>) differs from the repository build …`: a page was changed and the import must not go
+       ahead. Run A08 (next item) and send both outputs;
+     - `STOP  module stylesheet: …`: see step 8.
+2. Run `sql/A08_PAGE_DIAGNOSTIC_READ_ONLY.sql` and save its output as `A08_before.txt`.
+   - It prints one `PAGE|<id>|…` line for every page, with ten content hashes: page attributes, regions, items,
+     buttons, processes, validations, dynamic actions and their steps, computations and branches.
+   - It also prints the application CSS File URLs (`UI|CSS|…`) and every static file with its size and hash
+     (`FILE|…`).
+   - **Expected:**
+     - `SUMMARY|pages 214|match 212|match an earlier build 2|differ 0|missing 0|not in the repository build 0|Inventory pages not installed yet 94|edited in App Builder (LAST_UPDATED_ON set) 0`;
+     - `RESULT: every page matches the repository build or a documented earlier build.`
+   - The two earlier builds are page 9000 (Development 1.1 build) and page 2 (the PURCHASE-DEV-1.1 version, which
+     the import replaces).
+   - **If a page differs:** A08 names the differing kinds and prints that page's components of those kinds as `COMP|…`
+     lines, with the start of their text. `sql/A08_REFERENCE_COMPONENTS.txt` lists the same lines for the
+     repository build, so the changed component can be found. Send the output; do not import.
+3. Run `sql/A07_TARGET_COMPONENT_IDS_READ_ONLY.sql`.
    - Copy the whole output, from `AFTARGET|1` to the `END|` line, into a text file named `A07_output.txt`.
    - **STOP if:** the `END|` line is missing.
 
@@ -256,6 +302,11 @@ Check with **App Builder → 165858**, or with this query in **SQL Workshop → 
 ## 13. After comparison
 1. Run `sql/A06_PRESERVATION_SNAPSHOT_READ_ONLY.sql` again and save the output as `A06_after.txt`.
 2. Compare it with `A06_before.txt` in any text-compare tool.
+3. Run `sql/A08_PAGE_DIAGNOSTIC_READ_ONLY.sql` again. Expected:
+   `SUMMARY|pages 308|match 307|match an earlier build 1|differ 0|missing 0|not in the repository build 0|Inventory pages not installed yet 0|edited in App Builder (LAST_UPDATED_ON set) 0`.
+   - Every Inventory page and the new page 2 match the repository build.
+   - Page 9000 is still the documented earlier build.
+   - The `UI|CSS|` and `FILE|` lines are the same as in `A08_before.txt`.
 
 The only lines allowed to differ are:
 

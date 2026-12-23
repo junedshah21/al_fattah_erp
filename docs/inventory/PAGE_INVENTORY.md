@@ -1,4 +1,4 @@
-# Inventory page inventory (INVENTORY-DEV-1.1)
+# Inventory page inventory (INVENTORY-DEV-1.2)
 
 Read from the APEX dictionary of Application 165858 after the import: **94 Inventory pages, 40000–40950**.
 With them the application has **308 pages**: 214 before (113 Configuration/platform, 101 Purchase) and 94 Inventory.

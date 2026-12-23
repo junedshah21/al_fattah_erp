@@ -1,4 +1,4 @@
-# Al Fattah ERP — Inventory & Warehouse Management, INVENTORY-DEV-1.1
+# Al Fattah ERP — Inventory & Warehouse Management, INVENTORY-DEV-1.2
 
 This adds the Inventory module to the **existing** Application 165858 (workspace LABAIK, schema WKSP_LABAIK).
 - **Prerequisites:** Configuration (Phase 01) and PURCHASE-DEV-1.1 must already be installed.
@@ -9,6 +9,17 @@ This adds the Inventory module to the **existing** Application 165858 (workspace
 - Developed and tested on a local replica, including a full hosted simulation through SQL Workshop and the App
   Builder UI (see TEST_RESULTS.md).
 - **Not yet installed on apex.oracle.com.** Follow INSTALLATION.md.
+
+**Changes in 1.2** (APEX stage only; the database scripts are byte-identical to INVENTORY-DEV-1.1, so an
+installation whose database steps are done continues at the APEX preflight; see APEX_PREFLIGHT_DIAGNOSIS.md):
+- **Page check page by page.** The 1.1 preflight stopped on the hosted application with the page signature
+  493424924757. The difference is page 9000 of the Configuration Development 1.1 build (header text), not an
+  edit. A05 now compares each of the 213 pages, accepts exactly that documented earlier build, and stops on any
+  other difference.
+- **Read-only per-page diagnostic** `sql/A08_PAGE_DIAGNOSTIC_READ_ONLY.sql`, with the reference components.
+- **Stylesheet.** Inventory pages use the module stylesheet loaded by the application-level CSS File URLs (the
+  root-level `aferp-modules.css`, as on the hosted application) instead of their own link to `css/`; A05 checks
+  that it is loaded and contains the Inventory rules.
 
 **Changes in 1.1** (supersedes INVENTORY-DEV-1.0; the APEX files are unchanged):
 - **Invalid objects of other applications are allowed.** I00 lists and classifies every invalid object. The new
@@ -60,16 +71,17 @@ This adds the Inventory module to the **existing** Application 165858 (workspace
 |---|---|
 | `INSTALLATION.md` | the 15-step hosted installation guide, with expected results and stop conditions |
 | `TEST_RESULTS.md` | the actual test results |
+| `APEX_PREFLIGHT_DIAGNOSIS.md` | why the 1.1 preflight stopped on the hosted application, with the evidence |
 | `sql/I00 … I99` | database scripts: preflight, invalid-object baseline (I05), master extensions, tables, shared integration, packages and views, audit triggers, reference data, Purchase integration, demo data, tests, verification, empty-install rollback |
-| `sql/A05`, `A06`, `A07` | read-only APEX preflight, preservation snapshot, target component ids |
+| `sql/A05`, `A06`, `A07`, `A08` | read-only APEX preflight, preservation snapshot, target component ids, per-page diagnostic; `A08_REFERENCE_COMPONENTS.txt` lists the components of the repository build |
 | `apex/APEX_COMPONENT_RETARGET.html` | offline generator of the component file for your own workspace and application |
 | `apex/generator/` | its inputs (genuine native component export of the reference application, reference A07 output) and the command-line version |
 | `apex/IMPORT_FILES.txt` | files of the local (SQLcl) route |
-| `static-files/css/` | `aferp-modules.css` and `.min.css` |
+| `static-files/` | `aferp-modules.css` and `.min.css` (root level, loaded by the application CSS File URLs) |
 | `docs/` | ARCHITECTURE (with ERD), FLOWS, PAGE_INVENTORY, INTEGRATION, SECURITY, PRESERVATION, KPI_DEFINITIONS, KNOWN_LIMITATIONS |
 | `tests/` | browser and database tests (local QA instances only) |
 | `SHA256SUMS.txt` | SHA-256 of every file |
-| `AL_FATTAH_INVENTORY_INVENTORY-DEV-1.1.zip` | everything above plus the full generated APEXlang application |
+| `AL_FATTAH_INVENTORY_INVENTORY-DEV-1.2.zip` | everything above plus the full generated APEXlang application |
 
 ## Cost
 No paid service is used or required: no paid Oracle option, AI, API, email or payment service. Everything runs on

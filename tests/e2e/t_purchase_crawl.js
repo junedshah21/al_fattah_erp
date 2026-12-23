@@ -53,7 +53,8 @@ function linksIn(raw) {
   const page = await ctx.newPage();
   let pageErrors = [];
   page.on('pageerror', e => pageErrors.push(String(e).slice(0, 200)));
-  await page.goto(`${BASE}/f?p=${APP}:9999`, { waitUntil: 'domcontentloaded' });
+  // Wait for "load": APEX binds the Sign in button in its page scripts; clicking earlier can do nothing.
+  await page.goto(`${BASE}/f?p=${APP}:9999`, { waitUntil: 'load' });
   await page.fill('#P9999_USERNAME', USER);
   await page.fill('#P9999_PASSWORD', pw);
   await Promise.all([page.waitForURL(x => !/:9999|\/login/.test(String(x)), { timeout: 60000 }),

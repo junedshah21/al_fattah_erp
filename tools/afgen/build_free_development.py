@@ -27,7 +27,9 @@ drop={"databaseSession","authentication","authorization","errorHandling","progre
 app.members=[m for m in app.members if getattr(m,"name",None) not in drop]
 app.props["version"]="Development 1.2 - Theme and device settings, persistent masters"
 app.members=[m for m in app.members if getattr(m,"name",None)!="css"]
-app.add(g("css",fileUrls="#APP_FILES#css/aferp#MIN#.css?v=dev12"))
+# Application-level stylesheets: the base bundle and, as on the hosted application, the root-level module
+# stylesheet (Inventory pages rely on it; Purchase pages keep their own page-level css/ link).
+app.add(g("css",fileUrls=["#APP_FILES#css/aferp#MIN#.css?v=dev12",INV.APP_CSS_URL]))
 app.add(g("authentication",scheme="@evaluation-accounts"),
         g("authorization",scheme="@evaluation-owner",runOnPublicPages=False),
         g("javaScript",fileUrls="#APP_FILES#js/aferp#MIN#.js?v=dev1"),
@@ -265,10 +267,13 @@ inv_pages,inv_nav=INV.build(A,X)
 nav.add(A.entry("inventory","Inventory",260,page=40000,icon="fa-cubes"))
 for ident,label,seq,pid,parent,icon in inv_nav:
     nav.add(A.entry(ident,label,seq,page=pid,parent=parent,icon=icon))
-for n in ["aferp-modules.css","aferp-modules.min.css"]:
-    (A.APP/"shared-components"/"static-files"/"css"/n).write_text((ROOT/"src/ui/css"/n).read_text())
+# Module stylesheet: css/ copies for the Purchase pages' page-level links, root-level copies for the
+# application-level link (the hosted application keeps the root-level files).
 sf=A.APP/"shared-components"/"static-files.apx"
-sf.write_text(sf.read_text().rstrip()+"\n\nfile css/aferp-modules.css (\n    mimeType: text/css\n    charSet: utf-8\n)\n\nfile css/aferp-modules.min.css (\n    mimeType: text/css\n    charSet: utf-8\n)\n")
+for d in ("css/",""):
+    for n in ["aferp-modules.css","aferp-modules.min.css"]:
+        (A.APP/"shared-components"/"static-files"/(d+n)).write_text((ROOT/"src/ui/css"/n).read_text())
+        sf.write_text(sf.read_text().rstrip()+"\n\nfile "+d+n+" (\n    mimeType: text/css\n    charSet: utf-8\n)\n")
 # All main and related screens are directly reachable from the overview, not just section-first links.
 dashboard_rows=[]
 for k,letter,title,icon,desc in C.SECTIONS:

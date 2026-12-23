@@ -1,4 +1,4 @@
-# Inventory KPI definitions (INVENTORY-DEV-1.1)
+# Inventory KPI definitions (INVENTORY-DEV-1.2)
 
 These are the definitions shown on page 40914 (KPI definitions); the same text is generated from
 `tools/afgen/inventory_pages.py`.

@@ -1,4 +1,4 @@
-# Known limitations (INVENTORY-DEV-1.1)
+# Known limitations (INVENTORY-DEV-1.2)
 
 ## Testing and hosting
 - **No apex.oracle.com run yet.** Nothing in this release was executed on apex.oracle.com. The hosted procedure
@@ -45,6 +45,22 @@
   scanner entry works.
 - **Sales range moved.** The planned Sales page range was moved to 20000–29999 so that Inventory could use
   40000–49999, as ordered. No Sales pages exist yet.
+
+## Hosted application specifics (INVENTORY-DEV-1.2)
+- **Page 9000 stays the Development 1.1 build.** The hosted App settings page shows `Development · DEFERRED`; the
+  repository build shows `Development · DEVICE SETTINGS`. This release does not change page 9000. A05 accepts
+  exactly this earlier build and A08 reports it as `OK EARLIER BUILD`.
+- **Purchase pages request `css/aferp-modules`.** PURCHASE-DEV-1.1 pages link `css/aferp-modules#MIN#.css?v=pur1`.
+  Where only the root-level stylesheet exists the browser logs a 404 for it; the pages are styled by the
+  application-level root file. Not changed here (Purchase pages are not modified by Inventory). Optional: upload
+  `aferp-modules.css` once more with directory `css`.
+
+## Fixed in INVENTORY-DEV-1.2
+- **Preflight page signature.** 1.1 compared one total over 213 pages, so a documented earlier build of one page
+  (page 9000) stopped the installation, and the output could not say which page differed. 1.2 compares page by
+  page and adds A08.
+- **Inventory page stylesheet link.** 1.1 pages linked `css/aferp-modules#MIN#.css?v=inv1`, which does not exist
+  on the hosted application (root-level files). 1.2 pages use the application-level link.
 
 ## Fixed in INVENTORY-DEV-1.1
 - **Preflight stopped on any invalid object.** INVENTORY-DEV-1.0 told the owner to stop when any invalid object

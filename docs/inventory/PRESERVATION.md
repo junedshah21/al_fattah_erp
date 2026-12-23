@@ -1,4 +1,4 @@
-# Preservation of Application 165858 and its data (INVENTORY-DEV-1.1)
+# Preservation of Application 165858 and its data (INVENTORY-DEV-1.2)
 
 ## Rules followed
 - **The application stays.** Application 165858 is never deleted, replaced or reinstalled.
@@ -31,7 +31,7 @@
 ## How preservation is checked
 | Check | Tool | Where it runs |
 |---|---|---|
-| Configuration/Purchase pages unchanged before import | A05 (signature of the 213 pages outside 40000–49999 except page 2, navigation entry count, page 2 edit check) | hosted, read only |
+| Configuration/Purchase pages unchanged before import | A05 (signature of each of the 213 pages outside 40000–49999 except page 2, one documented earlier build of page 9000 accepted; navigation entry count, page 2 edit check); A08 per-component detail | hosted, read only |
 | Every page, shared component and table fingerprinted before and after | A06 (35 APEX, 214 PAGE, 97 DATA lines) | hosted, read only |
 | No existing row changed | `tests/preservation/clean_room_row_compare.sql` (row-by-row on the pre-existing columns) | local replica (needs a DBA account) |
 

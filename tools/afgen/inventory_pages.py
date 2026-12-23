@@ -100,17 +100,16 @@ def head(title, desc, crumb=None, icon="fa-cubes"):
         css="af-head-region")
 
 
-# Own cache-busting version: Inventory added rules to the shared module stylesheet.
-CSS_URL = "#APP_FILES#css/aferp-modules#MIN#.css?v=inv1"
+# No page-level stylesheet link: Inventory pages use the module stylesheet that the application-level
+# CSS File URLs load (APP_CSS_URL, the root-level static file aferp-modules.css, as on the hosted
+# application). A page-level link to css/aferp-modules would fail where only the root-level file exists.
+APP_CSS_URL = "#APP_FILES#aferp-modules#MIN#.css"
 
 
 def page(pid, title, members, modal=False, width="840", template=None, onload=None):
     assert 40000 <= pid <= 49999, pid
     p = A.app_page(pid, title, f"INV-{pid}", title, "AUTHENTICATED", group="workspace", members=[], modal=modal,
                    template=template, dialog_width=width, onload=onload)
-    for m in p.members:
-        if getattr(m, "name", None) == "css":
-            m.props["fileUrls"] = CSS_URL
     p.add(*[m for m in members if m is not None])
     A.write_page(p)
     PAGES.append((pid, title))

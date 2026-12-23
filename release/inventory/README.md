@@ -2,8 +2,18 @@
 
 | Release | Status | Use |
 |---|---|---|
-| [INVENTORY-DEV-1.1](INVENTORY-DEV-1.1/) | **Current** | Install from here. Start with [INSTALLATION.md](INVENTORY-DEV-1.1/INSTALLATION.md). If you ran only the read-only steps of 1.0 (safety export, I00, A06), keep your export and `A06_before.txt` (A06 is byte-identical) and continue from step 2. |
+| [INVENTORY-DEV-1.2](INVENTORY-DEV-1.2/) | **Current** | Install from here. Start with [INSTALLATION.md](INVENTORY-DEV-1.2/INSTALLATION.md). **Database steps of 1.1 already done** (I90 passed): do not rerun any database script; continue at step 8 (stylesheet check) and step 9 (A05). Your `A06_before.txt` stays valid. |
+| [INVENTORY-DEV-1.1](INVENTORY-DEV-1.1/) | **Superseded for the APEX stage** | Its database scripts are byte-identical to 1.2's (version label `INVENTORY-DEV-1.1`). Its A05 stops on the hosted application because of page 9000 (see 1.2). Kept unchanged as published. |
 | [INVENTORY-DEV-1.0](INVENTORY-DEV-1.0/) | **Superseded, do not use on apex.oracle.com** | Kept unchanged as published, so its checksums stay valid. |
+
+Problems with 1.1 that 1.2 fixes (APEX stage only; see
+[APEX_PREFLIGHT_DIAGNOSIS.md](INVENTORY-DEV-1.2/docs/APEX_PREFLIGHT_DIAGNOSIS.md)):
+- **Page signature stop on the hosted application** (`493424924757` instead of `492062232890`). Cause: hosted page
+  9000 (App settings) is the Configuration Development 1.1 build (header text `Development · DEFERRED`), not an
+  edit. All other 212 pages match. A05 now checks page by page and accepts exactly that documented earlier build;
+  any other difference still stops. New read-only per-page diagnostic A08.
+- **Inventory page stylesheet link** to `css/aferp-modules`, absent on the hosted application. Inventory pages now
+  use the root-level module stylesheet that the application-level CSS File URLs load; A05 checks it.
 
 Problems with 1.0 that 1.1 fixes:
 - **Invalid objects.** The 1.0 preflight said to stop on any invalid object in the schema, including objects of
