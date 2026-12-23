@@ -170,6 +170,8 @@ Run `sql/I90_POST_INSTALL_VERIFY.sql`.
     - `List "Navigation Menu": … (120 entries now, 161 after import; 41 added, 0 removed)`.
 - Click **Download component file** and save `f165858_components.sql`. The page shows its sha256, which you can
   compare with the saved file.
+  The sha256 is different every time you generate. New components get a fresh random id offset, as APEX's own
+  installer does, so this is expected; the content is otherwise the same.
 - **STOP if:** the page shows `No file was generated` or any `ERROR:` line. Nothing has been changed; keep the
   report.
 - **Command-line equivalent** (same result):
@@ -227,12 +229,13 @@ Sign in to the application as an administrator of a company.
 2. **Inventory setup → Inventory settings (40119):** check the costing method (moving average by default), back-dating days
    and the approval rules. The costing method locks once stock has been posted.
 3. **Inventory setup → Items (40101):** open an item, set it as a stock item and save.
-4. **Stock documents → Opening stock (40310):** create, submit, approve (another user, unless self-approval is enabled for the
-   company), then post.
+4. **Stock documents → Opening stock (40310):** create and submit. If the company requires approval, another
+   user approves it (or you, only when self-approval is enabled and you are the only approver). Then post it.
 5. Check that **Stock availability (40200)** shows the quantity, and **Stock ledger (40203)** shows one row per movement.
 6. **Material issue, stock transfer (dispatch / partial receipt), stock count:** run one of each and check the
    availability after each step.
-7. **Scan and find (40001):** enter a barcode or SKU manually. The camera button appears on devices that support it.
+7. **Scan and find (40001):** enter a barcode or SKU manually. The camera button works only in browsers that
+   support barcode detection; elsewhere it is disabled with a message.
 8. **Exceptions and reconciliation (40907):** must show `Reconciled`.
 
 Expected at the end: no error pages; availability = ledger totals; reconciliation true.
