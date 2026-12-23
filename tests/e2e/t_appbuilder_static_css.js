@@ -5,7 +5,9 @@
 //
 // Environment: AF_AB_TARGET (copy application id, never 165858), AF_AB_WORKSPACE (default LABAIK),
 // AF_AB_USER (default QA_APPBUILDER), AF_TEST_SECRETS (directory with qa_appbuilder_pw),
-// AF_SHOTS_DIR (screenshots). Credentials are read from files and never printed.
+// AF_SHOTS_DIR (screenshots), AF_AB_REPLACE=yes (a file that is already present is opened and its content
+// replaced with the new version, then Save Changes: the upgrade step of a later module release).
+// Credentials are read from files and never printed.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -18,6 +20,7 @@ const SECRETS = process.env.AF_TEST_SECRETS || path.join(__dirname, '.local');
 const SHOTS = process.env.AF_SHOTS_DIR || path.join(__dirname, 'shots');
 const CSS_DIR = path.join(__dirname, '..', '..', 'src', 'ui', 'css');
 const FILES = ['aferp-modules.css', 'aferp-modules.min.css'];
+const REPLACE = process.env.AF_AB_REPLACE === 'yes';
 {
   const u = new URL(BASE);
   if (u.protocol !== 'http:' || !['localhost', '127.0.0.1'].includes(u.hostname)) throw Error('Local QA endpoints only');
@@ -44,7 +47,23 @@ const FILES = ['aferp-modules.css', 'aferp-modules.min.css'];
 
     for (const f of FILES) {
       await page.goto(listUrl, { waitUntil: 'networkidle' });
-      if ((await text()).includes(`css/${f}`)) { console.log(`PASS css/${f} already present (no upload needed)`); continue; }
+      if ((await text()).includes(`css/${f}`)) {
+        if (!REPLACE) { console.log(`PASS css/${f} already present (no upload needed)`); continue; }
+        // Upgrade: open the file, replace the editor content with the new version and save.
+        const want = fs.readFileSync(path.join(CSS_DIR, f), 'utf8');
+        await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }),
+                           page.locator('a').filter({ hasText: new RegExp(`^\\s*css/${f.replace(/\./g, '\\.')}\\s*$`) }).first().click()]);
+        await page.waitForFunction(() => window.monaco && monaco.editor.getModels().length > 0, null, { timeout: 30000 });
+        await page.evaluate(v => monaco.editor.getModels()[0].setValue(v), want);
+        // Save Changes stays on the editor page (APEX also regenerates <name>.min.css when <name>.css is saved).
+        await page.getByRole('button', { name: 'Save Changes' }).first().click();
+        await page.waitForLoadState('networkidle').catch(() => {});
+        await page.waitForTimeout(3000);
+        const after = await text();
+        if (/error has occurred|ORA-\d{5}/i.test(after)) { failed++; console.log(`FAIL css/${f}: ${after.slice(0, 300)}`); continue; }
+        console.log(`PASS replaced css/${f} (${Buffer.byteLength(want)} bytes)`);
+        continue;
+      }
       await page.getByRole('button', { name: 'Create File' }).first().click();
       const frame = await (async () => {
         for (let i = 0; i < 40; i++) {

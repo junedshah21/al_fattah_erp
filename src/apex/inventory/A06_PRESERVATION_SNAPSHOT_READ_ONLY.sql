@@ -21,7 +21,9 @@ declare
     'APEX_APPLICATION_THEME_STYLES','APEX_APPLICATION_SHORTCUTS','APEX_APPLICATION_BREADCRUMBS','APEX_APPLICATION_BC_ENTRIES',
     'APEX_APPL_ACL_ROLES','APEX_APPL_PLUGINS','APEX_APPLICATION_NAV_BAR','APEX_APPL_USER_INTERFACES','APEX_APPL_LOAD_TABLES',
     'APEX_APPL_WEB_SRC_MODULES','APEX_APPL_EMAIL_TEMPLATES');
-  l_owner varchar2(128); l_cols clob; l_n number; l_sum number;
+  l_owner varchar2(128); l_cols clob; l_n number; l_sum number; l_tables pls_integer := 0;
+  -- SQL Workshop runs scripts as APEX_PUBLIC_USER with the parsing schema as current schema: USER is not the schema.
+  l_schema constant varchar2(128) := sys_context('userenv', 'current_schema');
   -- Order-independent hash of up to 64,000 characters of each row's JSON text. Chunks are 1,000
   -- characters so that multibyte text stays within the 4,000-byte SQL string limit.
   function hash_sql(p_cols clob, p_from varchar2) return clob is
@@ -78,14 +80,18 @@ begin
 
   for t in (select table_name from user_tables where table_name not like 'AFD\_INV\_%' escape '\'
               and table_name not like 'DR$%' and table_name not like 'BIN$%' and nvl(temporary, 'N') = 'N' order by table_name) loop
-    l_cols := col_list(user, t.table_name, false);
+    l_cols := col_list(l_schema, t.table_name, false);
     if l_cols is null then continue; end if;
     begin
       execute immediate to_char(hash_sql(l_cols, '"' || t.table_name || '"')) into l_n, l_sum;
       dbms_output.put_line('DATA|' || t.table_name || '|' || l_n || '|' || l_sum);
+      l_tables := l_tables + 1;
     exception when others then dbms_output.put_line('DATA|' || t.table_name || '|not readable (' || sqlcode || ')');
     end;
   end loop;
+  if l_tables = 0 then
+    raise_application_error(-20001, 'No table of schema ' || l_schema || ' could be fingerprinted: the snapshot is incomplete.');
+  end if;
   dbms_output.put_line('END|snapshot complete');
 end;
 /
