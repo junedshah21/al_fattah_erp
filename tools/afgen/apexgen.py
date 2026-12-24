@@ -285,7 +285,7 @@ def app_page(page_id, name, alias, title, access, permission=None, area="APP", m
 
 # ----------------------------------------------------------------------------- shared components
 def application():
-    app = c("app", APP_ALIAS, name=APP_NAME, version="Phase 01 - Configuration 1.0")
+    app = c("app", APP_ALIAS, name=APP_NAME, version="Phase 01 - Configuration modular QA 1.2")
     app.add(
         g("logo", type="custom", customHtml=LOGO_HTML),
         g("navigation", homeUrl={"page": 1}, loginUrl={"page": "LOGIN"}),
@@ -308,9 +308,9 @@ def application():
         g("sessionStateProtection", enabled=True),
         g("errorHandling", defaultDisplayLocation="inlineWithFieldAndInNotification",
           errorHandlingFunctionName="saas_error.handle"),
-        g("css", fileUrls="#APP_FILES#css/aferp#MIN#.css?v=1.0.0"),
+        g("css", fileUrls="#APP_FILES#css/aferp#MIN#.css?v=1.2.0"),
         g("javaScript", fileUrls="#APP_FILES#js/aferp#MIN#.js?v=1.0.0"),
-        g("progressiveWebApp", enable=True, appShortName="Al Fattah", installable=False),
+        g("progressiveWebApp", enable=True, appShortName="Al Fattah", installable=True, display="standalone", themeColor="#101B2D", backgroundColor="#F4F7FA"),
         g("reportPrinting", type="useInstanceSettings"),
         g("runtime", friendlyUrls=True, allowFeedback=False, debugging=False),
     )
@@ -557,21 +557,31 @@ def navigation_bar():
 
 def navigation_menu(cfg_sections, platform_pages):
     lst = c("list", "navigation-menu", name="Navigation Menu")
+    def accessible(pages):
+        return "(" + " or ".join(f"saas_authz.page_access_y({pid}) = 'Y'" for pid in pages) + ")"
+    all_entries = [x["page"] for sec in cfg_sections for x in sec["children"]]
     lst.add(entry("home", "Home", 10, page=1, icon="fa-home"),
-            entry("configuration", "Configuration", 20, page=1000, icon="fa-sliders",
-                  cond=cond_expr("saas_ctx.has_workspace = 'Y'")))
+            entry("configuration", "Configuration", 20, url="#", icon="fa-sliders",
+                  cond=cond_expr("saas_ctx.has_workspace = 'Y' and " + accessible([1000] + all_entries))),
+            entry("cfg-overview", "Configuration overview", 10, page=1000, parent="configuration",
+                  icon="fa-th-large", cond=cond_expr("saas_authz.page_access_y(1000) = 'Y'")))
     seq = 30
     for sec in cfg_sections:
-        lst.add(entry(f"cfg-{sec['key']}", sec["title"], seq, page=sec["first_page"], parent="configuration",
-                      icon=sec["icon"], current_pages=",".join(str(p) for p in sec["pages"]),
-                      cond=cond_expr(f"saas_authz.page_access_y({sec['first_page']}) = 'Y'")))
+        parent = f"cfg-{sec['key']}"
+        lst.add(entry(parent, sec["title"], seq, url="#", parent="configuration", icon=sec["icon"],
+                      cond=cond_expr(accessible([x["page"] for x in sec["children"]]))))
+        for index, child in enumerate(sec["children"], 1):
+            pid = child["page"]
+            lst.add(entry(f"cfg-page-{pid}", child["title"], index * 10, page=pid, parent=parent,
+                          current_pages=",".join(str(p) for p in child["pages"]),
+                          cond=cond_expr(f"saas_authz.page_access_y({pid}) = 'Y'")))
         seq += 10
     lst.add(entry("onboarding", "Getting Started", 200, page=9300, icon="fa-rocket",
                   cond=cond_expr("saas_ctx.has_workspace = 'Y' and saas_onboard.progress_pct < 100")))
-    lst.add(entry("platform", "Platform Admin", 300, page=8000, icon="fa-shield", authz="platform-admin"))
+    lst.add(entry("platform", "Platform Admin", 300, page=8000, icon="fa-shield", authz="platform-super-admin"))
     seq = 310
     for pid, title, icon in platform_pages:
-        lst.add(entry(f"plt-{pid}", title, seq, page=pid, parent="platform", icon=icon, authz="platform-admin"))
+        lst.add(entry(f"plt-{pid}", title, seq, page=pid, parent="platform", icon=icon, authz="platform-super-admin"))
         seq += 10
     return render(lst)
 

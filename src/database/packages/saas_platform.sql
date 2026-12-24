@@ -14,6 +14,10 @@ create or replace package saas_platform authid definer as
   procedure grant_admin(p_user_id in number, p_role in varchar2);
   procedure revoke_admin(p_user_id in number);
   function  grant_support_access(p_tenant_id in number, p_reason in varchar2, p_hours in pls_integer default 4) return number;
+  -- Explicit consent binds one ticket to one named administrator; no workspace impersonation.
+  function grant_ticket_access(p_tenant_id in number, p_ticket_id in number, p_admin_user_id in number,
+                               p_reason in varchar2, p_hours in pls_integer default 4) return number;
+  function ticket_access_y(p_ticket_id in number) return varchar2;
   procedure revoke_support_access(p_grant_id in number);
 end saas_platform;
 /
@@ -120,33 +124,77 @@ create or replace package body saas_platform as
   end revoke_admin;
 
   function grant_support_access(p_tenant_id in number, p_reason in varchar2, p_hours in pls_integer default 4) return number is
-    l_id number;
   begin
-    -- requested by the tenant owner/admin from the tenant side; time-boxed and read-only by default
-    saas_authz.assert_perm('USR.SUPPORT_ACCESS', 'MANAGE');
-    if p_tenant_id <> saas_ctx.tenant_id then saas_util.raise_error('SEC-002'); end if;
-    saas_ctx.begin_system;
-    insert into saas_support_access (tenant_id, reason, access_scope, approved_by, expires_at, status)
-    values (p_tenant_id, substr(p_reason, 1, 400), 'READ_ONLY', saas_ctx.app_user,
-            saas_util.utc_now + numtodsinterval(least(greatest(p_hours, 1), 72), 'HOUR'), 'APPROVED')
-    returning grant_id into l_id;
-    saas_ctx.end_system;
-    return l_id;
-  exception when others then
-    saas_ctx.end_system;
-    raise;
+    -- Old ambiguous API deliberately fails closed; a named administrator and ticket are required.
+    raise_application_error(-20001, 'Select a specific support ticket and administrator.');
   end grant_support_access;
 
-  procedure revoke_support_access(p_grant_id in number) is
+  procedure require_support_owner(p_tenant_id in number) is
   begin
-    saas_ctx.begin_system;
-    update saas_support_access set status = 'REVOKED', revoked_at = saas_util.utc_now
-     where grant_id = p_grant_id and tenant_id = saas_ctx.tenant_id;
-    saas_ctx.end_system;
+    if saas_ctx.user_id is null or saas_ctx.tenant_id is null or p_tenant_id is null
+       or p_tenant_id <> saas_ctx.tenant_id or nvl(saas_authz.is_owner,'N') <> 'Y' then
+      saas_util.raise_error('SEC-002');
+    end if;
+    saas_authz.assert_perm('USR.SUPPORT_ACCESS', 'MANAGE');
+  end require_support_owner;
+
+  function grant_ticket_access(p_tenant_id in number, p_ticket_id in number, p_admin_user_id in number,
+                               p_reason in varchar2, p_hours in pls_integer default 4) return number is
+    l_id number; l_ticket number; l_admin number; l_count number; l_system boolean := false;
+  begin
+    require_support_owner(p_tenant_id);
+    if p_ticket_id is null or p_admin_user_id is null or trim(p_reason) is null or length(p_reason)>1000
+       or p_hours is null or p_hours < 1 or p_hours > 72 then
+      raise_application_error(-20001, 'Select a ticket, a named administrator, a reason and 1 to 72 hours.');
+    end if;
+    select ticket_id into l_ticket from saas_support_requests
+     where ticket_id=p_ticket_id and tenant_id=p_tenant_id and status <> 'CLOSED' for update;
+    -- The current administration UI is intentionally restricted to SUPER_ADMIN.
+    select pa.user_id into l_admin from saas_platform_admins pa join saas_users u on u.user_id=pa.user_id
+     where pa.user_id=p_admin_user_id and pa.status='ACTIVE' and pa.admin_role='SUPER_ADMIN' and u.status='ACTIVE';
+    select count(*) into l_count from saas_support_access
+     where tenant_id=p_tenant_id and ticket_id=l_ticket and admin_user_id=l_admin
+       and status='APPROVED' and expires_at>saas_util.utc_now;
+    if l_count>0 then raise_application_error(-20001,'An active grant already exists for this ticket and administrator.'); end if;
+    saas_ctx.begin_system; l_system:=true;
+    insert into saas_support_access (tenant_id,admin_user_id,ticket_id,reason,access_scope,approved_by,expires_at,status)
+    values(p_tenant_id,l_admin,l_ticket,trim(p_reason),'READ_ONLY',saas_ctx.app_user,
+           saas_util.utc_now+numtodsinterval(p_hours,'HOUR'),'APPROVED')
+    returning grant_id into l_id;
+    saas_ctx.end_system; l_system:=false;
+    return l_id;
   exception when others then
-    saas_ctx.end_system;
+    if l_system then saas_ctx.end_system; end if;
+    raise;
+  end grant_ticket_access;
+
+  function ticket_access_y(p_ticket_id in number) return varchar2 is
+    l_count number;
+  begin
+    if saas_ctx.user_id is null or nvl(saas_ctx.platform_role,'NONE')<>'SUPER_ADMIN' then return 'N'; end if;
+    select count(*) into l_count
+      from saas_support_access g
+      join saas_support_requests t on t.ticket_id=g.ticket_id and t.tenant_id=g.tenant_id
+      join saas_platform_admins a on a.user_id=g.admin_user_id
+      join saas_users u on u.user_id=a.user_id
+     where g.ticket_id=p_ticket_id and g.admin_user_id=saas_ctx.user_id
+       and g.access_scope='READ_ONLY' and g.status='APPROVED' and g.expires_at>saas_util.utc_now
+       and t.status<>'CLOSED' and a.status='ACTIVE' and a.admin_role='SUPER_ADMIN' and u.status='ACTIVE';
+    return case when l_count>0 then 'Y' else 'N' end;
+  end ticket_access_y;
+
+  procedure revoke_support_access(p_grant_id in number) is
+    l_system boolean := false;
+  begin
+    require_support_owner(saas_ctx.tenant_id);
+    saas_ctx.begin_system; l_system:=true;
+    update saas_support_access set status='REVOKED',revoked_at=saas_util.utc_now
+     where grant_id=p_grant_id and tenant_id=saas_ctx.tenant_id and status='APPROVED';
+    if sql%rowcount<>1 then raise_application_error(-20001,'No revocable grant in this workspace.'); end if;
+    saas_ctx.end_system; l_system:=false;
+  exception when others then
+    if l_system then saas_ctx.end_system; end if;
     raise;
   end revoke_support_access;
-
 end saas_platform;
 /

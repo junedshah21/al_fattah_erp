@@ -28,13 +28,32 @@ async function openRow(page, text) {
   await row.locator('td.a-IRR-linkCol a').click();
 }
 (async () => {
+  const localOnly = value => { const u = new URL(value); return u.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(u.hostname); };
+  if (!localOnly(BASE) || !localOnly(APP)) throw Error('Isolated local QA only');
+  const tenantId = db('sql', "select tenant_id from saas_tenants where contact_email='demo.owner@example.com' and provisioning_key like 'TEST-%'");
+  if (!/^\d+$/.test(tenantId)) throw Error('Exactly one synthetic workspace is required');
   const pw = fs.readFileSync(S + '/devuser_pw', 'utf8').trim();
   const browser = await chromium.launch();
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   const errs = []; page.on('pageerror', e => errs.push(String(e)));
-  await login(page, 'demo.owner@example.com', pw);
-  const sess = await session(page);
+  const {sessionId:sess} = await login(page, 'demo.owner@example.com', pw);
   const stamp = Date.now().toString().slice(-6);
+
+  // Home must show the existing module catalogue, with no links to planned modules.
+  await open(page,1,sess);
+  const moduleCards=page.locator('.af-module-directory .af-module-card');
+  await moduleCards.first().waitFor({state:'visible',timeout:15000});
+  check('module catalogue: ten seeded modules rendered',await moduleCards.count()===10);
+  check('module catalogue: Configuration landing link available',await page.locator('[data-module="CONFIG"] a').count()===1);
+  check('module catalogue: unreleased modules are not clickable',await page.locator('.af-module-card:not([data-module="CONFIG"]) a').count()===0);
+  const originalViewport=page.viewportSize();
+  await page.setViewportSize({width:390,height:844});
+  const moduleLayout=await page.locator('.af-module-grid').evaluate(el=>({
+    columns:getComputedStyle(el).gridTemplateColumns.split(' ').length,
+    width:el.clientWidth,scroll:el.scrollWidth
+  }));
+  check('module catalogue: mobile single-column without internal overflow',moduleLayout.columns===1&&moduleLayout.scroll<=moduleLayout.width+2);
+  await page.setViewportSize(originalViewport);
 
   // 1 settings (screen 18)
   await open(page, 1180, sess);
@@ -44,7 +63,7 @@ async function openRow(page, text) {
   check('settings: save closes dialog', await dlgSubmit(page, f, 'Save'));
   let t = await irText(page);
   check('settings: new value and CUSTOM source shown', /45/.test(t) && /Customized/.test(t));
-  check('settings: stored server-side', db('sql', "select setting_value from saas_tenant_settings where tenant_id = 1020 and setting_code = 'SESSION_TIMEOUT_MINUTES'") === '45');
+  check('settings: stored server-side', db('sql', `select setting_value from saas_tenant_settings where tenant_id = ${tenantId} and setting_code = 'SESSION_TIMEOUT_MINUTES'`) === '45');
   await openRow(page, 'session timeout'); f = await dialog(page, 1181);
   await f.fill('#P1181_NUM', '999999');
   await f.click('button:has-text("Save")'); await page.waitForTimeout(2500);
@@ -62,7 +81,7 @@ async function openRow(page, text) {
   await page.fill('#P1010_WEBSITE', 'https://www.example.com');
   await submit(page, 'button:has-text("Save profile")');
   check('profile: saved', (await messages(page)).join(' ').includes('Organization profile saved'));
-  check('profile: value persisted', db('sql', 'select contact_phone from saas_tenants where tenant_id = 1020') === phone);
+  check('profile: value persisted', db('sql', `select contact_phone from saas_tenants where tenant_id = ${tenantId}`) === phone);
 
   // 3 invitations (screen 14) + public acceptance
   const invitee = `e2e.invitee.${stamp}@example.com`;
@@ -81,7 +100,9 @@ async function openRow(page, text) {
   const guest = await (await browser.newContext()).newPage();
   await guest.goto(BASE + '/accept-invitation?p9130_token=not-a-real-token', { waitUntil: 'networkidle' });
   check('accept: invalid token refused', (await guest.innerText('body')).includes('not valid'));
-  const local = link.replace(/^https?:\/\/[^/]+\/ords\/r\/aferp\/al-fattah-erp/, BASE);
+  const invitationUrl = new URL(link);
+  if (!invitationUrl.pathname.endsWith('/accept-invitation') || !invitationUrl.searchParams.has('p9130_token')) throw Error('Invalid synthetic invitation link');
+  const local = BASE + '/accept-invitation' + invitationUrl.search;
   await guest.goto(local, { waitUntil: 'networkidle' });
   check('accept: org shown', (await guest.innerText('body')).includes('Demo Trading'));
   await guest.fill('#P9130_PASSWORD', 'short');
@@ -131,7 +152,7 @@ async function openRow(page, text) {
   await page.waitForTimeout(3000); f = await dialog(page, 1371);
   const key = (await f.innerText('body').catch(() => ''));
   const km = key.match(/af_[A-Za-z0-9]+\.[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{6,}\.[A-Za-z0-9_-]{20,}/);
-  check('api: key shown once after create', !!km, km ? km[0].slice(0, 8) + '...' : key.slice(0, 120));
+  check('api: key shown once after create', !!km, km ? 'One-time credential detected (redacted)' : 'One-time credential missing');
   check('api: only a hash is stored', km && db('sql', `select count(*) from cfg_api_clients where secret_hash like '%${km[0].split('.')[1]}%'`) === '0');
   await f.click('button:has-text("Close")');
   await open(page, 1370, sess);
@@ -169,8 +190,8 @@ async function openRow(page, text) {
   await f.selectOption('#P1491_PERIOD', 'YEARLY');
   check('plans: request sent', await dlgSubmit(page, f, 'Send request'));
   check('plans: recorded as billing request, plan unchanged',
-        db('sql', "select count(*) from saas_support_requests where tenant_id = 1020 and category = 'BILLING' and subject like 'Plan change request: Starter%'") !== '0' &&
-        db('sql', "select p.plan_code from saas_subscriptions s join saas_plans p on p.plan_id = s.plan_id where s.tenant_id = 1020 and s.is_current = 'Y'") === 'TRIAL');
+        db('sql', `select count(*) from saas_support_requests where tenant_id = ${tenantId} and category = 'BILLING' and subject like 'Plan change request: Starter%'`) !== '0' &&
+        db('sql', `select p.plan_code from saas_subscriptions s join saas_plans p on p.plan_id = s.plan_id where s.tenant_id = ${tenantId} and s.is_current = 'Y'`) === 'TRIAL');
 
   // 8 generic CRUD (screen 4: departments): create, edit, deactivate, duplicate check
   const code = 'E2E' + stamp;
@@ -194,6 +215,87 @@ async function openRow(page, text) {
   check('crud: edit + deactivate', await dlgSubmit(page, f, 'Save changes'));
   check('crud: stored with audit stamp', db('sql', `select status || ':' || nvl2(updated_by, 'Y', 'N') from saas_departments where department_code = '${code}'`) === 'INACTIVE:Y');
   check('crud: audit trail recorded', +db('sql', `select count(*) from saas_audit_log where entity_name = 'SAAS_DEPARTMENTS' and entity_id = (select to_char(department_id) from saas_departments where department_code = '${code}')`) >= 2);
+
+
+  // Additional real CRUD acceptance, isolated synthetic workspace only.
+  // The model supplies native controls; every successful write is independently read from Oracle.
+  const cases = [
+    {p:1050,f:1051,t:'saas_business_units',key:'bu_code',name:'bu_name',fields:{BU_NAME:'QA business unit',DESCRIPTION:'Synthetic acceptance record',STATUS:'ACTIVE'},status:'INACTIVE'},
+    {p:1090,f:1091,t:'cfg_regions',key:'region_code',name:'region_name',fields:{REGION_NAME:'QA region',DESCRIPTION:'Synthetic acceptance record',STATUS:'ACTIVE'},status:'INACTIVE'},
+    {p:1120,f:1121,t:'cfg_units',key:'unit_code',name:'unit_name',fields:{UNIT_NAME:'QA count unit',CATEGORY:'COUNT',UNIT_SYSTEM:'METRIC',BASE_UNIT_CODE:'EA',CONVERSION_FACTOR:'1',CONVERSION_OFFSET:'0',STATUS:'ACTIVE'},status:'INACTIVE',bad:{CONVERSION_FACTOR:'-1'}},
+    {p:1250,f:1251,t:'cfg_financial_years',key:'fy_code',name:'fy_name',fields:{FY_NAME:'QA financial year',START_DATE:'2035-04-01',END_DATE:'2036-03-31',STATUS:'DRAFT'},status:'DRAFT',bad:{END_DATE:'2035-03-31'}},
+    {p:1270,f:1271,t:'cfg_tax_codes',key:'tax_code',name:'tax_name',fields:{COUNTRY_CODE:'IN',TAX_NAME:'QA tax',TAX_TYPE:'GST',TAX_RATE:'10',EFFECTIVE_FROM:'2035-04-01',STATUS:'ACTIVE'},status:'INACTIVE',bad:{TAX_RATE:'101'}},
+    {p:1290,f:1291,t:'cfg_banks',key:'bank_code',name:'bank_name',fields:{BANK_NAME:'QA synthetic bank',COUNTRY_CODE:'IN',STATUS:'ACTIVE'},status:'INACTIVE',bad:{SWIFT_BIC:'INVALID'}}
+  ];
+  async function putFields(frame, c, values) {
+    for(const [k,v] of Object.entries(values)) {
+      const id='P'+c.f+'_'+k;
+      const item=frame.locator('#'+id);
+      await item.waitFor({state:'visible',timeout:10000});
+      const tag=await item.evaluate(el=>el.tagName);
+      if(tag==='SELECT') await item.selectOption(v);
+      else {
+        await frame.evaluate(({id,v})=>apex.item(id).setValue(v),{id,v});
+        const actual=await frame.evaluate(id=>String(apex.item(id).getValue()),id);
+        if(actual!==v) throw Error('Unexpected item value '+id);
+      }
+    }
+  }
+  async function selectRow(code) {
+    const row=page.locator('.a-IRR-table tr',{hasText:code}).first();
+    if(!(await row.count())){
+      const search=page.locator('.a-IRR-search-field:visible').first();
+      await search.fill(code);
+      await page.locator('.a-IRR-button--search:visible').first().click();
+    }
+    await row.waitFor({state:'visible',timeout:15000});
+    await row.locator('td.a-IRR-linkCol a').click();
+  }
+  for(const c of cases) {
+    const tag='master '+c.p;
+    const code='QA'+c.p+stamp;
+    const where="tenant_id="+tenantId+" and "+c.key+"='"+code+"'";
+    const count=()=>db('sql',"select count(*) from "+c.t+" where "+where);
+    const stored=()=>db('sql',"select "+c.name+"||':'||status from "+c.t+" where "+where);
+    const original=c.fields[c.name.toUpperCase()];
+    const renamed=original+' updated';
+    const openCreate=async()=>{await open(page,c.p,sess);await page.getByRole('button',{name:'Create',exact:true}).click();return dialog(page,c.f)};
+    try {
+      if(count()!=='0')throw Error('Synthetic record collision');
+      let frame=await openCreate();
+      await putFields(frame,c,{[c.key.toUpperCase()]:code,...c.fields});
+      if(c.bad){
+        await putFields(frame,c,c.bad);
+        await frame.getByRole('button',{name:'Create',exact:true}).click();
+        const error=frame.locator('.t-Alert--danger:visible,.a-Notification--error:visible,.t-Form-error:visible,.apex-page-error:visible').first();
+        await error.waitFor({state:'visible',timeout:15000});
+        check(tag+' invalid input rejected',count()==='0');
+        // Reset optional bad values as well as values overwritten by the invalid case.
+        const reset={};for(const k of Object.keys(c.bad))reset[k]=c.fields[k]||'';
+        await putFields(frame,c,reset);
+      }
+      check(tag+' create closes modal',await dlgSubmit(page,frame,'Create'));
+      check(tag+' create persisted',count()==='1'&&stored()===original+':'+c.fields.STATUS);
+      await open(page,c.p,sess);
+      await selectRow(code);
+      frame=await dialog(page,c.f);
+      check(tag+' edit reload shows saved name',await frame.locator('#P'+c.f+'_'+c.name.toUpperCase()).inputValue()===original);
+      await putFields(frame,c,{[c.name.toUpperCase()]:renamed,STATUS:c.status});
+      check(tag+' update closes modal',await dlgSubmit(page,frame,'Save changes'));
+      check(tag+' update persisted',count()==='1'&&stored()===renamed+':'+c.status);
+      await open(page,c.p,sess);
+      await selectRow(code);
+      frame=await dialog(page,c.f);
+      check(tag+' second reopen retains saved value',await frame.locator('#P'+c.f+'_'+c.name.toUpperCase()).inputValue()===renamed);
+      await frame.getByRole('button',{name:'Cancel',exact:true}).click();
+      for(let i=0;i<40&&!frame.isDetached();i++)await page.waitForTimeout(250);
+      check(tag+' cancel closes modal',frame.isDetached());
+    }catch(e){
+      check(tag+' workflow completed',false,e.name);
+      // No direct DML or cleanup against the application. The whole isolated DB is discarded.
+      await open(page,1000,sess).catch(()=>{});
+    }
+  }
 
   check('no JavaScript errors', errs.length === 0, errs.slice(0, 3).join(' / '));
   const failed = results.filter(r => !r[1]).length;

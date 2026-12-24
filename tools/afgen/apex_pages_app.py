@@ -74,19 +74,61 @@ begin
   add('</ul></section>');
   return l_out;
 end;"""
-    scope = ('<section class="af-card"><h2 class="af-section-title" style="margin-top:0">In this release</h2>'
-             '<p>Al Fattah ERP currently provides workspace administration and configuration: organization, users and '
-             'access, approval workflows, financial and system settings, integrations, audit and subscription. Business '
-             'transaction modules are not part of this release and are announced only when they are available.</p>'
-             '<p><a href="f?p=&APP_ID.:1530:&SESSION.">Getting started checklist</a> &middot; '
-             '<a href="f?p=&APP_ID.:1570:&SESSION.">Contact support</a></p></section>')
+    # Module catalogue uses the existing registry, not a duplicate hard-coded installation list.
+    # A future module needs release approval, tenant enablement, entitlement, and a registered
+    # non-modal landing page at the reserved range start before a link can appear.
+    scope = """declare
+  l_out clob;
+  l_page number;
+  l_state varchar2(80);
+  l_enabled number;
+  l_icon varchar2(60);
+  procedure add(p in varchar2) is begin l_out := l_out || p; end;
+begin
+  if saas_ctx.has_workspace <> 'Y' then return null; end if;
+  add('<section class="af-module-directory" aria-labelledby="af-modules-title"><div class="af-module-heading"><div><h2 id="af-modules-title">ERP modules</h2><p>Manage your organization in one workspace. Available modules follow your access permissions.</p></div></div><div class="af-module-grid">');
+  for m in (select m.module_code,m.module_name,m.release_status,m.required_feature,m.description,m.icon_class,r.page_from
+              from saas_modules m left join saas_page_ranges r on r.range_code=m.module_code
+             order by m.display_order,m.module_code) loop
+    l_page := null;
+    l_state := 'Planned';
+    if m.release_status = 'RELEASED' then
+      l_state := 'Unavailable';
+      if m.module_code = 'CONFIG' then
+        l_enabled := 1;
+      else
+        select count(*) into l_enabled from cfg_module_settings
+         where tenant_id=saas_ctx.tenant_id and module_code=m.module_code and is_enabled='Y';
+      end if;
+      if l_enabled > 0 and (m.required_feature is null or saas_subscription.has_feature(saas_ctx.tenant_id,m.required_feature)='Y') then
+        select max(page_id) into l_page from saas_page_registry
+         where page_id=m.page_from and (module_code=m.module_code or (m.module_code='CONFIG' and module_code='CORE' and page_area='CONFIG')) and is_modal='N'
+           and access_type in ('WORKSPACE','PERMISSION');
+        if l_page is not null and saas_authz.page_access_y(l_page)='Y' then
+          l_state := 'Available';
+        else
+          l_page := null;
+        end if;
+      end if;
+    end if;
+    l_icon := case when regexp_like(m.icon_class,'^fa-[a-z0-9-]+$') then m.icon_class else 'fa-cubes' end;
+    add('<article class="af-module-card" data-module="'||apex_escape.html_attribute(m.module_code)||'"><span class="af-module-icon fa '||apex_escape.html_attribute(l_icon)||'" aria-hidden="true"></span>'
+        ||'<span class="af-module-state">'||apex_escape.html(l_state)||'</span><h3>'||apex_escape.html(m.module_name)||'</h3><p>'||apex_escape.html(m.description)||'</p>');
+    if l_page is not null then
+      add('<a class="af-btn af-btn--primary" href="'||apex_escape.html_attribute(apex_page.get_url(p_page=>l_page))||'">Open <span>'||apex_escape.html(m.module_name)||'</span></a>');
+    end if;
+    add('</article>');
+  end loop;
+  add('</div></section>');
+  return l_out;
+end;"""
     p = A.app_page(1, "Home", "HOME", "Home", "AUTHENTICATED")
     p.add(A.process_code("guard", "Require a workspace", 5, guard, point="beforeHeader"),
           A.region_plsql("hero", "Welcome", 5, hero),
           A.region_plsql("kpis", "Key figures", 10, kpis),
           A.region_plsql("setup", "Setup", 20, setup),
           A.region_plsql("activity", "Recent activity", 30, activity),
-          A.region_static("scope", "In this release", 40, scope))
+          A.region_plsql("scope", "ERP modules", 40, scope))
     A.write_page(p)
 
 
@@ -172,6 +214,11 @@ def profile():
                           'sessions; this one stays signed in.</p>', template="@/standard"),
           A.button("signout", "SIGN_OUT_OTHERS", "Sign out other sessions", 10, "sessions", slot="next",
                    confirm="Sign out all your other sessions?"),
+          A.region_static("install-app", "Install Al Fattah ERP", 35,
+                          '<div class="af-form-card"><p>Use Al Fattah ERP from your device home screen. A connected, authenticated session is required for all business operations.</p>'
+                          '<p><a class="t-Button t-Button--hot a-pwaInstall" href="#action$a-pwa-install"><span class="fa fa-download" aria-hidden="true"></span> Install app</a></p>'
+                          '<p class="af-muted">If installation is not offered, use your browser’s Add to Home Screen option. Offline transactions and push notifications are not enabled.</p></div>',
+                          template="@/standard"),
           X.ir_region("history", "My recent sign-ins", 40, q, cols, "login_id", page_id=pid, export=False,
                       no_data="No sign-ins recorded."),
           A.process_code("load", "Load profile", 10, load, point="beforeHeader"),

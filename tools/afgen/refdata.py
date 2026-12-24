@@ -120,7 +120,7 @@ def main():
                                     "official_name": getattr(c, "official_name", None), "dialing_code": f"+{dial}" if dial else None,
                                     "default_currency": cur[0] if cur else None,
                                     "requires_subdivision": "Y" if cc in REQUIRES_SUBDIVISION else "N",
-                                    "postal_code_regex": gn.get("postalcoderegex") or None,
+                                    "postal_code_regex": None if cc == "AE" else (gn.get("postalcoderegex") or None),  # Abu Dhabi Onwani / other emirates: no single national regex
                                     "measurement_system": "US" if cc in US_CUSTOMARY else "METRIC", "status": "ACTIVE"}))
     f.flush()
     for s in sorted(pycountry.subdivisions, key=lambda x: x.code):

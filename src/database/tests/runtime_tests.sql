@@ -9,6 +9,9 @@
 -- Output: one line per test (PASS/FAIL/SKIP) and a summary; the last block raises
 -- ORA-20999 when any test failed, so SQLcl/sqlplus can exit non-zero.
 -- =====================================================================================
+set define off
+set verify off
+set sqlblanklines on
 set serveroutput on size unlimited
 
 create or replace package aferp_test authid definer as
@@ -716,10 +719,27 @@ end;
 
 prompt == 14. Lifecycle policies and guarded deletion ==============================
 declare
-  l_a number; l_n number; l_n2 number; l_status varchar2(30); l_q number; l_rep clob; l_cnt number;
+  l_a number; l_n number; l_n2 number; l_status varchar2(30); l_q number; l_rep clob; l_cnt number; l_owner number; l_company number; l_draft number;
 begin
-  select tenant_id into l_a from saas_tenants where contact_email = 'aferp.test.owner.a@example.com';
+  select tenant_id,owner_user_id into l_a,l_owner from saas_tenants where contact_email = 'aferp.test.owner.a@example.com';
+  select company_id into l_company from saas_companies where tenant_id=l_a;
+  saas_ctx.set_test_context(l_owner,l_a,l_company);
+  begin
+    l_n:=saas_lifecycle.run_policies(p_dry_run=>true);
+    aferp_test.no_error('LC-10 authenticated tenant cannot run global lifecycle');
+  exception when others then
+    aferp_test.ok('LC-10 authenticated tenant cannot run global lifecycle',sqlcode=-20001);
+  end;
+  saas_ctx.clear_test_context;
   saas_ctx.begin_system;
+  insert into saas_email_templates(template_code,language_code,version_no,template_name,category,subject,
+    heading,body_html,body_text,cta_label,is_sensitive,status)
+  select template_code,language_code,version_no+1,template_name,category,'QA UNPUBLISHED DRAFT',
+    heading,body_html,body_text,cta_label,is_sensitive,'DRAFT'
+    from saas_email_templates where template_code='TRIAL_REMINDER' and language_code='en' and status='ACTIVE'
+    order by version_no desc fetch first 1 row only;
+  select template_id into l_draft from saas_email_templates where subject='QA UNPUBLISHED DRAFT' and status='DRAFT';
+
   update saas_subscriptions set start_date = trunc(sysdate) - 91, end_date = trunc(sysdate) - 1
    where tenant_id = l_a and is_current = 'Y';
   saas_ctx.end_system;
@@ -732,6 +752,11 @@ begin
   aferp_test.ok('LC-02 day-90 expiry makes the workspace read-only', l_status = 'READ_ONLY');
   select count(*) into l_cnt from saas_email_queue where tenant_id = l_a and template_code in ('TRIAL_REMINDER', 'SUBSCRIPTION_EXPIRED');
   aferp_test.ok('LC-03 reminder and expiry emails queued once per step', l_cnt = 5, l_cnt || ' messages');
+  select count(*) into l_cnt from saas_notifications where tenant_id=l_a and title='QA UNPUBLISHED DRAFT';
+  aferp_test.ok('LC-11 unpublished draft cannot become a customer notification',l_cnt=0);
+  saas_ctx.begin_system;
+  delete from saas_email_templates where template_id=l_draft and status='DRAFT';
+  saas_ctx.end_system;
   l_n2 := saas_lifecycle.run_policies;
   select count(*) into l_cnt from saas_policy_executions where tenant_id = l_a;
   aferp_test.ok('LC-04 policies are idempotent per cycle', l_cnt = 5, l_cnt || ' executions');
@@ -827,6 +852,387 @@ begin
   aferp_test.ok('INS-04 installation keys generated in the database', l_cnt = 2);
 end;
 /
+
+prompt == 18. Platform administration continuation =================================
+declare
+  l_admin number; l_regular number; l_plan number; l_ver number; l_cnt number;
+  l_event number; l_abuse number; l_price_count number; l_name varchar2(100);
+begin
+  select user_id into l_admin from saas_users where email='aferp.test.admin@example.com' and is_test_user='Y';
+  select user_id into l_regular from saas_users where email='aferp.test.user2@example.com';
+  select plan_id,row_version,plan_name into l_plan,l_ver,l_name from saas_plans where plan_code='STARTER';
+  saas_ctx.set_test_context(l_regular);
+  begin
+    saas_admin_ops.update_plan_copy(l_plan,l_ver,'Not permitted',null);
+    aferp_test.no_error('PA-01 regular user cannot edit platform plan');
+  exception when others then
+    aferp_test.ok('PA-01 regular user cannot edit platform plan',sqlcode in (-20001,-20202) or instr(sqlerrm,'SEC-004')>0);
+  end;
+  saas_ctx.set_test_context(l_admin);
+  savepoint admin_ops;
+  saas_admin_ops.update_plan_copy(l_plan,l_ver,'QA Starter','QA tagline');
+  select count(*) into l_cnt from saas_plans where plan_id=l_plan and plan_name='QA Starter' and row_version=l_ver+1;
+  aferp_test.ok('PA-02 super administrator updates metadata',l_cnt=1);
+  begin
+    saas_admin_ops.update_plan_copy(l_plan,l_ver,'Stale version',null);
+    aferp_test.no_error('PA-03 stale version rejected');
+  exception when others then
+    aferp_test.ok('PA-03 stale version rejected',sqlcode=-20001);
+  end;
+  select count(*) into l_price_count from saas_plan_prices where plan_id=l_plan and status='ACTIVE';
+  saas_admin_ops.create_price_draft(l_plan,'MONTHLY','19.95',
+    to_char(trunc(cast(saas_util.utc_now as date))+1,'YYYY-MM-DD'));
+  select count(*) into l_cnt from saas_plan_prices where plan_id=l_plan and status='DRAFT' and amount=19.95;
+  aferp_test.ok('PA-04 price saved as draft only',l_cnt>=1);
+  select count(*) into l_cnt from saas_plan_prices where plan_id=l_plan and status='ACTIVE';
+  aferp_test.ok('PA-05 active prices unchanged',l_cnt=l_price_count);
+  insert into saas_security_events(event_type,severity,status) values('QA_REVIEW','INFO','OPEN') returning event_id into l_event;
+  insert into saas_abuse_events(event_type,score,status) values('RATE_LIMIT',1,'NEW') returning abuse_id into l_abuse;
+  saas_admin_ops.acknowledge_security(l_event);
+  saas_admin_ops.review_abuse(l_abuse);
+  select count(*) into l_cnt from saas_security_events where event_id=l_event and status='ACKNOWLEDGED';
+  aferp_test.ok('PA-06 security acknowledgment',l_cnt=1);
+  select count(*) into l_cnt from saas_abuse_events where abuse_id=l_abuse and status='REVIEWED';
+  aferp_test.ok('PA-07 abuse review',l_cnt=1);
+  select count(*) into l_cnt from saas_audit_log where operation='U' and
+    ((entity_name='SAAS_SECURITY_EVENTS' and entity_id=to_char(l_event)) or
+     (entity_name='SAAS_ABUSE_EVENTS' and entity_id=to_char(l_abuse)));
+  aferp_test.ok('PA-08 review changes audited',l_cnt=2);
+  rollback to admin_ops;
+  saas_ctx.clear_test_context;
+  select count(*) into l_cnt from saas_plans where plan_id=l_plan and plan_name=l_name and row_version=l_ver;
+  aferp_test.ok('PA-09 QA metadata change rolled back',l_cnt=1);
+exception when others then
+  rollback;
+  saas_ctx.clear_test_context;
+  aferp_test.fail_unexpected('PA-10 administration continuation',sqlerrm);
+end;
+/
+
+
+prompt == 19. Ticket consent isolation ============================================
+declare
+  l_tenant number; l_owner number; l_company number;
+  l_other_tenant number; l_other_owner number; l_other_company number;
+  l_admin number; l_ticket number; l_other_ticket number; l_grant number; l_n number;
+begin
+  select tenant_id,owner_user_id into l_tenant,l_owner from saas_tenants
+   where contact_email='aferp.test.owner.a@example.com';
+  select company_id into l_company from saas_companies where tenant_id=l_tenant and rownum=1;
+  select tenant_id,owner_user_id into l_other_tenant,l_other_owner from saas_tenants
+   where contact_email='aferp.test.owner.b@example.com';
+  select company_id into l_other_company from saas_companies where tenant_id=l_other_tenant and rownum=1;
+  select user_id into l_admin from saas_users where email='aferp.test.admin@example.com' and is_test_user='Y';
+  savepoint consent_test;
+  saas_ctx.begin_system;
+  insert into saas_support_requests (tenant_id,ticket_no,company_id,requester_user_id,category,subject,description,status)
+  values(l_tenant,'QA-CONSENT-A',l_company,l_owner,'GENERAL','Synthetic ticket A','Synthetic content','OPEN')
+  returning ticket_id into l_ticket;
+  insert into saas_support_requests (tenant_id,ticket_no,company_id,requester_user_id,category,subject,description,status)
+  values(l_other_tenant,'QA-CONSENT-B',l_other_company,l_other_owner,'GENERAL','Synthetic ticket B','Synthetic content','OPEN')
+  returning ticket_id into l_other_ticket;
+  insert into saas_support_replies(tenant_id,ticket_id,author_user_id,is_staff,is_internal,body)
+  values(l_tenant,l_ticket,l_owner,'N','N','Shared synthetic reply');
+  insert into saas_support_replies(tenant_id,ticket_id,author_user_id,is_staff,is_internal,body)
+  -- The author FK requires a member of this tenant. Use the synthetic owner for
+  -- the internal-note fixture; never add a platform administrator to the workspace.
+  values(l_tenant,l_ticket,l_owner,'Y','Y','Internal synthetic note');
+  insert into saas_support_replies(tenant_id,ticket_id,author_user_id,is_staff,is_internal,body)
+  values(l_other_tenant,l_other_ticket,l_other_owner,'N','N','Unshared synthetic reply');
+  saas_ctx.end_system;
+  saas_ctx.set_test_context(l_admin);
+  select count(*) into l_n from saas_consented_ticket_replies_v where ticket_id in (l_ticket,l_other_ticket);
+  aferp_test.ok('CONS-09 conversation hidden before grant',l_n=0);
+  aferp_test.ok('CONS-01 admin without grant denied',saas_platform.ticket_access_y(l_ticket)='N');
+  saas_ctx.set_test_context(l_owner,l_tenant,l_company);
+  l_grant:=saas_platform.grant_ticket_access(l_tenant,l_ticket,l_admin,'Synthetic QA consent',1);
+  select count(*) into l_n from saas_support_access
+   where grant_id=l_grant and admin_user_id=l_admin and tenant_id=l_tenant and ticket_id=l_ticket
+     and access_scope='READ_ONLY' and status='APPROVED';
+  aferp_test.ok('CONS-02 named ticket grant stored',l_n=1);
+  begin
+    l_n:=saas_platform.grant_ticket_access(l_tenant,l_other_ticket,l_admin,'Wrong tenant',1);
+    aferp_test.no_error('CONS-03 cross-tenant ticket refused');
+  exception when no_data_found then
+    aferp_test.ok('CONS-03 cross-tenant ticket refused',true);
+  end;
+  saas_ctx.set_test_context(l_admin);
+  aferp_test.ok('CONS-04 only shared ticket visible',saas_platform.ticket_access_y(l_ticket)='Y'
+    and saas_platform.ticket_access_y(l_other_ticket)='N');
+  select count(*) into l_n from saas_consented_ticket_replies_v where ticket_id in (l_ticket,l_other_ticket);
+  aferp_test.ok('CONS-10 only customer-visible reply from shared ticket exposed',l_n=1);
+  select count(*) into l_n from saas_consented_ticket_replies_v where ticket_id=l_ticket and body='Shared synthetic reply';
+  aferp_test.ok('CONS-11 shared customer reply visible',l_n=1);
+  saas_ctx.set_test_context(l_other_owner,l_other_tenant,l_other_company);
+  begin
+    saas_platform.revoke_support_access(l_grant);
+    aferp_test.no_error('CONS-05 other workspace cannot revoke');
+  exception when others then
+    aferp_test.ok('CONS-05 other workspace cannot revoke',sqlcode=-20001);
+  end;
+  saas_ctx.set_test_context(l_owner,l_tenant,l_company);
+  saas_platform.revoke_support_access(l_grant);
+  saas_ctx.set_test_context(l_admin);
+  aferp_test.ok('CONS-06 revoked access denied',saas_platform.ticket_access_y(l_ticket)='N');
+  select count(*) into l_n from saas_consented_ticket_replies_v where ticket_id=l_ticket;
+  aferp_test.ok('CONS-12 conversation hidden immediately after revocation',l_n=0);
+  saas_ctx.set_test_context(l_owner,l_tenant,l_company);
+  l_grant:=saas_platform.grant_ticket_access(l_tenant,l_ticket,l_admin,'Synthetic expiry test',1);
+  saas_ctx.begin_system;
+  update saas_support_access set expires_at=saas_util.utc_now-numtodsinterval(1,'SECOND') where grant_id=l_grant;
+  saas_ctx.end_system;
+  saas_ctx.set_test_context(l_admin);
+  aferp_test.ok('CONS-07 expired access denied',saas_platform.ticket_access_y(l_ticket)='N');
+  rollback to consent_test;
+  saas_ctx.clear_test_context;
+exception when others then
+  rollback;
+  saas_ctx.clear_test_context;
+  aferp_test.fail_unexpected('CONS-08 ticket consent continuation',sqlerrm);
+end;
+/
+
+
+prompt == 20. International catalog maintenance and error triage ===================
+declare
+  l_admin number; l_ver number; l_minor number; l_name varchar2(200);
+  l_error number; l_n number;
+begin
+  select user_id into l_admin from saas_users
+    where email='aferp.test.admin@example.com' and is_test_user='Y';
+  select currency_name,row_version,minor_units into l_name,l_ver,l_minor
+    from cfg_currencies where currency_code='JPY';
+  saas_ctx.set_test_context(l_admin);
+  savepoint international_admin_test;
+  saas_admin_ops.update_reference_label('CURRENCY','JPY',l_ver,'QA Japanese Yen');
+  select count(*) into l_n from cfg_currencies where currency_code='JPY'
+    and currency_name='QA Japanese Yen' and minor_units=l_minor and row_version=l_ver+1;
+  aferp_test.ok('INTADM-01 catalog edit preserves currency precision and code',l_n=1);
+  begin
+    saas_admin_ops.update_reference_label('CURRENCY','JPY',l_ver,'Stale label');
+    aferp_test.no_error('INTADM-02 stale catalog version rejected');
+  exception when others then
+    aferp_test.ok('INTADM-02 stale catalog version rejected',sqlcode=-20001);
+  end;
+  insert into saas_error_log(reference_code,severity,status)
+    values('QA-TRIAGE-01','ERROR','OPEN') returning error_id into l_error;
+  saas_admin_ops.investigate_error(l_error);
+  select count(*) into l_n from saas_error_log where error_id=l_error and status='INVESTIGATING';
+  aferp_test.ok('INTADM-03 error investigation recorded',l_n=1);
+  select count(*) into l_n from saas_audit_log where entity_name='SAAS_ERROR_LOG'
+    and entity_id=to_char(l_error) and operation='U';
+  aferp_test.ok('INTADM-04 error status change audited',l_n=1);
+  rollback to international_admin_test;
+  saas_ctx.clear_test_context;
+  select count(*) into l_n from cfg_currencies where currency_code='JPY'
+    and currency_name=l_name and row_version=l_ver;
+  aferp_test.ok('INTADM-05 synthetic catalog edits rolled back',l_n=1);
+exception when others then
+  rollback;
+  saas_ctx.clear_test_context;
+  aferp_test.fail_unexpected('INTADM-06 catalog continuation',sqlerrm);
+end;
+/
+
+
+prompt == 21. Preservation and customer session controls ==========================
+declare
+  l_admin number; l_customer number; l_tenant number; l_n number; l_hold varchar2(1);
+begin
+  select user_id into l_admin from saas_users where email='aferp.test.admin@example.com';
+  select user_id into l_customer from saas_users where email='aferp.test.user2@example.com';
+  select tenant_id,legal_hold into l_tenant,l_hold from saas_tenants
+    where contact_email='aferp.test.owner.a@example.com';
+  saas_ctx.set_test_context(l_admin);
+  savepoint protection_test;
+  saas_ctx.begin_system;
+  update saas_tenants set legal_hold='N',legal_hold_reason=null where tenant_id=l_tenant;
+  insert into saas_user_sessions(apex_session_id,user_id,status) values(987654321011,l_customer,'ACTIVE');
+  saas_ctx.end_system;
+  saas_admin_ops.place_legal_hold(l_tenant,'Synthetic preservation check');
+  select count(*) into l_n from saas_tenants where tenant_id=l_tenant and legal_hold='Y';
+  aferp_test.ok('PROT-01 tenant preservation flag applied',l_n=1);
+  begin
+    saas_admin_ops.place_legal_hold(l_tenant,'Duplicate');
+    aferp_test.no_error('PROT-02 existing hold protected from overwrite');
+  exception when others then
+    aferp_test.ok('PROT-02 existing hold protected from overwrite',sqlcode=-20001);
+  end;
+  saas_admin_ops.revoke_customer_sessions(l_customer,'Synthetic session security check');
+  select count(*) into l_n from saas_user_sessions where apex_session_id=987654321011 and status='REVOKED';
+  aferp_test.ok('PROT-03 customer session revoked',l_n=1);
+  select count(*) into l_n from saas_users where user_id=l_customer and status='ACTIVE';
+  aferp_test.ok('PROT-04 account remains active',l_n=1);
+  begin
+    saas_admin_ops.revoke_customer_sessions(l_admin,'Self revocation');
+    aferp_test.no_error('PROT-05 own admin session protected');
+  exception when others then
+    aferp_test.ok('PROT-05 own admin session protected',sqlcode=-20001);
+  end;
+  rollback to protection_test;
+  saas_ctx.clear_test_context;
+  select count(*) into l_n from saas_tenants where tenant_id=l_tenant and legal_hold=l_hold;
+  aferp_test.ok('PROT-06 QA preservation changes rolled back',l_n=1);
+exception when others then
+  rollback;
+  saas_ctx.clear_test_context;
+  aferp_test.fail_unexpected('PROT-07 protective admin continuation',sqlerrm);
+end;
+/
+
+
+prompt == 22. Non-activating template and catalogue maintenance ===================
+declare
+  l_admin number; l_source number; l_before number; l_after number; l_n number;
+  l_feature number; l_fversion number; l_included varchar2(1);
+  l_step number; l_pversion number; l_offset number; l_action varchar2(30);
+begin
+  select user_id into l_admin from saas_users where email='aferp.test.admin@example.com';
+  saas_ctx.set_test_context(l_admin);
+  savepoint catalogue_maintenance;
+  select template_id into l_source from saas_email_templates
+   where template_code='WELCOME' and language_code='en' and status='ACTIVE'
+   order by version_no desc fetch first 1 row only;
+  select count(*) into l_before from saas_email_queue;
+  saas_admin_ops.create_email_template_draft(l_source,'QA draft subject','QA draft heading');
+  select count(*) into l_n from saas_email_templates d join saas_email_templates a
+    on a.template_id=l_source and d.template_code=a.template_code and d.language_code=a.language_code
+   where d.status='DRAFT' and a.status='ACTIVE' and d.subject='QA draft subject'
+     and d.version_no>a.version_no and d.is_sensitive=a.is_sensitive
+     and dbms_lob.compare(d.body_html,a.body_html)=0 and dbms_lob.compare(d.body_text,a.body_text)=0;
+  aferp_test.ok('CAT-01 draft preserves active body and security classification',l_n=1);
+  select count(*) into l_after from saas_email_queue;
+  aferp_test.ok('CAT-02 draft does not enqueue email',l_before=l_after);
+  begin
+    saas_admin_ops.create_email_template_draft(l_source,'Bad'||chr(10)||'header','Heading');
+    aferp_test.no_error('CAT-03 multiline email subject rejected');
+  exception when others then
+    aferp_test.ok('CAT-03 multiline email subject rejected',sqlcode=-20001);
+  end;
+  select plan_feature_id,row_version,included into l_feature,l_fversion,l_included
+   from saas_plan_features order by plan_feature_id fetch first 1 row only;
+  saas_admin_ops.update_feature_note(l_feature,l_fversion,'QA feature note');
+  select count(*) into l_n from saas_plan_features where plan_feature_id=l_feature
+   and included=l_included and row_version=l_fversion+1 and note='QA feature note';
+  aferp_test.ok('CAT-04 documentation leaves feature entitlement unchanged',l_n=1);
+  select policy_step_id,row_version,day_offset,action_code into l_step,l_pversion,l_offset,l_action
+   from saas_retention_policy order by policy_step_id fetch first 1 row only;
+  saas_admin_ops.update_policy_description(l_step,l_pversion,'QA explanation');
+  select count(*) into l_n from saas_retention_policy where policy_step_id=l_step
+   and day_offset=l_offset and action_code=l_action and row_version=l_pversion+1 and description='QA explanation';
+  aferp_test.ok('CAT-05 description leaves retention schedule unchanged',l_n=1);
+  begin
+    saas_admin_ops.update_policy_description(l_step,l_pversion,'Stale version');
+    aferp_test.no_error('CAT-06 stale policy version refused');
+  exception when others then
+    aferp_test.ok('CAT-06 stale policy version refused',sqlcode=-20001);
+  end;
+  rollback to catalogue_maintenance;
+  saas_ctx.clear_test_context;
+exception when others then
+  rollback;
+  saas_ctx.clear_test_context;
+  aferp_test.fail_unexpected('CAT-07 catalogue maintenance continuation',sqlerrm);
+end;
+/
+
+
+prompt == 23. International reference integrity ==================================
+declare
+  l_n number;
+begin
+  select count(*) into l_n from cfg_countries where status='ACTIVE';
+  aferp_test.ok('INTREF-01 country reference coverage',l_n>=249);
+  select count(*) into l_n from cfg_currencies
+    where (currency_code='JPY' and minor_units=0) or (currency_code='KWD' and minor_units=3)
+       or (currency_code in ('INR','USD','EUR','AED') and minor_units=2);
+  aferp_test.ok('INTREF-02 zero two and three decimal currency precision',l_n=6);
+  select count(*) into l_n from cfg_countries
+    where (country_code='AE' and default_currency='AED' and postal_code_regex is null)
+       or (country_code='IN' and default_currency='INR' and regexp_like('400076',postal_code_regex));
+  aferp_test.ok('INTREF-03 UAE flexible address and Indian PIN rule',l_n=2);
+  select count(*) into l_n from cfg_languages where
+    (language_code='en' and ui_available='Y' and text_direction='LTR')
+    or (language_code='ar' and ui_available='N' and text_direction='RTL');
+  aferp_test.ok('INTREF-04 honest English UI and Arabic RTL metadata',l_n=2);
+  select count(*) into l_n from cfg_time_zones
+   where (tz_name='Asia/Kolkata' and country_code='IN' and utc_offset='+05:30')
+      or (tz_name='Asia/Dubai' and country_code='AE' and utc_offset='+04:00')
+      or tz_name in ('America/New_York','Europe/London');
+  aferp_test.ok('INTREF-05 international time zone catalogue',l_n=4);
+  select count(*) into l_n from cfg_cities where tenant_id is null;
+  aferp_test.ok('INTREF-06 global city reference coverage',l_n>=1282);
+end;
+/
+
+
+prompt == 24. Subscription transition security =================================
+declare
+  l_tenant number; l_owner number; l_company number; l_other number; l_admin number;
+  l_sub number; l_n number; l_new number;
+begin
+  l_tenant:=aferp_test.provision('aferp.test.owner.downgrade@example.com','QA Downgrade','Synthetic-Teal-QA-48','GB');
+  select owner_user_id into l_owner from saas_tenants where tenant_id=l_tenant;
+  select company_id into l_company from saas_companies where tenant_id=l_tenant;
+  select tenant_id into l_other from saas_tenants where contact_email='aferp.test.owner.b@example.com';
+  select user_id into l_admin from saas_users where email='aferp.test.admin@example.com';
+  l_sub:=saas_subscription.current_subscription_id(l_tenant);
+  savepoint transition_test;
+  saas_ctx.set_test_context(l_owner,l_tenant,l_company);
+  begin
+    l_new:=saas_subscription.create_subscription(l_tenant,'FREE','NONE','SIGNUP');
+    aferp_test.no_error('TRANS-01 direct subscription creation denied');
+  exception when others then aferp_test.ok('TRANS-01 direct subscription creation denied',sqlcode=-20001);
+  end;
+  begin
+    saas_subscription.downgrade_to_free(l_other);
+    aferp_test.no_error('TRANS-02 foreign workspace downgrade denied');
+  exception when others then aferp_test.ok('TRANS-02 foreign workspace downgrade denied',sqlcode=-20001);
+  end;
+  saas_ctx.set_test_context(l_admin);
+  begin
+    saas_subscription.change_plan(l_tenant,'STARTER','MONTHLY');
+    aferp_test.no_error('TRANS-03 paid activation held while live payments disabled');
+  exception when others then aferp_test.ok('TRANS-03 paid activation held while live payments disabled',sqlcode=-20001);
+  end;
+  begin
+    saas_subscription.change_plan(l_tenant,'TRIAL','NONE');
+    aferp_test.no_error('TRANS-04 existing workspace cannot restart trial');
+  exception when others then aferp_test.ok('TRANS-04 existing workspace cannot restart trial',sqlcode=-20001);
+  end;
+  saas_ctx.set_test_context(l_owner,l_tenant,l_company);
+  saas_ctx.begin_system;
+  insert into saas_usage(tenant_id,metric_code,period_key,used_value)
+   values(l_tenant,'TXN','LIFETIME',1001);
+  saas_ctx.end_system;
+  aferp_test.ok('TRANS-05 lifetime limit included in downgrade blockers',
+    instr(saas_subscription.downgrade_blockers(l_tenant,'FREE'),'Lifetime Txn')>0);
+  begin
+    saas_subscription.downgrade_to_free(l_tenant);
+    aferp_test.no_error('TRANS-06 over-limit free downgrade denied');
+  exception when others then aferp_test.expect_code('TRANS-06 over-limit free downgrade denied',sqlerrm,'SUB-003');
+  end;
+  saas_ctx.begin_system;
+  delete from saas_usage where tenant_id=l_tenant and metric_code='TXN' and period_key='LIFETIME';
+  saas_ctx.end_system;
+  saas_subscription.downgrade_to_free(l_tenant);
+  l_new:=saas_subscription.current_subscription_id(l_tenant);
+  aferp_test.ok('TRANS-07 eligible owner explicitly moves to Free Forever',
+    saas_subscription.current_plan_code(l_tenant)='FREE' and l_new<>l_sub);
+  saas_subscription.downgrade_to_free(l_tenant);
+  aferp_test.ok('TRANS-08 repeated free downgrade is idempotent',
+    saas_subscription.current_subscription_id(l_tenant)=l_new);
+  select count(*) into l_n from saas_companies where tenant_id=l_tenant;
+  aferp_test.ok('TRANS-09 downgrade preserves workspace data',l_n=1);
+  rollback to transition_test;
+  saas_ctx.clear_test_context;
+exception when others then
+  rollback;
+  saas_ctx.clear_test_context;
+  aferp_test.fail_unexpected('TRANS-10 subscription transition continuation',sqlerrm);
+end;
+/
+
 
 exec aferp_test.cleanup
 exec aferp_test.summary

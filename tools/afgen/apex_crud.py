@@ -408,6 +408,7 @@ LOV_SQL = {
     "REGIONS": "select region_name d, region_id r from cfg_regions_v where status = 'ACTIVE' order by 1",
     "RESOURCES": "select distinct resource_name || ' (' || resource_code || ')' d, resource_code r from saas_permissions where is_platform = 'N' order by 1",
     "ROLES": "select role_name d, role_id r from saas_roles_v where status = 'ACTIVE' order by 1",
+    "TENANT_PERMISSIONS": "select resource_name || ' - ' || initcap(action_code) d, permission_code r from saas_permissions where is_platform = 'N' order by resource_name, action_code",
     "SUBDIVISIONS": "select subdivision_name d, subdivision_id r from cfg_subdivisions_v where status = 'ACTIVE' order by 1",
     "TENANTS": "select org_name || ' (' || workspace_slug || ')' d, tenant_id r from saas_tenants where (select saas_ctx.platform_read_allowed from dual) = 'Y' order by 1",
     "TENANT_USERS": "select full_name || ' <' || email || '>' d, user_id r from saas_tenant_user_directory_v where membership_status = 'ACTIVE' order by 1",
