@@ -297,3 +297,20 @@ select g.request_id, g.company_id, g.request_kind, g.doc_type, g.doc_id, g.doc_n
  where g.company_id in (select company_id from AFD_SAL_MY_COMPANIES_V)
    and (AFD_SAL.has_cap_y(g.company_id, 'BILLING_CLERK') = 'Y' or AFD_SAL.has_cap_y(g.company_id, 'DISPATCHER') = 'Y')
 /
+-- Pending Sales approval tasks of the user's companies (customer, quotation, contract, order, invoice, note, return).
+create or replace view AFD_SAL_APPROVALS_V as
+select t.task_id, t.company_id, t.doc_type, t.doc_id, t.doc_no, t.cycle_no, t.level_no, t.level_name, t.amount, t.currency_code,
+       t.requested_by, t.created_at, t.due_at, t.status,
+       initcap(replace(replace(t.doc_type, 'SALES_', ''), '_', ' ')) doc_label,
+       AFD_CORE.can_approve(t.task_id) can_act,
+       case when t.due_at < systimestamp then 'Y' else 'N' end overdue
+  from AFD_APPROVAL_TASKS t
+ where t.status = 'PENDING' and t.module_code = 'SALES'
+   and t.company_id in (select company_id from AFD_SAL_MY_COMPANIES_V)
+/
+create or replace view AFD_SAL_HISTORY_V as
+select h.history_id, h.company_id, h.doc_type, h.doc_id, h.doc_no, h.action, h.from_status, h.to_status, h.remarks, h.performed_by,
+       h.performed_at
+  from AFD_DOC_HISTORY h
+ where h.module_code = 'SALES' and h.company_id in (select company_id from AFD_SAL_MY_COMPANIES_V)
+/
