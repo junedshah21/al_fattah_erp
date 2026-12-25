@@ -566,6 +566,24 @@ begin
   begin savepoint t; AFD_SAL_FUL.delivery_reverse(dl, 'x'); chk('an invoiced delivery cannot be reversed', false);
   exception when others then rollback to t; chk('an invoiced delivery cannot be reversed', sqlcode = -20000, sqlerrm); end;
 
+  section('Creation from pages');
+  as_user('TS_REP1');
+  x := AFD_SAL_DOC.order_create(co, c_intra, 'DIRECT', 'PO-PAGE');
+  chk('a page-created order takes the customer''s addresses, currency, terms and the default warehouse',
+      num('select count(*) from AFD_SAL_ORDERS where order_id = ' || x || ' and doc_status = ''DRAFT'' and bill_to_id = ' || a_intra
+          || ' and ship_to_id = ' || a_intra || ' and currency_code = ''INR'' and payment_term_id = ' || term || ' and warehouse_id = ' || wh
+          || ' and rep_id = ' || rep1 || ' and order_no is not null') = 1);
+  begin savepoint t; m := AFD_SAL_DOC.order_create(co, c_intra, 'RELEASE'); chk('a page cannot create release orders', false);
+  exception when others then rollback to t; chk('a page cannot create release orders', sqlcode = -20000, sqlerrm); end;
+  begin savepoint t; m := AFD_SAL_DOC.order_create(co, c_inter, 'DIRECT'); chk('a representative cannot create an order for another representative''s customer', false);
+  exception when others then rollback to t; chk('a representative cannot create an order for another representative''s customer', sqlcode = -20100, sqlerrm); end;
+  m := AFD_SAL_DOC.quote_create(co, c_intra, null, 'RFQ-PAGE');
+  chk('a page-created quotation takes the customer''s defaults and the validity period',
+      num('select count(*) from AFD_SAL_QUOTES where quote_id = ' || m || ' and doc_status = ''DRAFT'' and bill_to_id = ' || a_intra
+          || ' and valid_to > quote_date and customer_reference = ''RFQ-PAGE''') = 1);
+  begin savepoint t; as_user('TS_VIEW'); n := AFD_SAL_DOC.quote_create(co, c_intra); chk('a viewer cannot create quotations', false);
+  exception when others then rollback to t; chk('a viewer cannot create quotations', sqlcode = -20100, sqlerrm); end;
+
   ---------------------------------------------------------------- W9
   section('W9 invoice cancellation');
   as_user('TS_BILL');
@@ -664,7 +682,7 @@ begin
   chk('no Invoice action on a fully invoiced delivery', AFD_SAL_UI.can('INVOICE', 'DELIVERY_NOTE', dl) = 'N');
   chk('no Cancel action on an invoice with a credit note', AFD_SAL_UI.can('CANCEL', 'SALES_INVOICE', inv) = 'N');
   chk('Print offered on a posted invoice', AFD_SAL_UI.can('PRINT', 'SALES_INVOICE', inv) = 'Y');
-  chk('no Invoice action on a fully invoiced order', AFD_SAL_UI.can('INVOICE', 'ORDER', o) = 'N');
+  chk('no Invoice action on a fully invoiced order', AFD_SAL_UI.can('INVOICE', 'SALES_ORDER', o) = 'N' and AFD_SAL_UI.can('PRINT', 'SALES_ORDER', o) = 'Y');
   chk('revenue view: invoices less credit notes', num('select sum(amount_base) from AFD_SAL_REVENUE_V where company_id = ' || co)
       = 11000 + num('select taxable_amount from AFD_SAL_INVOICES where invoice_id = ' || inv2) + 1000 - 2200,
       num('select sum(amount_base) from AFD_SAL_REVENUE_V where company_id = ' || co));

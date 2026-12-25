@@ -11,6 +11,9 @@ create or replace package AFD_SAL_DOC authid definer as
   function  enquiry_to_quote(p_enquiry_id in number, p_customer_id in number default null, p_request_key in varchar2 default null) return number;
 
   ---------------------------------------------------------------- quotations
+  -- New draft quotation for an active customer with the customer's defaults (addresses, terms, price list, validity).
+  function  quote_create(p_company_id in number, p_customer_id in number, p_branch_id in number default null,
+                         p_customer_reference in varchar2 default null, p_request_key in varchar2 default null) return number;
   procedure quote_recalc(p_quote_id in number);
   procedure quote_submit(p_quote_id in number, p_row_version in number default null, p_request_key in varchar2 default null);
   procedure quote_accept(p_quote_id in number, p_reference in varchar2, p_accepted_on in date default trunc(sysdate));
@@ -33,6 +36,10 @@ create or replace package AFD_SAL_DOC authid definer as
                              p_request_key in varchar2 default null) return number;
 
   ---------------------------------------------------------------- sales orders
+  -- New draft direct, export or service order with the customer's defaults (addresses, terms, warehouse).
+  function  order_create(p_company_id in number, p_customer_id in number, p_order_type in varchar2 default 'DIRECT',
+                         p_customer_po in varchar2 default null, p_branch_id in number default null,
+                         p_request_key in varchar2 default null) return number;
   procedure order_recalc(p_order_id in number);
   procedure order_submit(p_order_id in number, p_row_version in number default null, p_request_key in varchar2 default null);
   procedure order_confirm(p_order_id in number, p_request_key in varchar2 default null);
@@ -130,6 +137,54 @@ create or replace package body AFD_SAL_DOC as
                                  case when address_type = p_kind then 0 else 1 end, address_id)
       into l_id from AFD_SAL_CUST_ADDRESSES
      where customer_id = p_customer_id and status = 'ACTIVE' and address_type in (p_kind, 'BOTH');
+    return l_id;
+  end;
+
+  ---------------------------------------------------------------- creation from pages
+  -- Plain inserts (not engine): the guard triggers check the capability, the customer and the initial state.
+  function customer_for_new_doc(p_company_id in number, p_customer_id in number) return AFD_SAL_CUSTOMERS%rowtype is
+    c AFD_SAL_CUSTOMERS%rowtype;
+  begin
+    AFD_SAL.assert_cap(p_company_id, 'SALES_REP');
+    select * into c from AFD_SAL_CUSTOMERS where customer_id = p_customer_id and company_id = p_company_id;
+    AFD_SAL.assert_customer(c.customer_id);
+    AFD_SAL.assert_customer_active(c.customer_id);
+    return c;
+  exception when no_data_found then AFD_CORE.fail('Customer not found in this company.');
+  end;
+
+  function quote_create(p_company_id in number, p_customer_id in number, p_branch_id in number default null,
+                        p_customer_reference in varchar2 default null, p_request_key in varchar2 default null) return number is
+    c AFD_SAL_CUSTOMERS%rowtype := customer_for_new_doc(p_company_id, p_customer_id); s AFD_SAL_SETTINGS%rowtype; l_id number;
+    l_bill number := default_address(p_customer_id, 'BILLING'); l_ship number := default_address(p_customer_id, 'SHIPPING');
+  begin
+    AFD_CORE.claim_request(p_request_key, 'SAL_QUOTE_CREATE');
+    s := AFD_SAL.settings(p_company_id);
+    insert into AFD_SAL_QUOTES (company_id, branch_id, quote_date, valid_to, customer_id, bill_to_id, ship_to_id, rep_id, currency_code,
+                                payment_term_id, incoterm_code, price_list_id, customer_reference)
+    values (p_company_id, p_branch_id, trunc(sysdate), trunc(sysdate) + s.quote_validity_days, c.customer_id, l_bill, l_ship, c.rep_id,
+            c.currency_code, nvl(c.payment_term_id, s.default_payment_term_id), c.incoterm_code, c.price_list_id, p_customer_reference)
+    returning quote_id into l_id;
+    return l_id;
+  end;
+
+  function order_create(p_company_id in number, p_customer_id in number, p_order_type in varchar2 default 'DIRECT',
+                        p_customer_po in varchar2 default null, p_branch_id in number default null,
+                        p_request_key in varchar2 default null) return number is
+    c AFD_SAL_CUSTOMERS%rowtype := customer_for_new_doc(p_company_id, p_customer_id); s AFD_SAL_SETTINGS%rowtype; l_id number;
+    l_bill number := default_address(p_customer_id, 'BILLING'); l_ship number := default_address(p_customer_id, 'SHIPPING');
+  begin
+    if nvl(p_order_type, 'X') not in ('DIRECT','EXPORT','SERVICE') then
+      AFD_CORE.fail('Choose a direct, export or service order. Orders from quotations, contracts and returns are created by their conversion actions.');
+    end if;
+    AFD_CORE.claim_request(p_request_key, 'SAL_ORDER_CREATE');
+    s := AFD_SAL.settings(p_company_id);
+    insert into AFD_SAL_ORDERS (company_id, branch_id, order_type, customer_id, customer_po_no, customer_po_date, bill_to_id, ship_to_id,
+                                rep_id, partner_rep_id, channel_id, currency_code, price_list_id, payment_term_id, incoterm_code, warehouse_id)
+    values (p_company_id, p_branch_id, p_order_type, c.customer_id, p_customer_po, case when p_customer_po is not null then trunc(sysdate) end,
+            l_bill, l_ship, c.rep_id, c.partner_rep_id, c.channel_id, c.currency_code, c.price_list_id,
+            nvl(c.payment_term_id, s.default_payment_term_id), c.incoterm_code, s.default_warehouse_id)
+    returning order_id into l_id;
     return l_id;
   end;
 
