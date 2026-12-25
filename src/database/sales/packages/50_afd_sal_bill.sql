@@ -335,8 +335,10 @@ create or replace package body AFD_SAL_BILL as
       if s.tax_regime = 'GST_IN' and length(l_no) > 16 then
         AFD_CORE.fail('GST invoice numbers have at most 16 characters; "' || l_no || '" is longer. Shorten the SALES_INVOICE numbering format.');
       end if;
-      select nvl(max(net_days), (select credit_days from AFD_SAL_CUSTOMERS where customer_id = i.customer_id)) into l_days
-        from AFD_PAYMENT_TERMS where term_id = i.payment_term_id;
+      select max(net_days) into l_days from AFD_PAYMENT_TERMS where term_id = i.payment_term_id;
+      if l_days is null then
+        select max(credit_days) into l_days from AFD_SAL_CUSTOMERS where customer_id = i.customer_id;
+      end if;
       update AFD_SAL_INVOICES set invoice_no = l_no, due_date = invoice_date + nvl(l_days, 0), doc_status = 'POSTED',
              posted_at = systimestamp, posted_by = AFD_CORE.app_user
        where invoice_id = i.invoice_id;

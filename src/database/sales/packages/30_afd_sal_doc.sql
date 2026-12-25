@@ -122,6 +122,17 @@ create or replace package body AFD_SAL_DOC as
     return r;
   end;
 
+  -- The customer's default active address of the kind (BILLING or SHIPPING; BOTH serves either), else the first one.
+  function default_address(p_customer_id in number, p_kind in varchar2) return number is
+    l_id number;
+  begin
+    select max(address_id) keep (dense_rank first order by case when is_default = 'Y' then 0 else 1 end,
+                                 case when address_type = p_kind then 0 else 1 end, address_id)
+      into l_id from AFD_SAL_CUST_ADDRESSES
+     where customer_id = p_customer_id and status = 'ACTIVE' and address_type in (p_kind, 'BOTH');
+    return l_id;
+  end;
+
   ---------------------------------------------------------------- enquiries
   function lock_enq(p_id in number) return AFD_SAL_ENQUIRIES%rowtype is
     e AFD_SAL_ENQUIRIES%rowtype;
@@ -174,7 +185,7 @@ create or replace package body AFD_SAL_DOC as
   end;
 
   function enquiry_to_quote(p_enquiry_id in number, p_customer_id in number default null, p_request_key in varchar2 default null) return number is
-    e AFD_SAL_ENQUIRIES%rowtype := lock_enq(p_enquiry_id); l_cus number; l_id number; s AFD_SAL_SETTINGS%rowtype; c AFD_SAL_CUSTOMERS%rowtype;
+    e AFD_SAL_ENQUIRIES%rowtype := lock_enq(p_enquiry_id); l_cus number; l_id number; l_bill number; l_ship number; s AFD_SAL_SETTINGS%rowtype; c AFD_SAL_CUSTOMERS%rowtype;
   begin
     if e.doc_status not in ('OPEN','QUOTED') then AFD_CORE.fail('Only open enquiries can be quoted.'); end if;
     l_cus := nvl(p_customer_id, e.customer_id);
@@ -188,9 +199,10 @@ create or replace package body AFD_SAL_DOC as
     s := AFD_SAL.settings(e.company_id);
     enter;
     begin
-      insert into AFD_SAL_QUOTES (company_id, branch_id, quote_date, valid_to, enquiry_id, customer_id, rep_id, currency_code,
-                                  payment_term_id, incoterm_code, price_list_id)
-      values (e.company_id, e.branch_id, trunc(sysdate), trunc(sysdate) + s.quote_validity_days, e.enquiry_id, l_cus,
+      l_bill := default_address(l_cus, 'BILLING'); l_ship := default_address(l_cus, 'SHIPPING');
+      insert into AFD_SAL_QUOTES (company_id, branch_id, quote_date, valid_to, enquiry_id, customer_id, bill_to_id, ship_to_id, rep_id,
+                                  currency_code, payment_term_id, incoterm_code, price_list_id)
+      values (e.company_id, e.branch_id, trunc(sysdate), trunc(sysdate) + s.quote_validity_days, e.enquiry_id, l_cus, l_bill, l_ship,
               nvl(e.rep_id, c.rep_id), e.currency_code, c.payment_term_id, c.incoterm_code, c.price_list_id)
       returning quote_id into l_id;
       insert into AFD_SAL_QUOTE_LINES (company_id, quote_id, line_no, item_id, description, unit_id, quantity, unit_price,
@@ -424,15 +436,18 @@ create or replace package body AFD_SAL_DOC as
                             p_currency in varchar2, p_rep_id in number, p_bill in number, p_ship in number, p_term in number,
                             p_incoterm in varchar2, p_price_list in number, p_tax_incl in varchar2, p_quote in number,
                             p_contract in number, p_customer_po in varchar2) return number is
-    l_id number; c AFD_SAL_CUSTOMERS%rowtype; s AFD_SAL_SETTINGS%rowtype;
+    l_id number; c AFD_SAL_CUSTOMERS%rowtype; s AFD_SAL_SETTINGS%rowtype; l_bill number; l_ship number;
   begin
     select * into c from AFD_SAL_CUSTOMERS where customer_id = p_customer_id;
     s := AFD_SAL.settings(p_company_id);
+    l_bill := nvl(p_bill, default_address(p_customer_id, 'BILLING'));
+    l_ship := nvl(p_ship, default_address(p_customer_id, 'SHIPPING'));
     insert into AFD_SAL_ORDERS (company_id, branch_id, order_type, customer_id, customer_po_no, customer_po_date, bill_to_id, ship_to_id,
                                 rep_id, partner_rep_id, channel_id, quote_id, contract_id, currency_code, price_list_id, price_includes_tax,
                                 payment_term_id, incoterm_code, warehouse_id)
     values (p_company_id, p_branch_id, p_type, p_customer_id, p_customer_po, case when p_customer_po is not null then trunc(sysdate) end,
-            p_bill, p_ship, nvl(p_rep_id, c.rep_id), c.partner_rep_id, c.channel_id, p_quote, p_contract, p_currency, p_price_list,
+            l_bill, l_ship,
+            nvl(p_rep_id, c.rep_id), c.partner_rep_id, c.channel_id, p_quote, p_contract, p_currency, p_price_list,
             nvl(p_tax_incl, 'N'), nvl(p_term, c.payment_term_id), nvl(p_incoterm, c.incoterm_code), s.default_warehouse_id)
     returning order_id into l_id;
     return l_id;
@@ -770,7 +785,7 @@ create or replace package body AFD_SAL_DOC as
 
   -- Credit check before submission and confirmation; fails on HOLD without an approved override.
   procedure credit_gate(o in out AFD_SAL_ORDERS%rowtype, p_consume in boolean) is
-    l_st varchar2(20); l_ovr number;
+    l_st varchar2(20); l_ovr number; l_exp number; l_lim number;
   begin
     l_st := AFD_SAL.credit_status(o.customer_id, o.total_amount_base, o.order_id);
     if l_st = 'HOLD' then
@@ -786,8 +801,10 @@ create or replace package body AFD_SAL_DOC as
         o.credit_override_id := l_ovr;
       end if;
     end if;
-    update AFD_SAL_ORDERS set credit_status = l_st, credit_exposure = AFD_SAL.exposure(o.customer_id, o.order_id),
-           credit_limit_at_check = AFD_SAL.credit_limit_base(o.customer_id), credit_override_id = nvl(o.credit_override_id, credit_override_id)
+    l_exp := AFD_SAL.exposure(o.customer_id, o.order_id);   -- read before the update: the function reads AFD_SAL_ORDERS
+    l_lim := AFD_SAL.credit_limit_base(o.customer_id);
+    update AFD_SAL_ORDERS set credit_status = l_st, credit_exposure = l_exp,
+           credit_limit_at_check = l_lim, credit_override_id = nvl(o.credit_override_id, credit_override_id)
      where order_id = o.order_id;
     o.credit_status := l_st;
   end;

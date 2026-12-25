@@ -41,19 +41,21 @@ create or replace package body AFD_SAL_COM as
 
   procedure accrue_one(i in AFD_SAL_INVOICES%rowtype, p_rep_id in number) is
     r AFD_SAL_COMMISSION_RULES%rowtype; l_rule number; l_amt number; l_basis number; l_pct number; l_status varchar2(20);
+    l_cur varchar2(3);
   begin
     if p_rep_id is null then return; end if;
+    l_cur := AFD_CORE.base_currency(i.company_id);
     select status, default_commission_pct into l_status, l_pct from AFD_SAL_REPS where rep_id = p_rep_id;
     for x in (select * from AFD_SAL_INVOICE_LINES where invoice_id = i.invoice_id and line_kind in ('GOODS','SERVICE')) loop
       l_rule := rule_for(i.company_id, p_rep_id, x.item_id, i.customer_id, i.invoice_date);
-      l_basis := round(x.taxable_amount * i.exchange_rate, 4);
+      l_basis := AFD_CORE.round_amt(x.taxable_amount * i.exchange_rate, l_cur);
       if l_rule is not null then
         select * into r from AFD_SAL_COMMISSION_RULES where rule_id = l_rule;
         l_amt := case r.calc_method when 'PERCENT' then l_basis * r.rate / 100 else nvl(x.quantity, 0) * r.rate end;
       else
         l_amt := l_basis * nvl(l_pct, 0) / 100;
       end if;
-      l_amt := round(l_amt, 4);
+      l_amt := AFD_CORE.round_amt(l_amt, l_cur);   -- commission in the base currency's minor unit
       if l_amt <> 0 then
         begin
           insert into AFD_SAL_COMMISSIONS (company_id, rep_id, rule_id, source_type, source_id, source_line_id, invoice_id, basis_amount_base,
@@ -100,9 +102,10 @@ create or replace package body AFD_SAL_COM as
   end;
 
   procedure adjust_note(p_note_id in number) is
-    n AFD_SAL_NOTES%rowtype;
+    n AFD_SAL_NOTES%rowtype; l_cur varchar2(3);
   begin
     select * into n from AFD_SAL_NOTES where note_id = p_note_id;
+    l_cur := AFD_CORE.base_currency(n.company_id);
     if n.note_kind <> 'CREDIT' or n.doc_status <> 'POSTED' then return; end if;
     enter;
     begin
@@ -110,8 +113,8 @@ create or replace package body AFD_SAL_COM as
       insert into AFD_SAL_COMMISSIONS (company_id, rep_id, rule_id, source_type, source_id, source_line_id, invoice_id, basis_amount_base,
                                        quantity, commission_base, entry_kind, period_month, remarks)
       select c.company_id, c.rep_id, c.rule_id, 'CREDIT_NOTE', n.note_id, nl.note_line_id, c.invoice_id,
-             -round(nl.taxable_amount * n.exchange_rate, 4), -nl.quantity,
-             -round(c.commission_base * nl.taxable_amount / nullif(il.taxable_amount, 0), 4), 'ADJUSTMENT', trunc(n.note_date, 'MM'),
+             -AFD_CORE.round_amt(nl.taxable_amount * n.exchange_rate, l_cur), -nl.quantity,
+             -AFD_CORE.round_amt(c.commission_base * nl.taxable_amount / nullif(il.taxable_amount, 0), l_cur), 'ADJUSTMENT', trunc(n.note_date, 'MM'),
              'Credit note'
         from AFD_SAL_NOTE_LINES nl
         join AFD_SAL_INVOICE_LINES il on il.invoice_line_id = nl.invoice_line_id

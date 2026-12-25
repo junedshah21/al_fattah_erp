@@ -275,7 +275,6 @@ create table AFD_SAL_CUSTOMERS (
   remarks         varchar2(2000 char),
   #AUDIT#,
   constraint afd_scus_pk primary key (customer_id),
-  constraint afd_scus_uk unique (company_id, customer_code),
   constraint afd_scus_cpk unique (customer_id, company_id),
   constraint afd_scus_type_ck check (customer_type in ('DOMESTIC','EXPORT','SEZ')),
   constraint afd_scus_reg_ck check (gst_reg_type in ('REGULAR','COMPOSITION','UNREGISTERED','CONSUMER','SEZ','OVERSEAS','DEEMED_EXPORT')),
@@ -300,6 +299,9 @@ create table AFD_SAL_CUSTOMERS (
 )
 /
 create index afd_scus_rep_ix on AFD_SAL_CUSTOMERS (rep_id)
+/
+-- The customer code is assigned at approval: unique per company once assigned (drafts have none yet).
+create unique index afd_scus_code_uk on AFD_SAL_CUSTOMERS (case when customer_code is not null then company_id end, customer_code)
 /
 create unique index afd_scus_gstin_uk on AFD_SAL_CUSTOMERS (case when gstin is not null and lifecycle_status <> 'INACTIVE' then company_id end,
                                                             case when gstin is not null and lifecycle_status <> 'INACTIVE' then gstin end)
@@ -1326,7 +1328,6 @@ create table AFD_SAL_INVOICES (
   #AUDIT#,
   constraint afd_sinv_pk primary key (invoice_id),
   constraint afd_sinv_cpk unique (invoice_id, company_id),
-  constraint afd_sinv_no_uk unique (company_id, invoice_no),
   constraint afd_sinv_type_ck check (invoice_type in ('TAX_INVOICE','EXPORT','COMMERCIAL','SERVICE','BILL_OF_SUPPLY')),
   constraint afd_sinv_sup_ck check (supply_type in ('INTRA','INTER','EXPORT_LUT','EXPORT_PAY','SEZ_LUT','SEZ_PAY','VAT','NONE')),
   constraint afd_sinv_st_ck check (doc_status in ('DRAFT','SUBMITTED','APPROVED','POSTED','CANCELLED','REJECTED')),
@@ -1347,6 +1348,9 @@ create table AFD_SAL_INVOICES (
 create index afd_sinv_cus_ix on AFD_SAL_INVOICES (customer_id, doc_status)
 /
 create index afd_sinv_st_ix on AFD_SAL_INVOICES (company_id, doc_status, invoice_date)
+/
+-- The invoice number is allocated at posting (drafts have none): unique per company once allocated.
+create unique index afd_sinv_no_uk on AFD_SAL_INVOICES (case when invoice_no is not null then company_id end, invoice_no)
 /
 -- purpose: Invoice lines: goods (from a dispatched delivery line), services (from an order line or entered),
 -- and charges (freight, packing, insurance, other), each with its tax split and cost of goods sold.
@@ -1556,7 +1560,6 @@ create table AFD_SAL_NOTES (
   #AUDIT#,
   constraint afd_snot_pk primary key (note_id),
   constraint afd_snot_cpk unique (note_id, company_id),
-  constraint afd_snot_no_uk unique (company_id, note_no),
   constraint afd_snot_kind_ck check (note_kind in ('CREDIT','DEBIT')),
   constraint afd_snot_rsn_ck check (reason_code in ('RETURN','PRICE_DIFF','TAX_ADJUST','DISCOUNT','SHORTAGE','OTHER')),
   constraint afd_snot_ret_ck check (reason_code <> 'RETURN' or (note_kind = 'CREDIT' and return_id is not null)),
@@ -1571,6 +1574,9 @@ create table AFD_SAL_NOTES (
 )
 /
 create index afd_snot_inv_ix on AFD_SAL_NOTES (invoice_id)
+/
+-- The note number is allocated at posting (drafts have none): unique per company once allocated.
+create unique index afd_snot_no_uk on AFD_SAL_NOTES (case when note_no is not null then company_id end, note_no)
 /
 -- purpose: Credit/debit note lines, each tied to an invoice line (and, for returns, to a return line).
 create table AFD_SAL_NOTE_LINES (
