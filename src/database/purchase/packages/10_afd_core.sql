@@ -207,6 +207,8 @@ create or replace package body AFD_CORE as
       execute immediate 'select max(' || p_column || ') from AFD_PUR_SETTINGS where company_id = :c' into l using p_company_id;
     elsif upper(p_module) = 'INVENTORY' then
       execute immediate 'select max(' || p_column || ') from AFD_INV_SETTINGS where company_id = :c' into l using p_company_id;
+    elsif upper(p_module) = 'SALES' then
+      execute immediate 'select max(' || p_column || ') from AFD_SAL_SETTINGS where company_id = :c' into l using p_company_id;
     end if;
     return l;
   exception when others then
@@ -265,7 +267,8 @@ create or replace package body AFD_CORE as
     if p_company_id is null or is_installer then
       return;
     end if;
-    if not has_access(p_company_id, 'ADMIN', 'PURCHASE') and not has_access(p_company_id, 'ADMIN', 'INVENTORY') then
+    if not has_access(p_company_id, 'ADMIN', 'PURCHASE') and not has_access(p_company_id, 'ADMIN', 'INVENTORY')
+       and not has_access(p_company_id, 'ADMIN', 'SALES') then
       raise_application_error(-20100, 'You are not authorized to change this data (administrator access required).');
     end if;
   end;
@@ -349,6 +352,10 @@ create or replace package body AFD_CORE as
       when 'SUPPLIER_RETURN' then 'SRT-' when 'QUALITY_RELEASE' then 'QRL-' when 'COUNT_ADJUSTMENT' then 'CVA-'
       when 'COST_ADJUSTMENT' then 'CAD-' when 'STOCK_REVERSAL' then 'REV-' when 'STOCK_COUNT' then 'CNT-'
       when 'STOCK_RESERVATION' then 'RES-'
+      when 'SALES_ENQUIRY' then 'ENQ-' when 'SALES_QUOTATION' then 'QTN-' when 'SALES_CONTRACT' then 'SCT-'
+      when 'SALES_ORDER' then 'SO-' when 'PICK_LIST' then 'PCK-' when 'DELIVERY_NOTE' then 'DC-'
+      when 'SALES_INVOICE' then 'INV-' when 'SALES_RETURN' then 'SRN-' when 'CREDIT_NOTE' then 'CN-'
+      when 'SALES_DEBIT_NOTE' then 'DN-' when 'CREDIT_REQUEST' then 'CRQ-' when 'CUSTOMER' then 'CUS-'
       else substr(p_doc_type, 1, 4) || '-' end;
   end;
 
