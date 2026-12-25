@@ -4,14 +4,14 @@
 -- contract a Finance module will consume. Receivable balances shown in Sales are "open invoiced exposure", not
 -- settled receivables.
 create or replace package AFD_SAL_FIN authid definer as
-  procedure delivery_dispatched(p_delivery_id in number);
-  procedure delivery_reversed(p_delivery_id in number);
-  procedure invoice_posted(p_invoice_id in number);
-  procedure invoice_cancelled(p_invoice_id in number);
-  procedure note_posted(p_note_id in number);
+  procedure delivery_dispatched(p_delivery_id in number) accessible by (package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM);
+  procedure delivery_reversed(p_delivery_id in number) accessible by (package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM);
+  procedure invoice_posted(p_invoice_id in number) accessible by (package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM);
+  procedure invoice_cancelled(p_invoice_id in number) accessible by (package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM);
+  procedure note_posted(p_note_id in number) accessible by (package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM);
   -- Emits one SALES_RETURN_RECEIVED event per posted receipt document of the return (safe to call repeatedly).
-  procedure return_received(p_return_id in number);
-  procedure commission_approved(p_company_id in number, p_rep_id in number, p_month in date);
+  procedure return_received(p_return_id in number) accessible by (package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM);
+  procedure commission_approved(p_company_id in number, p_rep_id in number, p_month in date) accessible by (package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM);
   function  advance_record(p_customer_id in number, p_order_id in number, p_ref in varchar2, p_date in date, p_currency in varchar2,
                            p_amount in number, p_text in varchar2) return number;
   procedure advance_cancel(p_advance_id in number, p_reason in varchar2);
@@ -21,7 +21,7 @@ create or replace package body AFD_SAL_FIN as
   c_src constant varchar2(30) := 'SALES';
   c_fin constant varchar2(30) := 'FINANCE';
 
-  procedure delivery_dispatched(p_delivery_id in number) is
+  procedure delivery_dispatched(p_delivery_id in number) accessible by (package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM) is
     d AFD_SAL_DELIVERIES%rowtype; l clob;
   begin
     select * into d from AFD_SAL_DELIVERIES where delivery_id = p_delivery_id;
@@ -37,7 +37,7 @@ create or replace package body AFD_SAL_FIN as
     AFD_CORE.emit(d.company_id, c_fin, 'SALES_COGS', 'DELIVERY_NOTE', d.delivery_id, d.delivery_no, 'SAL:DLV:COGS:' || d.delivery_id, l, c_src);
   end;
 
-  procedure delivery_reversed(p_delivery_id in number) is
+  procedure delivery_reversed(p_delivery_id in number) accessible by (package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM) is
     d AFD_SAL_DELIVERIES%rowtype; l clob;
   begin
     select * into d from AFD_SAL_DELIVERIES where delivery_id = p_delivery_id;
@@ -47,7 +47,7 @@ create or replace package body AFD_SAL_FIN as
                   'SAL:DLV:REV:' || d.delivery_id, l, c_src);
   end;
 
-  procedure invoice_posted(p_invoice_id in number) is
+  procedure invoice_posted(p_invoice_id in number) accessible by (package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM) is
     i AFD_SAL_INVOICES%rowtype; l clob;
   begin
     select * into i from AFD_SAL_INVOICES where invoice_id = p_invoice_id;
@@ -64,7 +64,7 @@ create or replace package body AFD_SAL_FIN as
     AFD_CORE.emit(i.company_id, c_fin, 'SALES_INVOICE_POSTED', 'SALES_INVOICE', i.invoice_id, i.invoice_no, 'SAL:INV:POST:' || i.invoice_id, l, c_src);
   end;
 
-  procedure invoice_cancelled(p_invoice_id in number) is
+  procedure invoice_cancelled(p_invoice_id in number) accessible by (package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM) is
     i AFD_SAL_INVOICES%rowtype; l clob;
   begin
     select * into i from AFD_SAL_INVOICES where invoice_id = p_invoice_id;
@@ -73,7 +73,7 @@ create or replace package body AFD_SAL_FIN as
     AFD_CORE.emit(i.company_id, c_fin, 'SALES_INVOICE_REVERSED', 'SALES_INVOICE', i.invoice_id, i.invoice_no, 'SAL:INV:REV:' || i.invoice_id, l, c_src);
   end;
 
-  procedure note_posted(p_note_id in number) is
+  procedure note_posted(p_note_id in number) accessible by (package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM) is
     n AFD_SAL_NOTES%rowtype; l clob;
   begin
     select * into n from AFD_SAL_NOTES where note_id = p_note_id;
@@ -87,7 +87,7 @@ create or replace package body AFD_SAL_FIN as
                   'SAL:NOTE:POST:' || n.note_id, l, c_src);
   end;
 
-  procedure return_received(p_return_id in number) is
+  procedure return_received(p_return_id in number) accessible by (package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM) is
     r AFD_SAL_RETURNS%rowtype; l clob;
   begin
     select * into r from AFD_SAL_RETURNS where return_id = p_return_id;
@@ -104,7 +104,7 @@ create or replace package body AFD_SAL_FIN as
     end loop;
   end;
 
-  procedure commission_approved(p_company_id in number, p_rep_id in number, p_month in date) is
+  procedure commission_approved(p_company_id in number, p_rep_id in number, p_month in date) accessible by (package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM) is
     l clob; l_amt number; l_cnt number;
   begin
     select nvl(sum(commission_base), 0), count(*) into l_amt, l_cnt from AFD_SAL_COMMISSIONS

@@ -7,9 +7,9 @@
 -- invoices), committed backlog (confirmed orders not yet invoiced) and unconfirmed pipeline (open approved
 -- quotations); pipeline is never added to revenue.
 create or replace package AFD_SAL_COM authid definer as
-  procedure accrue_invoice(p_invoice_id in number);
-  procedure reverse_invoice(p_invoice_id in number);
-  procedure adjust_note(p_note_id in number);
+  procedure accrue_invoice(p_invoice_id in number) accessible by (package AFD_SAL_BILL);
+  procedure reverse_invoice(p_invoice_id in number) accessible by (package AFD_SAL_BILL);
+  procedure adjust_note(p_note_id in number) accessible by (package AFD_SAL_BILL);
   -- Approves calculated entries of one representative and month (APPROVER; never one's own commission).
   procedure approve_period(p_company_id in number, p_rep_id in number, p_month in date);
   function  rule_for(p_company_id in number, p_rep_id in number, p_item_id in number, p_customer_id in number, p_date in date) return number;
@@ -68,7 +68,7 @@ create or replace package body AFD_SAL_COM as
     end loop;
   end;
 
-  procedure accrue_invoice(p_invoice_id in number) is
+  procedure accrue_invoice(p_invoice_id in number) accessible by (package AFD_SAL_BILL) is
     i AFD_SAL_INVOICES%rowtype; l_rep number; l_partner number;
   begin
     select * into i from AFD_SAL_INVOICES where invoice_id = p_invoice_id;
@@ -84,7 +84,7 @@ create or replace package body AFD_SAL_COM as
     leave;
   end;
 
-  procedure reverse_invoice(p_invoice_id in number) is
+  procedure reverse_invoice(p_invoice_id in number) accessible by (package AFD_SAL_BILL) is
   begin
     enter;
     begin
@@ -101,7 +101,7 @@ create or replace package body AFD_SAL_COM as
     leave;
   end;
 
-  procedure adjust_note(p_note_id in number) is
+  procedure adjust_note(p_note_id in number) accessible by (package AFD_SAL_BILL) is
     n AFD_SAL_NOTES%rowtype; l_cur varchar2(3);
   begin
     select * into n from AFD_SAL_NOTES where note_id = p_note_id;

@@ -13,7 +13,7 @@ create or replace package AFD_SAL_RET authid definer as
   -- Quantity of a delivery line still eligible for a new return (line unit).
   function  returnable_qty(p_delivery_line_id in number, p_exclude_return_id in number default null) return number;
   procedure return_submit(p_return_id in number, p_request_key in varchar2 default null);
-  procedure return_decided(p_return_id in number, p_outcome in varchar2, p_comments in varchar2);
+  procedure return_decided(p_return_id in number, p_outcome in varchar2, p_comments in varchar2) accessible by (package AFD_SAL_DOC);
   -- p_lines: null receives every open quantity; otherwise "return_line_id:qty,...".
   procedure return_receive(p_return_id in number, p_lines in varchar2 default null, p_request_key in varchar2 default null);
   procedure return_refresh(p_return_id in number);
@@ -186,7 +186,7 @@ create or replace package body AFD_SAL_RET as
     end if;
   end;
 
-  procedure return_decided(p_return_id in number, p_outcome in varchar2, p_comments in varchar2) is
+  procedure return_decided(p_return_id in number, p_outcome in varchar2, p_comments in varchar2) accessible by (package AFD_SAL_DOC) is
     r AFD_SAL_RETURNS%rowtype;
   begin
     select * into r from AFD_SAL_RETURNS where return_id = p_return_id for update;

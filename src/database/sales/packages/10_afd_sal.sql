@@ -8,8 +8,8 @@
 create or replace package AFD_SAL authid definer as
   c_module constant varchar2(30) := 'SALES';
 
-  procedure enter;
-  procedure leave;
+  procedure enter accessible by (package AFD_SAL, package AFD_SAL_DOC, package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM, package AFD_SAL_FIN);
+  procedure leave accessible by (package AFD_SAL, package AFD_SAL_DOC, package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM, package AFD_SAL_FIN);
   function  engine_active return boolean;
 
   ---------------------------------------------------------------- settings and access
@@ -27,6 +27,8 @@ create or replace package AFD_SAL authid definer as
   -- Customer visibility: Sales access to the company and, for restricted representatives, the customer is theirs.
   function  customer_visible(p_customer_id in number) return varchar2;
   procedure assert_customer(p_customer_id in number);
+  -- The same check from the row's own values, for the customer table's trigger (which cannot read its own table).
+  function  customer_row_visible(p_company_id in number, p_customer_id in number, p_rep_id in number, p_partner_rep_id in number) return varchar2;
 
   ---------------------------------------------------------------- validation helpers
   -- Null when valid, otherwise the problem. Mode STRICT checks the check character, FORMAT only the pattern.
@@ -39,7 +41,7 @@ create or replace package AFD_SAL authid definer as
   ---------------------------------------------------------------- customers
   procedure customer_validate(p_customer_id in number);
   procedure customer_submit(p_customer_id in number, p_request_key in varchar2 default null);
-  procedure customer_decide(p_customer_id in number, p_action in varchar2, p_comments in varchar2);
+  procedure customer_decide(p_customer_id in number, p_action in varchar2, p_comments in varchar2) accessible by (package AFD_SAL_DOC);
   procedure customer_hold(p_customer_id in number, p_reason in varchar2);
   procedure customer_release(p_customer_id in number, p_reason in varchar2);
   procedure customer_block(p_customer_id in number, p_reason in varchar2);
@@ -69,8 +71,8 @@ end AFD_SAL;
 create or replace package body AFD_SAL as
   g_depth pls_integer := 0;
 
-  procedure enter is begin g_depth := g_depth + 1; end;
-  procedure leave is begin g_depth := greatest(g_depth - 1, 0); end;
+  procedure enter accessible by (package AFD_SAL, package AFD_SAL_DOC, package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM, package AFD_SAL_FIN) is begin g_depth := g_depth + 1; end;
+  procedure leave accessible by (package AFD_SAL, package AFD_SAL_DOC, package AFD_SAL_FUL, package AFD_SAL_BILL, package AFD_SAL_RET, package AFD_SAL_COM, package AFD_SAL_FIN) is begin g_depth := greatest(g_depth - 1, 0); end;
   function engine_active return boolean is begin return g_depth > 0; end;
 
   procedure ensure_settings(p_company_id in number) is
@@ -150,19 +152,25 @@ create or replace package body AFD_SAL as
     return n > 0;
   end;
 
-  function customer_visible(p_customer_id in number) return varchar2 is
-    c AFD_SAL_CUSTOMERS%rowtype; l_rep number; n pls_integer;
+  function customer_row_visible(p_company_id in number, p_customer_id in number, p_rep_id in number, p_partner_rep_id in number) return varchar2 is
+    l_rep number; n pls_integer;
   begin
-    select * into c from AFD_SAL_CUSTOMERS where customer_id = p_customer_id;
-    if not has_cap(c.company_id, 'VIEWER') then return 'N'; end if;
-    if not restricted(c.company_id) then return 'Y'; end if;
-    l_rep := my_rep_id(c.company_id);
+    if not has_cap(p_company_id, 'VIEWER') then return 'N'; end if;
+    if not restricted(p_company_id) then return 'Y'; end if;
+    l_rep := my_rep_id(p_company_id);
     if l_rep is null then return 'N'; end if;
-    if c.rep_id = l_rep or c.partner_rep_id = l_rep then return 'Y'; end if;
+    if p_rep_id = l_rep or p_partner_rep_id = l_rep then return 'Y'; end if;
     select count(*) into n from AFD_SAL_CUST_ASSIGNMENTS
-     where customer_id = c.customer_id and (rep_id = l_rep or partner_rep_id = l_rep)
+     where customer_id = p_customer_id and (rep_id = l_rep or partner_rep_id = l_rep)
        and trunc(sysdate) between valid_from and nvl(valid_to, date '9999-12-31');
     return case when n > 0 then 'Y' else 'N' end;
+  end;
+
+  function customer_visible(p_customer_id in number) return varchar2 is
+    c AFD_SAL_CUSTOMERS%rowtype;
+  begin
+    select * into c from AFD_SAL_CUSTOMERS where customer_id = p_customer_id;
+    return customer_row_visible(c.company_id, c.customer_id, c.rep_id, c.partner_rep_id);
   exception when no_data_found then return 'N';
   end;
 
@@ -314,7 +322,7 @@ create or replace package body AFD_SAL as
   end;
 
   -- Called by AFD_SAL_DOC.approval_decide once the approval workflow has an outcome.
-  procedure customer_decide(p_customer_id in number, p_action in varchar2, p_comments in varchar2) is
+  procedure customer_decide(p_customer_id in number, p_action in varchar2, p_comments in varchar2) accessible by (package AFD_SAL_DOC) is
     c AFD_SAL_CUSTOMERS%rowtype := lock_customer(p_customer_id);
   begin
     if c.lifecycle_status <> 'PENDING_APPROVAL' then AFD_CORE.fail('The customer is not awaiting approval.'); end if;

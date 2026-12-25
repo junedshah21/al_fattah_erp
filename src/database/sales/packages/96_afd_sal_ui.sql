@@ -72,6 +72,14 @@ create or replace package body AFD_SAL_UI as
   function can(p_action in varchar2, p_doc_type in varchar2, p_doc_id in number) return varchar2 is
     l_ok boolean := false; a varchar2(30) := upper(p_action); n pls_integer; l_co number;
     function cap(p in varchar2) return boolean is begin return AFD_SAL.has_cap(l_co, p); end;
+    -- Some goods of the delivery are not yet on a live invoice.
+    function delivery_uninvoiced(p_delivery_id in number) return boolean is
+    begin
+      for l in (select delivery_line_id from AFD_SAL_DELIVERY_LINES where delivery_id = p_delivery_id) loop
+        if AFD_SAL_BILL.invoice_open_goods(l.delivery_line_id) > 0 then return true; end if;
+      end loop;
+      return false;
+    end;
   begin
     if p_doc_id is null then return 'N'; end if;
     case p_doc_type
@@ -170,7 +178,7 @@ create or replace package body AFD_SAL_UI as
           when 'CANCEL' then cap('DISPATCHER') and d.doc_status in ('DRAFT','AUTHORIZED','PACKED')
           when 'REVERSE' then cap('DISPATCHER') and d.doc_status in ('DISPATCHED','DELIVERED')
           when 'REFRESH' then (cap('DISPATCHER') or cap('SALES_REP')) and d.doc_status = 'REVERSAL_PENDING'
-          when 'INVOICE' then cap('BILLING_CLERK') and d.doc_status in ('DISPATCHED','DELIVERED')
+          when 'INVOICE' then cap('BILLING_CLERK') and d.doc_status in ('DISPATCHED','DELIVERED') and delivery_uninvoiced(d.delivery_id)
           when 'EWAY' then (cap('DISPATCHER') or cap('BILLING_CLERK')) and d.doc_status in ('AUTHORIZED','PACKED','DISPATCHED','DELIVERED')
                            and d.eway_status in ('REQUIRED','PREPARED','NOT_REQUIRED')
           when 'EWAY_RECORD' then (cap('DISPATCHER') or cap('BILLING_CLERK')) and d.eway_status = 'PREPARED'

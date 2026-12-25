@@ -259,7 +259,7 @@ create or replace package body AFD_SAL_DOC as
       end if;
       for l in (select * from AFD_SAL_QUOTE_LINES where quote_id = p_quote_id order by line_no for update) loop
         if l_editable then
-          if l.list_price is null and l.price_source in ('LIST','MANUAL') then
+          if (l.list_price is null or l.unit_price is null) and l.price_source in ('LIST','MANUAL') then
             p := AFD_SAL_PRICE.resolve(q.company_id, q.customer_id, l.item_id, l.unit_id, l.quantity, q.currency_code, q.quote_date);
             l.price_list_id := p.price_list_id; l.price_line_id := p.price_line_id; l.list_price := p.list_price;
             if l.unit_price is null then
@@ -692,7 +692,7 @@ create or replace package body AFD_SAL_DOC as
       end if;
       for l in (select * from AFD_SAL_ORDER_LINES where order_id = p_order_id order by line_no for update) loop
         if l_editable and l.dispatched_qty = 0 and l.invoiced_qty = 0 then
-          if l.list_price is null and l.price_source in ('LIST','MANUAL') then
+          if (l.list_price is null or l.unit_price is null) and l.price_source in ('LIST','MANUAL') then
             p := AFD_SAL_PRICE.resolve(o.company_id, o.customer_id, l.item_id, l.unit_id, l.quantity, o.currency_code, o.order_date);
             l.price_list_id := p.price_list_id; l.price_line_id := p.price_line_id; l.list_price := p.list_price;
             if l.unit_price is null then

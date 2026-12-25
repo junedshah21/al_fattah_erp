@@ -160,7 +160,9 @@ begin
     return;
   end if;
   AFD_SAL.assert_any(:old.company_id, 'CUSTOMER_MANAGER,SALES_REP');
-  AFD_SAL.assert_customer(:old.customer_id);
+  if AFD_SAL.customer_row_visible(:old.company_id, :old.customer_id, :old.rep_id, :old.partner_rep_id) <> 'Y' then
+    raise_application_error(-20100, 'You are not authorized to work with this customer.');
+  end if;
   if deleting then
     if :old.lifecycle_status <> 'DRAFT' or :old.customer_code is not null then
       raise_application_error(-20100, 'Only draft customers that were never submitted can be deleted; deactivate the customer instead.');

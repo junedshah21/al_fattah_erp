@@ -13,7 +13,7 @@ create or replace package AFD_SAL_BILL authid definer as
   procedure invoice_recalc(p_invoice_id in number);
   procedure invoice_submit(p_invoice_id in number, p_row_version in number default null, p_request_key in varchar2 default null);
   procedure invoice_post(p_invoice_id in number, p_request_key in varchar2 default null);
-  procedure invoice_decided(p_invoice_id in number, p_outcome in varchar2, p_comments in varchar2);
+  procedure invoice_decided(p_invoice_id in number, p_outcome in varchar2, p_comments in varchar2) accessible by (package AFD_SAL_DOC);
   procedure invoice_cancel(p_invoice_id in number, p_reason in varchar2);
   function  invoice_open_goods(p_delivery_line_id in number, p_exclude_invoice_id in number default null) return number;
   function  invoice_open_service(p_order_line_id in number, p_exclude_invoice_id in number default null) return number;
@@ -33,7 +33,7 @@ create or replace package AFD_SAL_BILL authid definer as
   procedure note_recalc(p_note_id in number);
   procedure note_submit(p_note_id in number, p_request_key in varchar2 default null);
   procedure note_post(p_note_id in number, p_request_key in varchar2 default null);
-  procedure note_decided(p_note_id in number, p_outcome in varchar2, p_comments in varchar2);
+  procedure note_decided(p_note_id in number, p_outcome in varchar2, p_comments in varchar2) accessible by (package AFD_SAL_DOC);
   procedure note_cancel(p_note_id in number, p_reason in varchar2);
 end AFD_SAL_BILL;
 /
@@ -295,7 +295,7 @@ create or replace package body AFD_SAL_BILL as
     end if;
   end;
 
-  procedure invoice_decided(p_invoice_id in number, p_outcome in varchar2, p_comments in varchar2) is
+  procedure invoice_decided(p_invoice_id in number, p_outcome in varchar2, p_comments in varchar2) accessible by (package AFD_SAL_DOC) is
     i AFD_SAL_INVOICES%rowtype;
   begin
     select * into i from AFD_SAL_INVOICES where invoice_id = p_invoice_id for update;
@@ -827,7 +827,7 @@ create or replace package body AFD_SAL_BILL as
     end if;
   end;
 
-  procedure note_decided(p_note_id in number, p_outcome in varchar2, p_comments in varchar2) is
+  procedure note_decided(p_note_id in number, p_outcome in varchar2, p_comments in varchar2) accessible by (package AFD_SAL_DOC) is
     n AFD_SAL_NOTES%rowtype;
   begin
     select * into n from AFD_SAL_NOTES where note_id = p_note_id for update;
