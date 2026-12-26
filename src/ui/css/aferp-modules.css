@@ -139,3 +139,33 @@ html.af-dark .af-doc-summary div { background: #16263a; border-color: #33465a; }
   .af-credit dd { margin-bottom: 8px; }
   .af-mini-table, .af-print-table { display: block; overflow-x: auto; }
 }
+/* Finance: statements, checklists and company overview */
+.af-fin-company { margin-bottom: 24px; }
+.af-fin-company h2 { font-size: 1.05rem; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.af-kpi__label { display: block; font-size: .8rem; color: var(--af-text-muted, #5B6B7F); }
+.af-kpi__value { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.af-kpi--info { box-shadow: inset 4px 0 0 var(--af-info, #1F6FB2); }
+.af-kpi--danger { box-shadow: inset 4px 0 0 var(--af-danger); }
+.af-fin-table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.af-fin-table th, .af-fin-table td { padding: 6px 10px; border-bottom: 1px solid var(--af-border, #D9E0E8); text-align: start; vertical-align: top; }
+.af-fin-table thead th { font-weight: 600; background: var(--af-surface-2, #F4F7FA); position: sticky; top: 0; }
+.af-fin-table .af-num, .af-fin-table th.af-num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.af-fin-table tfoot th { border-top: 2px solid var(--af-text, #101B2D); }
+.af-fin-table caption { text-align: start; font-weight: 600; padding: 6px 0; }
+.af-fin-statement { max-width: 980px; }
+.af-fin-statement__head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }
+.af-fin-statement__head strong { font-size: 1.05rem; }
+.af-fin-section th { padding-top: 14px; font-weight: 600; border-bottom: 1px solid var(--af-text, #101B2D); }
+.af-fin-subtotal th { font-weight: 600; }
+.af-fin-total th { font-weight: 700; border-top: 2px solid var(--af-text, #101B2D); }
+.af-fin-indent { padding-inline-start: 24px !important; }
+.af-checklist { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 6px; }
+.af-check--ok { color: var(--af-success); }
+.af-check--todo { color: var(--af-text, #101B2D); }
+.af-check code { white-space: normal; word-break: break-word; }
+@media (max-width: 767px) {
+  .af-fin-table { display: block; overflow-x: auto; }
+}
+@media print {
+  .af-fin-table thead th { position: static; }
+}

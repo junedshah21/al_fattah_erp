@@ -145,3 +145,31 @@ select b.budget_id, b.company_id, b.budget_code, b.fy_id, y.fy_code, b.cost_cent
  group by b.budget_id, b.company_id, b.budget_code, b.fy_id, y.fy_code, b.cost_center_id, b.project_id, b.account_ref_id, b.currency_code,
           b.budget_amount, b.control_mode, b.status
 /
+-- Finance approval inbox (journals and vouchers waiting for a decision).
+create or replace view AFD_FIN_APPROVALS_V as
+select t.task_id, t.company_id, t.doc_type, t.doc_id, t.doc_no, t.cycle_no, t.level_no, t.level_name, t.amount, t.currency_code,
+       t.requested_by, t.created_at, t.due_at, t.status,
+       case t.doc_type when 'JOURNAL' then 'Journal' when 'FIN_PAYMENT' then 'Payment' when 'FIN_RECEIPT' then 'Receipt'
+                       when 'FIN_CONTRA' then 'Contra' when 'PETTY_CASH' then 'Petty cash' else initcap(replace(t.doc_type, '_', ' ')) end doc_label,
+       AFD_CORE.can_approve(t.task_id) can_act,
+       case when t.due_at < systimestamp then 'Y' else 'N' end overdue
+  from AFD_APPROVAL_TASKS t
+ where t.status = 'PENDING' and t.module_code = 'FINANCE'
+   and t.company_id in (select to_number(column_value) from table(apex_string.split(AFD_FIN.company_ids_csv('VIEWER'), ',')))
+/
+create or replace view AFD_FIN_HISTORY_V as
+select h.history_id, h.company_id, h.doc_type, h.doc_id, h.doc_no, h.action, h.from_status, h.to_status, h.remarks, h.performed_by,
+       h.performed_at
+  from AFD_DOC_HISTORY h
+ where h.module_code = 'FINANCE'
+   and h.company_id in (select to_number(column_value) from table(apex_string.split(AFD_FIN.company_ids_csv('VIEWER'), ',')))
+/
+-- Accounting periods of the user's Finance companies with their journal activity.
+create or replace view AFD_FIN_PERIODS_V as
+select p.period_id, p.company_id, p.fy_id, y.fy_code, y.status fy_status, p.period_no, p.period_name, p.start_date, p.end_date, p.status,
+       (select count(*) from AFD_FIN_JOURNALS j where j.period_id = p.period_id and j.doc_status in ('POSTED','REVERSED')) posted_journals,
+       (select count(*) from AFD_FIN_JOURNALS j where j.period_id = p.period_id and j.doc_status in ('DRAFT','SUBMITTED','APPROVED')) open_journals,
+       (select count(*) from AFD_FIN_CLOSE_CHECKS c where c.period_id = p.period_id and c.check_result = 'BLOCKING') blocking_checks
+  from AFD_CFG_ACCOUNTING_PERIODS p join AFD_CFG_FINANCIAL_YEARS y on y.fy_id = p.fy_id
+ where p.company_id in (select to_number(column_value) from table(apex_string.split(AFD_FIN.company_ids_csv('VIEWER'), ',')))
+/

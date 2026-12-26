@@ -318,6 +318,12 @@ begin
   chk('profit 600 moved to retained earnings', bal(a_re) - x = -600, bal(a_re) - x);
   chk('profit and loss accounts of 2020 are zero after closing',
       num('select nvl(sum(l.debit_base - l.credit_base), 0) from AFD_FIN_JOURNAL_LINES l join AFD_FIN_JOURNALS j on j.journal_id = l.journal_id join AFD_ACCOUNT_REFS a on a.account_ref_id = l.account_ref_id where j.company_id = ' || co || ' and j.doc_status in (''POSTED'',''REVERSED'') and j.journal_date between date ''2020-01-01'' and date ''2020-12-31'' and a.account_type in (''REVENUE'',''COGS'',''EXPENSE'',''OTHER_INCOME'',''OTHER_EXPENSE'')') = 0);
+  chk('statements: profit and loss of 2020 shows the profit 600 (closing entries excluded)',
+      AFD_FIN_UI.pl_net(co, date '2020-01-01', date '2020-12-31') = 600, AFD_FIN_UI.pl_net(co, date '2020-01-01', date '2020-12-31'));
+  chk('statements: no profit of 2020 left unclosed on the balance sheet', AFD_FIN_UI.type_total(co, 'PL', date '2020-12-31') = 0,
+      AFD_FIN_UI.type_total(co, 'PL', date '2020-12-31'));
+  chk('statements: balance sheet balances after the year close', AFD_FIN_UI.bs_difference(co, trunc(sysdate)) = 0
+      and AFD_FIN_UI.bs_difference(co, date '2020-12-31') = 0, AFD_FIN_UI.bs_difference(co, trunc(sysdate)));
   chk('financial year closed', num('select count(*) from AFD_CFG_FINANCIAL_YEARS where fy_id = ' || fy20 || ' and status = ''CLOSED''') = 1);
   select max(period_id) into p_dec20 from AFD_CFG_ACCOUNTING_PERIODS where fy_id = fy20 and period_no = 1;
   s := err('AFD_FIN_CLOSE.reopen_period(' || p_dec20 || ', ''x'');');
@@ -343,6 +349,19 @@ begin
   chk('accrual reversed on its date', n = 1 and bal(a_accr) - y = 700 and jstat(j) = 'REVERSED', n || '/' || (bal(a_accr) - y));
 
   ------------------------------------------------------------------ 10. company isolation
+  section('9b financial statements of the test company');
+  chk('statements: trial balance, balance sheet and cash flow reconcile for the test company',
+      AFD_FIN_UI.bs_difference(co, trunc(sysdate)) = 0
+      and AFD_FIN_UI.cash_flow_total(co, date '2000-01-01', trunc(sysdate)) = AFD_FIN_UI.cash_balance(co, trunc(sysdate))
+      and AFD_FIN_UI.cash_balance(co, trunc(sysdate)) <> 0,
+      AFD_FIN_UI.bs_difference(co, trunc(sysdate)) || ' / ' || AFD_FIN_UI.cash_flow_total(co, date '2000-01-01', trunc(sysdate)) || ' / ' || AFD_FIN_UI.cash_balance(co, trunc(sysdate)));
+  chk('statements: profit of the running year equals the profit and loss accounts not yet closed',
+      AFD_FIN_UI.pl_net(co, date '2021-01-01', trunc(sysdate)) = AFD_FIN_UI.type_total(co, 'PL', trunc(sysdate)),
+      AFD_FIN_UI.pl_net(co, date '2021-01-01', trunc(sysdate)) || ' / ' || AFD_FIN_UI.type_total(co, 'PL', trunc(sysdate)));
+  as_user('TF_OUT');
+  chk('statements: another company''s user gets no figures', AFD_FIN_UI.trial_balance_html(co, date '2000-01-01', trunc(sysdate)) not like '%<table%');
+  as_user('TF_CTL');
+
   section('10 company isolation');
   as_user('TF_OUT');
   chk('another company sees no journals of the test company', num('select count(*) from AFD_FIN_JOURNALS_V where company_id = ' || co) = 0);
@@ -448,6 +467,17 @@ begin
     s := err('AFD_FIN_ENG.retry_event(' || nvl(x, 0) || ');');
     chk('a posted event cannot be processed again', s <> 'OK', s);
     chk('posted source events acknowledged', num('select count(*) from AFD_INTEGRATION_EVENTS x join AFD_FIN_EVENT_LOG l on l.event_id = x.event_id where x.company_id = ' || l_co || ' and l.fin_status in (''POSTED'',''RECONCILED'',''NOT_APPLICABLE'') and x.status <> ''ACKNOWLEDGED''') = 0);
+    -- the statements reconcile on the replayed data
+    chk('statements: balance sheet balances (assets = liabilities + equity + unclosed profit)',
+        AFD_FIN_UI.bs_difference(l_co, trunc(sysdate)) = 0, AFD_FIN_UI.bs_difference(l_co, trunc(sysdate)));
+    chk('statements: profit and loss equals the unclosed profit on the balance sheet',
+        AFD_FIN_UI.pl_net(l_co, date '2000-01-01', trunc(sysdate)) = AFD_FIN_UI.type_total(l_co, 'PL', trunc(sysdate)),
+        AFD_FIN_UI.pl_net(l_co, date '2000-01-01', trunc(sysdate)) || ' / ' || AFD_FIN_UI.type_total(l_co, 'PL', trunc(sysdate)));
+    chk('statements: cash flow explains the change in cash and bank',
+        AFD_FIN_UI.cash_flow_total(l_co, date '2000-01-01', trunc(sysdate)) = AFD_FIN_UI.cash_balance(l_co, trunc(sysdate))
+        and AFD_FIN_UI.cash_flow_total(l_co, date '2000-01-01', trunc(sysdate), 'OPERATING') + AFD_FIN_UI.cash_flow_total(l_co, date '2000-01-01', trunc(sysdate), 'INVESTING')
+          + AFD_FIN_UI.cash_flow_total(l_co, date '2000-01-01', trunc(sysdate), 'FINANCING') = AFD_FIN_UI.cash_flow_total(l_co, date '2000-01-01', trunc(sysdate)),
+        AFD_FIN_UI.cash_flow_total(l_co, date '2000-01-01', trunc(sysdate)) || ' / ' || AFD_FIN_UI.cash_balance(l_co, trunc(sysdate)));
     chk('payment requests wait for the cashier, nothing paid', num('select count(*) from AFD_FIN_VOUCHERS where company_id = ' || l_co || ' and source_module = ''PURCHASE'' and doc_status <> ''DRAFT''') = 0);
   end loop;
   if l_replayed = 0 then skip('event replay', 'no company with business events and Finance inactive'); end if;

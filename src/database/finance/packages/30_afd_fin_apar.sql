@@ -318,7 +318,7 @@ create or replace package body AFD_FIN_APAR as
     if n = 0 then AFD_CORE.fail('Link the bank account to an active bank or cash ledger account of this company.'); end if;
     insert into AFD_FIN_BANK_ACCOUNTS (company_id, account_code, account_name, account_kind, bank_id, account_no_last4, ifsc_code,
                                        currency_code, account_ref_id, branch_id)
-    values (p_company_id, upper(trim(p_code)), trim(p_name), p_kind, p_bank_id, p_last4, upper(p_ifsc), upper(p_currency), p_account_ref_id, p_branch_id)
+    values (p_company_id, upper(trim(p_code)), trim(p_name), p_kind, p_bank_id, p_last4, upper(p_ifsc), upper(nvl(p_currency, AFD_FIN.base_currency(p_company_id))), p_account_ref_id, p_branch_id)
     returning bank_account_id into l_id;
     return l_id;
   exception when dup_val_on_index then AFD_CORE.fail('This bank account code already exists.', -20101);

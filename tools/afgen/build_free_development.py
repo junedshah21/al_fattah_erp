@@ -12,6 +12,7 @@ import apex_crud as X
 import purchase_pages as PUR
 import inventory_pages as INV
 import sales_pages as SAL
+import finance_pages as FIN
 from apxw import c,g
 A.ROOT=ROOT
 A.APP=ROOT/"apex"/"aferp-free-development"
@@ -273,6 +274,11 @@ sal_pages,sal_nav=SAL.build(A,X)
 nav.add(A.entry("sales","Sales",240,page=20000,icon="fa-line-chart"))
 for ident,label,seq,pid,parent,icon in sal_nav:
     nav.add(A.entry(ident,label,seq,page=pid,parent=parent,icon=icon))
+# Finance & Accounting (50000-50999): database-backed pages over the AFD_FIN objects.
+fin_pages,fin_nav=FIN.build(A,X)
+nav.add(A.entry("finance","Finance",270,page=50000,icon="fa-university"))
+for ident,label,seq,pid,parent,icon in fin_nav:
+    nav.add(A.entry(ident,label,seq,page=pid,parent=parent,icon=icon))
 # Module stylesheet: css/ copies for the Purchase pages' page-level links, root-level copies for the
 # application-level link (the hosted application keeps the root-level files).
 sf=A.APP/"shared-components"/"static-files.apx"
@@ -299,7 +305,7 @@ bar.add(A.entry("eval","Development only",10,page=1,icon="fa-flask"),
 A.write("shared-components/lists/navigation-bar.apx",A.render(bar))
 # Never permit original runtime packages or external execution in this edition.
 pages=list((A.APP/"pages").glob("*.apx"))
-assert len(pages)==84+5+sum(n not in DEV.READONLY for n in DEV.SPECS)+len(pur_pages)+len(inv_pages)+len(sal_pages),len(pages)
+assert len(pages)==84+5+sum(n not in DEV.READONLY for n in DEV.SPECS)+len(pur_pages)+len(inv_pages)+len(sal_pages)+len(fin_pages),len(pages)
 assert len({int(p.name.split("-")[0][1:]) for p in pages})==len(pages)
 for path in A.APP.rglob("*.apx"):
     raw=path.read_text()
