@@ -398,7 +398,7 @@ begin
   chk('Finance events written once to the outbox (COGS, invoice)',
       num('select count(*) from AFD_INTEGRATION_EVENTS where idempotency_key = ''SAL:INV:POST:' || inv || '''') = 1
       and num('select count(*) from AFD_INTEGRATION_EVENTS where idempotency_key = ''SAL:DLV:COGS:' || dl || '''') = 1
-      and num('select count(*) from AFD_INTEGRATION_EVENTS where source_doc_id = ' || inv || ' and status <> ''PENDING''') = 0);
+      and num('select count(*) from AFD_INTEGRATION_EVENTS where source_module = ''SALES'' and source_doc_type = ''SALES_INVOICE'' and source_doc_id = ' || inv || ' and status <> ''PENDING''') = 0);
   begin savepoint t; update AFD_SAL_INVOICES set total_amount = 1 where invoice_id = inv; chk('a posted invoice cannot be changed', false);
   exception when others then rollback to t; chk('a posted invoice cannot be changed', sqlcode = -20100, sqlerrm); end;
   x := AFD_SAL_BILL.einvoice_prepare(inv);
@@ -408,6 +408,32 @@ begin
       and num('select count(*) from AFD_SAL_GST_REQUESTS where request_id = ' || x || ' and dbms_lob.instr(payload, ''DEVELOPMENT PAYLOAD - NOT SUBMITTED'') > 0') = 1);
   begin savepoint t; AFD_SAL_BILL.einvoice_record(inv, 'NOT-AN-IRN', '1', trunc(sysdate)); chk('a malformed IRN is refused', false);
   exception when others then rollback to t; chk('a malformed IRN is refused', sqlcode = -20000, sqlerrm); end;
+  as_user('TS_DISP');
+  x := AFD_SAL_BILL.ewaybill_prepare(dl);
+  chk('an e-way bill payload without vehicle or transporter and distance fails validation and is not marked prepared',
+      str('select req_status from AFD_SAL_GST_REQUESTS where request_id = ' || x) = 'VALIDATION_FAILED'
+      and str('select eway_status from AFD_SAL_DELIVERIES where delivery_id = ' || dl) <> 'PREPARED');
+  begin savepoint t; AFD_SAL_BILL.ewaybill_record(dl, '123456789012', trunc(sysdate)); chk('an e-way bill number cannot be recorded before a valid payload', false);
+  exception when others then rollback to t; chk('an e-way bill number cannot be recorded before a valid payload', sqlcode = -20000, sqlerrm); end;
+  update AFD_SAL_DELIVERIES set vehicle_no = 'mh 12 ab 1234', distance_km = 150 where delivery_id = dl;
+  x := AFD_SAL_BILL.ewaybill_prepare(dl);
+  chk('a valid e-way bill payload is prepared as a development payload, with no e-way bill number',
+      str('select req_status from AFD_SAL_GST_REQUESTS where request_id = ' || x) = 'PREPARED'
+      and str('select eway_status from AFD_SAL_DELIVERIES where delivery_id = ' || dl) = 'PREPARED'
+      and str('select eway_bill_no from AFD_SAL_DELIVERIES where delivery_id = ' || dl) is null
+      and str('select vehicle_no from AFD_SAL_DELIVERIES where delivery_id = ' || dl) = 'MH12AB1234');
+  begin savepoint t; AFD_SAL_BILL.ewaybill_record(dl, 'EWB-1', trunc(sysdate)); chk('a malformed e-way bill number is refused', false);
+  exception when others then rollback to t; chk('a malformed e-way bill number is refused', sqlcode = -20000, sqlerrm); end;
+  begin savepoint t; AFD_SAL_BILL.ewaybill_record(dl, '123456789012', trunc(sysdate) + 1); chk('a future e-way bill date is refused', false);
+  exception when others then rollback to t; chk('a future e-way bill date is refused', sqlcode = -20000, sqlerrm); end;
+  begin savepoint t; update AFD_SAL_DELIVERIES set eway_bill_no = '123456789012' where delivery_id = dl; chk('the e-way bill number cannot be written directly', false);
+  exception when others then rollback to t; chk('the e-way bill number cannot be written directly', sqlcode = -20100, sqlerrm); end;
+  AFD_SAL_BILL.ewaybill_record(dl, '123456789012', trunc(sysdate));
+  chk('an e-way bill number obtained outside the system is recorded as manually recorded, and the delivery is then locked',
+      str('select eway_status || '':'' || eway_bill_no from AFD_SAL_DELIVERIES where delivery_id = ' || dl) = 'MANUALLY_RECORDED:123456789012'
+      and str('select req_status from AFD_SAL_GST_REQUESTS where request_id = ' || x) = 'MANUALLY_RECORDED');
+  begin savepoint t; update AFD_SAL_DELIVERIES set vehicle_no = 'MH12AB9999' where delivery_id = dl; chk('a delivery with a recorded e-way bill cannot be edited', false);
+  exception when others then rollback to t; chk('a delivery with a recorded e-way bill cannot be edited', sqlcode = -20100, sqlerrm); end;
 
   ---------------------------------------------------------------- W3
   section('W3 credit hold and override');

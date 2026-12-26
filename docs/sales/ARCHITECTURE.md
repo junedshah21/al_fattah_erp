@@ -20,7 +20,7 @@ Configuration, Purchase and Inventory foundations that are already installed. No
 | Print engine | AFD_PRINT (t_doc, render, templates in AFD_CFG_DOCUMENT_TEMPLATES) | Quotation, order confirmation, pick and packing lists, delivery challan, invoices, notes, return |
 | AI registry | AFD_AI (catalog, invoke; status NOT_CONNECTED), AFD_AI_TOOLS | Ten read-only Sales tools through a new provider AFD_SAL_AI |
 | Installer | tools/afgen/inventory_install.py (guarded DDL, invalid-object baseline and gate), A05–A08 and the offline component generator of INVENTORY-DEV-1.2 | Same structure: S00–S99 database scripts and A05–A08 APEX scripts |
-| UI | apexgen / apxw / purchase_pages helpers, application stylesheet `aferp-modules.css` (application-level CSS File URLs), PWA | Same helpers; Sales pages use only existing CSS classes, so the hosted stylesheet files do not change |
+| UI | apexgen / apxw / purchase_pages helpers, application stylesheet `aferp-modules.css` (application-level CSS File URLs), PWA | Same helpers. The module stylesheet `aferp-modules.css` (root level, loaded by the application CSS File URLs) keeps every INVENTORY-DEV-1.2 rule and adds 18 lines of Sales rules (credit badges, compact tables); the PWA settings of the application apply to the Sales pages unchanged |
 
 The hosted schema also contains old SALES_* tables of another application. Sales does not read, change or reuse
 them. Its objects all start with `AFD_SAL_`.
@@ -239,5 +239,7 @@ Sales pages are 20000–29999, native APEX components built with the shared gene
 - page 2 (Modules), with its Sales card now linked;
 - the Navigation Menu, with the Sales entries added.
 
-No application attributes, theme or stylesheet are imported. The Sales pages use only the existing
-`aferp-modules.css` classes.
+No application attributes, theme, authentication or CSS/JS File URLs are imported. The root-level static file
+`aferp-modules.css` gets new content: every INVENTORY-DEV-1.2 line unchanged, plus 18 lines of Sales rules (the
+packager refuses a stylesheet that drops an Inventory line). The owner replaces it in App Builder before the import
+(INSTALLATION.md step 7).
