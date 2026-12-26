@@ -36,6 +36,9 @@ create or replace package AFD_CORE authid definer as
   -- Shared masters (items, categories, warehouses, locations, unit conversions, ...): writable by an administrator
   -- of any installed module of the company (Purchase or Inventory), the installer, or the development owner.
   procedure check_master_access(p_company_id in number);
+  -- Ledger masters (chart of accounts, cost centres, projects, budgets): writable by a Purchase administrator (as
+  -- before) or a Finance administrator / financial controller of the company, the installer, or the development owner.
+  procedure check_ledger_master_access(p_company_id in number);
   -- Self-approval applies only when the company setting allows it AND nobody else holds the capability
   -- (or ADMIN) for the company: a single-user evaluation. As soon as a second approver exists, segregation
   -- of duties is enforced whatever the setting says.
@@ -209,6 +212,8 @@ create or replace package body AFD_CORE as
       execute immediate 'select max(' || p_column || ') from AFD_INV_SETTINGS where company_id = :c' into l using p_company_id;
     elsif upper(p_module) = 'SALES' then
       execute immediate 'select max(' || p_column || ') from AFD_SAL_SETTINGS where company_id = :c' into l using p_company_id;
+    elsif upper(p_module) = 'FINANCE' then
+      execute immediate 'select max(' || p_column || ') from AFD_FIN_SETTINGS where company_id = :c' into l using p_company_id;
     end if;
     return l;
   exception when others then
@@ -270,6 +275,17 @@ create or replace package body AFD_CORE as
     if not has_access(p_company_id, 'ADMIN', 'PURCHASE') and not has_access(p_company_id, 'ADMIN', 'INVENTORY')
        and not has_access(p_company_id, 'ADMIN', 'SALES') then
       raise_application_error(-20100, 'You are not authorized to change this data (administrator access required).');
+    end if;
+  end;
+
+  procedure check_ledger_master_access(p_company_id in number) is
+  begin
+    if p_company_id is null or is_installer then
+      return;
+    end if;
+    if not has_access(p_company_id, 'ADMIN', 'PURCHASE') and not has_access(p_company_id, 'ADMIN', 'FINANCE')
+       and not has_access(p_company_id, 'FIN_CONTROLLER', 'FINANCE') then
+      raise_application_error(-20100, 'You are not authorized to change this data (administrator or financial controller access required).');
     end if;
   end;
 
@@ -356,6 +372,8 @@ create or replace package body AFD_CORE as
       when 'SALES_ORDER' then 'SO-' when 'PICK_LIST' then 'PCK-' when 'DELIVERY_NOTE' then 'DC-'
       when 'SALES_INVOICE' then 'INV-' when 'SALES_RETURN' then 'SRN-' when 'CREDIT_NOTE' then 'CN-'
       when 'SALES_DEBIT_NOTE' then 'DN-' when 'CREDIT_REQUEST' then 'CRQ-' when 'CUSTOMER' then 'CUS-'
+      when 'JOURNAL' then 'JV-' when 'FIN_PAYMENT' then 'PV-' when 'FIN_RECEIPT' then 'RV-' when 'FIN_CONTRA' then 'CV-'
+      when 'PETTY_CASH' then 'PCV-' when 'FIXED_ASSET' then 'FA-'
       else substr(p_doc_type, 1, 4) || '-' end;
   end;
 
