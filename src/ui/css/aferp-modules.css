@@ -181,3 +181,15 @@ html.af-dark { --af-viz-1: #338ced; --af-viz-2: #e76624; }
 .af-bi-table-region .af-bi-table { width: 100%; max-width: 760px; }
 .af-bi-table th[scope="row"] { font-weight: 400; text-align: left; }
 .af-bi-chart .t-Region-body { padding-top: 4px; }
+
+/* ---- Help Centre and assistant (pages 70000-70999) ---- */
+.af-help-group { margin: 0 0 16px; }
+.af-help-group h2 { font-size: 1rem; margin: 0 0 8px; }
+.af-help-steps { margin: 8px 0 16px; padding-left: 1.4em; line-height: 1.6; }
+.af-help-article { max-width: 760px; }
+.af-assist-figure { font-size: 1.4rem; margin: 4px 0 8px; font-variant-numeric: tabular-nums; }
+.af-assist-source, .af-assist-status { color: var(--af-text-3); font-size: .85rem; margin-top: 8px; }
+.af-assist-table { max-width: 900px; }
+.af-assist-examples ul { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 4px 0 0; }
+.af-assist-examples a { display: inline-block; padding: 4px 10px; border: 1px solid var(--af-border); border-radius: 999px; text-decoration: none; }
+.af-assist-examples a:hover, .af-assist-examples a:focus-visible { border-color: var(--af-primary); }

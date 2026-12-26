@@ -38,6 +38,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = ROOT / "src" / "database" / "finance"
 # Business Intelligence (read-only AFD_BI package and views, phase G) installs with the Finance packages it reads.
 BI = ROOT / "src" / "database" / "analytics"
+# Help Centre and the deterministic assistant (AFD_ASSIST, phase H): read-only, installed after AFD_BI it reads.
+HELP = ROOT / "src" / "database" / "assistant"
 PUR = ROOT / "src" / "database" / "purchase"
 SCHEMA = PI.SCHEMA
 VERSION = "ERP-DEV-2.0"
@@ -451,7 +453,7 @@ end;
         body.append(II.guarded_any(s))
     files["F20_FINANCE_TABLES.sql"] = inline_baseline("".join(body), "F20") + RECOMPILE + gate("F20")
     files["F30_SHARED_INTEGRATION.sql"] = shared_integration() + gate("F30")
-    g = II.ordered([SRC / "packages", BI / "packages"])
+    g = II.ordered([SRC / "packages", BI / "packages", HELP / "packages"])
     files["F31_PACKAGES_AND_VIEWS.sql"] = (HEADER + need_baseline("F31") + "".join(g["spec"] + g["view"] + g["trigger"] + g["body"])
                                            + RECOMPILE + gate("F31"))
     files["F35_AUDIT_TRIGGERS.sql"] = HEADER + need_baseline("F35") + fin_triggers(tables) + RECOMPILE + gate("F35")
@@ -459,10 +461,10 @@ end;
         step = p.name[:3].upper()
         files[p.name.upper().replace(".SQL", ".sql")] = HEADER + need_baseline(step) + p.read_text() + gate(step)
     files["F50_SOURCE_INTEGRATION_CHECK.sql"] = integration_check()
-    for p in [*sorted((SRC / "tests").glob("*.sql")), *sorted((BI / "tests").glob("*.sql"))]:
+    for p in [*sorted((SRC / "tests").glob("*.sql")), *sorted((BI / "tests").glob("*.sql")), *sorted((HELP / "tests").glob("*.sql"))]:
         files[p.name.upper().replace(".SQL", ".sql")] = p.read_text()
     pkgs, views, trigs = [], [], []
-    for p in [*sorted((SRC / "packages").glob("*.sql")), *sorted((BI / "packages").glob("*.sql"))]:
+    for p in [*sorted((SRC / "packages").glob("*.sql")), *sorted((BI / "packages").glob("*.sql")), *sorted((HELP / "packages").glob("*.sql"))]:
         txt = p.read_text()
         pkgs += [n.upper() for n in re.findall(r"create or replace package body\s+(\w+)", txt, re.I)]
         views += [n.upper() for n in re.findall(r"create or replace (?:force )?view\s+(\w+)", txt, re.I)]

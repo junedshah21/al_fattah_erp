@@ -170,6 +170,40 @@ Companies with data used: AFSDEMO (posted sales 772,431.00; stock 475,840.00), A
 bars no longer lined up with the table. Gap filling, which caused the re-sort, is now switched off, and the test asserts
 the month order.
 
+## Help Centre and assistant tests (local, 2026-12-26)
+
+| Test | Result |
+|---|---|
+| `src/database/assistant/tests/H80_ASSIST_TESTS.sql` | `H80 SUMMARY: 59 passed, 0 failed` |
+| `tests/e2e/t_help.js` | `SUMMARY: 11 passed, 0 failed` |
+
+**H80** checks:
+- classification of 19 questions;
+- determinism: the same answer twice;
+- figures equal AFD_BI;
+- reports answer with a table and their source;
+- change requests are declined, and 10 business tables are unchanged (row count and row versions);
+- tool calls are logged on the PREVIEW channel without the question;
+- the ASSISTANT (language-model) channel is still refused;
+- HTML in questions and searches is escaped;
+- every article opens a page of App 165858, and every module has articles;
+- a user without access gets no figure and no report.
+
+**t_help.js** checks:
+- topics for all modules;
+- search, then the article, then its page opens;
+- the status text;
+- a figure answer (INR 772,431.00 = SAL_INVOICED_FYTD of AFSDEMO);
+- a report answer;
+- a how-to answer;
+- a declined change request;
+- an HTML injection attempt: escaped, no dialog;
+- example links;
+- no JavaScript errors.
+
+**Defect found during development:** "What are our receivables?" was answered as a how-to question. Only
+how/where/why questions now go to help.
+
 ## Defects found and fixed during these tests
 1. Default bank account lookup raised no-data-found when a company had no bank account (`having count(*) = 1` returns
    no row): payment requests failed. Fixed.

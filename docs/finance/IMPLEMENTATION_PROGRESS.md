@@ -12,7 +12,7 @@ apex.oracle.com), **owner accepted**. Nothing below is hosted verified.
 | F | Finance pages and reports | implemented (67 pages 50000–50999); tested locally in the browser (flow, crawl) |
 | B | global UI | not started |
 | G | dashboards, BI | implemented (7 pages 60000–60999, package AFD_BI); tested locally (B80 reconciliation, browser) |
-| H | Help Centre, Assistant | not started |
+| H | Help Centre, deterministic assistant | implemented (3 pages 70000–70999, package AFD_ASSIST, 35 help articles); tested locally (H80, browser) |
 | I | Private Signature 99 | not started |
 | J | regression, rehearsal, release | not started |
 
@@ -69,4 +69,18 @@ apex.oracle.com), **owner accepted**. Nothing below is hosted verified.
   additions only.
 - Next: Phase H (Help Centre and deterministic assistant, pages 70000+), then Phase B (global UI), Phase I (PS99,
   outside the public repository), Phase J (regression, rehearsal, release).
+
+## Phase H checkpoint
+- Package `AFD_ASSIST` (`src/database/assistant/packages/10_afd_assist.sql`) contains 35 task help articles (reviewed
+  source data) and the deterministic assistant. The assistant answers from:
+  - the AFD_BI metrics;
+  - the read-only tools of AFD_AI_TOOLS, through `AFD_AI.invoke` on the PREVIEW channel;
+  - the help articles.
+- The assistant declines requests to change data. No language model is called (the ASSISTANT channel stays refused
+  while nothing is connected), and the question text is not stored. Installed by F31, verified by F90.
+- Pages: Help Centre 70000, Help article 70001, Assistant 70100 (navigation "Help").
+- Doc: `docs/help/USER_GUIDANCE_COVERAGE.md` (generated from the package).
+- The 426 existing pages are still byte-identical to the 70bd97b build.
+- Open: Phase B places action buttons with their fields in the shared form regions (today they sit in the region
+  header area on filter and question forms).
 

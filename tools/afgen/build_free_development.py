@@ -14,6 +14,7 @@ import inventory_pages as INV
 import sales_pages as SAL
 import finance_pages as FIN
 import bi_pages as BI
+import help_pages as HELP
 from apxw import c,g
 A.ROOT=ROOT
 A.APP=ROOT/"apex"/"aferp-free-development"
@@ -285,6 +286,11 @@ bi_pages,bi_nav=BI.build(A,X)
 nav.add(A.entry("analytics","Analytics",280,page=60000,icon="fa-bar-chart"))
 for ident,label,seq,pid,parent,icon in bi_nav:
     nav.add(A.entry(ident,label,seq,page=pid,parent=parent,icon=icon))
+# Help Centre and the deterministic assistant (70000-70999): read-only pages over the AFD_ASSIST package.
+help_pages,help_nav=HELP.build(A,X)
+nav.add(A.entry("help","Help",290,page=70000,icon="fa-question-circle"))
+for ident,label,seq,pid,parent,icon in help_nav:
+    nav.add(A.entry(ident,label,seq,page=pid,parent=parent,icon=icon))
 # Module stylesheet: css/ copies for the Purchase pages' page-level links, root-level copies for the
 # application-level link (the hosted application keeps the root-level files).
 sf=A.APP/"shared-components"/"static-files.apx"
@@ -311,7 +317,7 @@ bar.add(A.entry("eval","Development only",10,page=1,icon="fa-flask"),
 A.write("shared-components/lists/navigation-bar.apx",A.render(bar))
 # Never permit original runtime packages or external execution in this edition.
 pages=list((A.APP/"pages").glob("*.apx"))
-assert len(pages)==84+5+sum(n not in DEV.READONLY for n in DEV.SPECS)+len(pur_pages)+len(inv_pages)+len(sal_pages)+len(fin_pages)+len(bi_pages),len(pages)
+assert len(pages)==84+5+sum(n not in DEV.READONLY for n in DEV.SPECS)+len(pur_pages)+len(inv_pages)+len(sal_pages)+len(fin_pages)+len(bi_pages)+len(help_pages),len(pages)
 assert len({int(p.name.split("-")[0][1:]) for p in pages})==len(pages)
 for path in A.APP.rglob("*.apx"):
     raw=path.read_text()
