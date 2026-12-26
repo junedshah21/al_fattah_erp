@@ -110,11 +110,55 @@ def head(title, desc, crumb=None, icon="fa-line-chart"):
 
 # No page-level stylesheet link: Sales pages use the module stylesheet that the application-level CSS File URLs load
 # (the root-level static file aferp-modules.css, as on the hosted application). See inventory_pages.APP_CSS_URL.
+# Capabilities a user needs for the Create / Save / Remove buttons of a page, the same as the database guards of the
+# table the page writes (the guards refuse the write anyway; the buttons are not offered to users who cannot use them).
+# The check is "the capability in at least one of the user's companies"; the guard checks the record's own company.
+_CAPS = {
+    "ADMIN": (20151, 20152, 20153, 20154, 20155, 20156, 20157, 20158, 20159, 20160, 20163, 20164, 20165, 20166, 20167, 20168,
+              20190, 20191, 20192, 20193, 20810, 20811),
+    "PRICING_MANAGER": (20201, 20202, 20203, 20205, 20206, 20207, 20208, 20209),
+    "CUSTOMER_MANAGER,SALES_REP": (20100, 20102, 20103, 20107),
+    "CUSTOMER_MANAGER": (20161, 20162),
+    "SALES_REP": (20300, 20302, 20304, 20310, 20312, 20314, 20320, 20322, 20324, 20400, 20402, 20408),
+    "SALES_REP,CUSTOMER_MANAGER,CREDIT_CONTROLLER": (20404, 20406),
+    "DISPATCHER": (20503, 20512, 20513, 20514, 20517),
+    "BILLING_CLERK": (20614,),
+    "SALES_REP,DISPATCHER": (20700, 20704),
+}
+PAGE_CAP = {pid: caps for caps, pids in _CAPS.items() for pid in pids}
+WRITE_BUTTONS = ("CREATE", "SAVE", "DELETE")
+
+
+def cap_expr(caps):
+    return "(" + " or ".join(f"AFD_SAL.company_ids_csv('{x}') is not null" for x in caps.split(",")) + ")"
+
+
+def gate_write_buttons(comp, expr):
+    """AND the capability expression into the condition of every Create / Save / Remove button of the page."""
+    n = 0
+    for m in comp.members:
+        if not hasattr(m, "kind"):
+            continue
+        if m.kind == "button" and m.props.get("buttonName") in WRITE_BUTTONS:
+            conds = [x for x in m.members if getattr(x, "name", None) == "serverSideCondition"]
+            if conds and conds[0].props.get("type") == "expression":
+                conds[0].props["plsqlExpression"] = f"({conds[0].props['plsqlExpression']}) and {expr}"
+            elif conds:
+                raise ValueError(f"button {m.ident}: unsupported condition type {conds[0].props.get('type')}")
+            else:
+                m.add(A.cond_expr(expr))
+            n += 1
+        n += gate_write_buttons(m, expr)
+    return n
+
+
 def page(pid, title, members, modal=False, width="840", template=None, onload=None):
     assert 20000 <= pid <= 29999, pid
     p = A.app_page(pid, title, f"SAL-{pid}", title, "AUTHENTICATED", group="workspace", members=[], modal=modal,
                    template=template, dialog_width=width, onload=onload)
     p.add(*[m for m in members if m is not None])
+    if pid in PAGE_CAP:
+        gate_write_buttons(p, cap_expr(PAGE_CAP[pid]))
     A.write_page(p)
     PAGES.append((pid, title))
     LAST[pid] = p
