@@ -169,3 +169,15 @@ html.af-dark .af-doc-summary div { background: #16263a; border-color: #33465a; }
 @media print {
   .af-fin-table thead th { position: static; }
 }
+
+/* ---- Business Intelligence (pages 60000-60999) ----
+   Chart series colours: categorical slots 1 and 2, validated (lightness, chroma, colour-vision separation) on the
+   light surface #FFFFFF and on the dark surface #101B2D; each mode has its own steps. Slot 2 is below 3:1 contrast on
+   the light surface, so every chart carries a table view of the same data. Read by the chart initialisation. */
+:root { --af-viz-1: #257de0; --af-viz-2: #f47230; }
+html.af-dark { --af-viz-1: #338ced; --af-viz-2: #e76624; }
+.af-bi-group { margin: 0 0 16px; }
+.af-bi-group h2 { font-size: 1rem; margin: 0 0 8px; }
+.af-bi-table-region .af-bi-table { width: 100%; max-width: 760px; }
+.af-bi-table th[scope="row"] { font-weight: 400; text-align: left; }
+.af-bi-chart .t-Region-body { padding-top: 4px; }

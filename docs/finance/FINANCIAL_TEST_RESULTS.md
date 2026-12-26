@@ -31,7 +31,7 @@ than the one they are built for).
 
 | Instance | Result |
 |---|---|
-| local | `SUMMARY: 166 passed, 0 failed, 9 skipped` |
+| local | `SUMMARY: 184 passed, 0 failed, 9 skipped` (re-run 2026-12-26 after the AFD_FIN_UI and bank-account currency changes) |
 | replica | `SUMMARY: 253 passed, 0 failed, 17 skipped` |
 
 Skips are honest: a check that needs a kind of source document the replayed company does not have (for example
@@ -112,6 +112,63 @@ has the INVENTORY-DEV-1.0 bodies of AFD_INV_PUR, AFD_INV_STOCK and AFD_INV_UI (s
 while the landed-cost overlap fix shipped in INVENTORY-DEV-1.2; AFD_CORE is identical in both schemas. On the first
 replica run the check before them ("overlap staged") also failed because the receipt-line id sequence was inside the
 range of committed Inventory line ids; it passes from the second run on.
+
+## Browser tests (local App 165858, 2026-12-26)
+
+Run against the locally imported application with Playwright (Chromium). Every run uses a fresh synthetic company,
+created by `tests/e2e/finance_browser_fixture.sql`.
+
+| Test | Result |
+|---|---|
+| `tests/e2e/t_finance_flow.js` | `SUMMARY: 24 passed, 0 failed` |
+| `tests/e2e/t_finance_crawl.js` (read-only) | `SUMMARY: 62 of 67 Finance pages opened, 0 with problems, 5 not reached` |
+
+**What the flow covers**
+- Setup and activation; bank account; manual journal; receipt and supplier advance; open items.
+- Trial balance (checked against hand-worked values); closing checklist; integration monitor.
+- Recurring template run twice: 1 journal posted, then 0.
+- Draft journal: an unbalanced submit is refused, then the line is removed.
+- Customer refund: settled against the receipt, then the settlement is undone (the item reopens at −5,000).
+- Fixed asset: category, asset, capitalisation (monthly depreciation 1,000), disposal.
+- Journal approval: the submitter cannot approve their own journal.
+- A closing finding with status OK cannot be waived.
+- Suspend Finance and activate it again.
+
+**Crawl coverage**
+- Of the 5 pages the crawl does not reach, 4 are opened by the flow: 50012, 50103, 50603, 50604.
+- Page 50502 is reached by neither test yet: an open gap.
+
+## Business Intelligence tests (local, 2026-12-26)
+
+| Test | Result |
+|---|---|
+| `src/database/analytics/tests/B80_BI_METRIC_TESTS.sql` (read-only) | `B80 SUMMARY: 306 passed, 0 failed` over 15 companies |
+| `tests/e2e/t_bi.js` with `tests/e2e/bi_expect.sql` | `SUMMARY: 10 passed, 0 failed` |
+
+**B80** recomputes every metric independently from the module tables. It also checks:
+- the current month of each chart equals the month-to-date metric;
+- the 12-month totals equal the source documents;
+- the stock charts add up to the stock value;
+- the Finance table view equals its datasets;
+- isolation: an unknown user sees no company, metric, tile or table;
+- only a simple item name is accepted in the dataset SQL.
+
+Companies with data used: AFSDEMO (posted sales 772,431.00; stock 475,840.00), AFPDEMO (open purchase orders
+321,300.00; stock 31,508.58) and a Finance QA company.
+
+**t_bi.js** opens all 7 pages. On each it checks:
+- no APEX or JavaScript error;
+- key-figure tiles are present;
+- every chart draws an SVG;
+- monthly tables have 12 rows, and the axis months match the table's calendar order;
+- every table total equals the database;
+- bars use the validated series colour, and the ratio of the two longest bars equals the ratio of their values (for
+  example 2.012 for the top two customers);
+- the dark theme switches to the dark colour steps.
+
+**Defect found and fixed:** with two series, the chart re-sorted the months alphabetically (Apr, Aug, Dec, …), so the
+bars no longer lined up with the table. Gap filling, which caused the re-sort, is now switched off, and the test asserts
+the month order.
 
 ## Defects found and fixed during these tests
 1. Default bank account lookup raised no-data-found when a company had no bank account (`having count(*) = 1` returns
