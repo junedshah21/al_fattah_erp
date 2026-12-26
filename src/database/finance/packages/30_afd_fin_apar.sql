@@ -403,9 +403,8 @@ create or replace package body AFD_FIN_APAR as
     l_id number; l_bank number;
   begin
     -- the default bank account of the currency, if there is exactly one; otherwise the cashier chooses
-    select max(bank_account_id) into l_bank from AFD_FIN_BANK_ACCOUNTS
-     where company_id = p_company_id and status = 'ACTIVE' and account_kind = 'BANK' and currency_code = upper(p_currency)
-    having count(*) = 1;
+    select case when count(*) = 1 then max(bank_account_id) end into l_bank from AFD_FIN_BANK_ACCOUNTS
+     where company_id = p_company_id and status = 'ACTIVE' and account_kind = 'BANK' and currency_code = upper(p_currency);
     AFD_FIN.enter;
     begin
       insert into AFD_FIN_VOUCHERS (company_id, voucher_type, purpose, voucher_date, bank_account_id, party_type, party_id, currency_code,

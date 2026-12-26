@@ -303,7 +303,8 @@ create or replace package body AFD_FIN as
     add('1300', 'Inventory', '1000', 'INVENTORY', 'ASSET', 'Y', 'INVENTORY', 'OPERATING', 'N', 'N', 'INVENTORY');
     add('1310', 'Inventory in transit', '1000', 'INVENTORY', 'ASSET', 'Y', 'INVENTORY', 'OPERATING', 'N', 'N', 'INVENTORY_IN_TRANSIT');
     add('1400', 'Input tax credit', '1000', 'GENERAL', 'ASSET', 'N');
-    add('1410', 'Input CGST', '1400', 'TAX_INPUT', 'ASSET', 'Y', 'TAX', 'OPERATING', 'N', 'Y', 'INPUT_TAX,INPUT_CGST');
+    add('1405', 'Input tax recoverable', '1400', 'TAX_INPUT', 'ASSET', 'Y', 'TAX', 'OPERATING', 'N', 'Y', 'INPUT_TAX');
+    add('1410', 'Input CGST', '1400', 'TAX_INPUT', 'ASSET', 'Y', 'TAX', 'OPERATING', 'N', 'Y', 'INPUT_CGST');
     add('1420', 'Input SGST / UTGST', '1400', 'TAX_INPUT', 'ASSET', 'Y', 'TAX', 'OPERATING', 'N', 'Y', 'INPUT_SGST');
     add('1430', 'Input IGST', '1400', 'TAX_INPUT', 'ASSET', 'Y', 'TAX', 'OPERATING', 'N', 'Y', 'INPUT_IGST');
     add('1440', 'Input cess', '1400', 'TAX_INPUT', 'ASSET', 'Y', 'TAX', 'OPERATING', 'N', 'Y', 'INPUT_CESS');
@@ -407,10 +408,11 @@ create or replace package body AFD_FIN as
     enter;
     begin
       update AFD_FIN_SETTINGS
-         set go_live_date = p_go_live_date, journal_approval = p_journal_approval, journal_approval_amount = p_journal_approval_amount,
-             voucher_approval = p_voucher_approval, voucher_approval_amount = p_voucher_approval_amount,
-             self_approval = p_self_approval, rounding_tolerance = p_rounding_tolerance, budget_control = p_budget_control,
-             match_days = p_match_days
+         set go_live_date = p_go_live_date, journal_approval = nvl(p_journal_approval, journal_approval),
+             journal_approval_amount = nvl(p_journal_approval_amount, 0),
+             voucher_approval = nvl(p_voucher_approval, voucher_approval), voucher_approval_amount = nvl(p_voucher_approval_amount, 0),
+             self_approval = nvl(p_self_approval, self_approval), rounding_tolerance = nvl(p_rounding_tolerance, rounding_tolerance),
+             budget_control = nvl(p_budget_control, budget_control), match_days = nvl(p_match_days, match_days)
        where company_id = p_company_id;
     exception when others then leave; raise;
     end;

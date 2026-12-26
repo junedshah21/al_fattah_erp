@@ -1,0 +1,126 @@
+# Financial test results (ERP-DEV-2.0)
+
+All results below were produced by the scripts named, on the stated instance, on 2026-12-26. Nothing here was run
+on the hosted application (apex.oracle.com): **not hosted verified, not owner accepted, not certified**.
+
+Instances: **local** = development schema WKSP_LABAIK (local Oracle 23ai Free, APEX 26.2.0); **replica** = disposable
+schema WKSP_HOSTSIM2, a copy of the hosted state with Purchase, Inventory and Sales installed through the
+release scripts.
+
+## Installation
+
+| Step | Local | Replica |
+|---|---|---|
+| F00 preflight | OK, 0 invalid objects | OK, 0 invalid objects |
+| F05 baseline | recorded, 0 unrelated invalid | recorded, 0 unrelated invalid |
+| F10 master extensions | 11 columns + 5 checks + 1 FK added; capability and class checks re-created as supersets | same |
+| F20 tables | 26 created | 26 created |
+| F30 shared AFD_CORE / AFD_AI + ledger-master triggers | gate OK | gate OK |
+| F31 packages and views | 6 packages, 13 views, 17 guard triggers; gate OK | gate OK |
+| F35 audit triggers | 50 enabled; gate OK | gate OK |
+| F40 reference data | 48 roles, 6 document types, component | same |
+| F50 source integration check | all columns and APIs present | same |
+| F90 verify | `RESULT: Finance database layer verified.` | same |
+
+The replica scripts are the release scripts with the schema name changed (they refuse to run in any schema other
+than the one they are built for).
+
+## Finance functional tests — F80
+
+`src/database/finance/tests/F80_FUNCTIONAL_TESTS.sql` (everything rolled back).
+
+| Instance | Result |
+|---|---|
+| local | `SUMMARY: 166 passed, 0 failed, 9 skipped` |
+| replica | `SUMMARY: 253 passed, 0 failed, 17 skipped` |
+
+Skips are honest: a check that needs a kind of source document the replayed company does not have (for example
+"sales invoice receivables" in a company without Sales invoices) is reported SKIP, not PASS.
+
+Part 1 (own fixtures, values worked out by hand):
+- setup: inactive before activation; activation needs a go-live date and every role mapped; template adds 70+
+  accounts once; go-live date immutable once active; 12 periods generated.
+- manual journals: balanced journal posts and is numbered JV-; unbalanced refused; receivables, bank and header
+  accounts refused in manual journals; viewer refused; direct update/delete/insert on ledger tables refused by the
+  guards; role catalogue installer-only; reversal nets to zero; a journal is reversed once; trial balance zero.
+- approval: journal waits; nothing posted while waiting; the preparer cannot approve; approved journal posts (2,500).
+- vouchers and bank: receipt 5,000 (Dr bank / Cr AR, open item −5,000); supplier advance 2,000; subledgers equal
+  control; statement +5,000 / −2,000 / −50 imported; statement not reaching its closing balance refused; auto match 2;
+  reconciliation difference 0 with −50 bank charges shown as not in the books; matched voucher cannot be reversed.
+- foreign currency: 100 USD received at 83 and refunded at 85 → both items settled, realised loss 200, USD bank ledger
+  −200; second allocation refused.
+- revaluation: open 100 USD advance at 84 → unrealised difference 100, reversal dated the next day; once per period.
+- fixed assets: 120,000 over 60 months → 2,000 a month, once per period; disposal at 115,000 → loss 3,000; asset
+  and accumulated depreciation cleared.
+- closing: checklist of a quiet period has no blocking finding; closed period refuses journals; accountant cannot
+  reopen; lock and reopen by the Finance administrator; year 2020 with rent 400 and income 1,000 closes profit 600 to
+  retained earnings, P&L accounts zero, year closed, its periods cannot be reopened.
+- recurring and accruals: recurring journal posted once when run twice; accrual reversed on its date.
+- isolation: another company's user sees no journals or ledger lines, cannot create journals or read the bank
+  reconciliation of the test company.
+
+Part 2 (replay of every company's existing business events, inside the rolled-back transaction):
+- go-live after the events → all HISTORICAL, nothing posted; preview keeps nothing; historical preview counts them;
+  an accountant cannot post a historical event; a controller posts one, once.
+- then every event replayed: no event failed or left pending; every journal balances; lines equal journal totals;
+  at most one journal per event; no journal from requisitions, orders or quotations; receivables and payables
+  subledgers equal their control accounts; **inventory accounts equal the stock ledger** (within 0.01 per document);
+  **GRNI subledger equals the GRNI account**; **cost of sales posted once** (COGS account = Sales dispatch cost −
+  return receipts); sales invoice receivables equal the invoice base totals; supplier invoice payables equal
+  total × rate; processing again posts nothing; a posted event cannot be processed again; source events acknowledged;
+  payment requests remain draft vouchers (nothing paid).
+
+Worked example (local company 25, supplier invoice PINV-2026-00036, 90 units at 3.40 EUR, rate 4, order price
+3.00 EUR):
+
+| Line | Expected (by hand) | Posted |
+|---|---|---|
+| Dr GRNI (clears the receipt valued 90 × 3.00 × 4) | 1,080.00 | 1,080.00 |
+| Dr input tax 15.30 EUR × 4 | 61.20 | 61.20 |
+| Dr price variance 90 × 0.40 × 4 | 144.00 | 144.00 |
+| Cr payables 321.30 EUR × 4 | 1,285.20 | 1,285.20 |
+
+Replay totals (local, development data): company 25 — 114 journals, debits = credits = 586,384.32, inventory
+accounts 31,508.58 against stock ledger 31,508.5846, GRNI 20,090 = GRNI subledger 20,090; company 290 — 31 journals,
+COGS 479,559.98 = dispatch cost 510,260 − return receipts 30,700.0001 (rounded per document), receivables
+744,937 = open items.
+
+## Concurrency — real parallel sessions
+
+`tests/db/fin_concurrency.sh affdb WKSP_HOSTSIM2 <password file>` (replica; leaves fixture company T_FINCONC_*):
+`SUMMARY: 9 passed, 0 failed`.
+
+1. 20 pending events processed by two sessions at once: 20 journals, none twice; commission 21,000 = 100 × (1 + … + 20).
+2. A failing handler leaves the event FAILED and no journal.
+3. The same voucher posted by two sessions: one journal, one open item.
+4. The same allocation by two sessions: one allocation, both items settled.
+5. The same recurring journal by two sessions: one journal.
+6. Depreciation by two sessions: one charge per asset, total 600.
+7. Integrity afterwards: every journal balances, trial balance zero, subledgers equal control accounts.
+
+## Regression of the other modules after the shared AFD_CORE change
+
+| Suite | Local | Replica |
+|---|---|---|
+| Purchase P80 | `173 passed, 0 failed` | `166 passed, 0 failed` |
+| Inventory I80 | `187 passed, 0 failed` | `185 passed, 2 failed` — see below |
+| Sales S80 | `161 passed, 0 failed` | `161 passed, 0 failed` |
+
+The two replica I80 failures ("landed cost capitalised on the receipt line's own remaining stock only", "native stock
+with the same line id keeps its cost") are **pre-existing and unrelated to Finance**: the replica WKSP_HOSTSIM2 still
+has the INVENTORY-DEV-1.0 bodies of AFD_INV_PUR, AFD_INV_STOCK and AFD_INV_UI (source differs from the repository),
+while the landed-cost overlap fix shipped in INVENTORY-DEV-1.2; AFD_CORE is identical in both schemas. On the first
+replica run the check before them ("overlap staged") also failed because the receipt-line id sequence was inside the
+range of committed Inventory line ids; it passes from the second run on.
+
+## Defects found and fixed during these tests
+1. Default bank account lookup raised no-data-found when a company had no bank account (`having count(*) = 1` returns
+   no row): payment requests failed. Fixed.
+2. Sales return receipts carry no source module in Inventory and were credited to consumption instead of COGS. Fixed
+   (rule R5).
+3. Period-end system journals were refused as "future dated". Fixed (rule G5).
+4. A draft journal could be created in a closed period. Fixed: refused at creation.
+5. The historical preview mixed an aggregate with scalar subqueries (ORA-00937). Fixed.
+6. Commission of the running month was dated at the month end (future) and failed. Fixed: dated at the approval date
+   while the month runs.
+7. Settings with an empty approval amount failed (NOT NULL). Fixed: empty means 0.

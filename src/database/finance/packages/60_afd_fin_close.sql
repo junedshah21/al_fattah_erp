@@ -94,7 +94,7 @@ create or replace package body AFD_FIN_CLOSE as
       from AFD_FIN_JOURNAL_LINES l join AFD_FIN_JOURNALS j on j.journal_id = l.journal_id
      where j.company_id = p.company_id and j.doc_status in ('POSTED','REVERSED') and j.journal_date <= p.end_date and l.role_code = 'INVENTORY';
     select nvl(sum(value_base), 0) into d2 from AFD_INV_LEDGER where company_id = p.company_id and posting_date <= p.end_date;
-    put_check(p, 'INVENTORY_RECONCILIATION', case when round(d - d2, 2) = 0 then 'OK' else 'WARNING' end,
+    put_check(p, 'INVENTORY_RECONCILIATION', case when abs(d - d2) <= AFD_FIN.settings(p.company_id).rounding_tolerance then 'OK' else 'WARNING' end,
               'Inventory accounts ' || d || ' / stock ledger ' || round(d2, 4) || ' (historical stock events posted only after review).');
     select count(*) into n from AFD_FIN_ASSETS a where a.company_id = p.company_id and a.asset_status = 'CAPITALISED'
        and a.capitalisation_date <= p.end_date and a.accumulated_dep < a.acquisition_cost - a.residual_value

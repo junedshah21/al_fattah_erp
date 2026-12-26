@@ -138,6 +138,16 @@ create or replace package body AFD_FIN_ENG as
   end;
 
   ---------------------------------------------------------------- Inventory
+  -- A stock issue or return belongs to a sale when it is the Sales dispatch issue or the Sales return receipt
+  -- (recorded by Sales in AFD_SAL_INV_LINKS): its value is cost of goods sold, never consumption.
+  function sales_linked(p_doc_id in number) return boolean is
+    n number;
+  begin
+    select count(*) into n from AFD_SAL_INV_LINKS
+     where inv_doc_id = p_doc_id and link_kind in ('ISSUE','RETURN_RECEIPT') and sales_doc_type in ('DELIVERY_NOTE','SALES_RETURN');
+    return n > 0;
+  end;
+
   function inv_offset_role(d in AFD_INV_DOCS%rowtype) return varchar2 is
     o AFD_INV_DOCS%rowtype;
   begin
@@ -145,11 +155,13 @@ create or replace package body AFD_FIN_ENG as
       select * into o from AFD_INV_DOCS where doc_id = d.reversal_of_doc_id;
       return inv_offset_role(o);
     end if;
+    if d.doc_type in ('MATERIAL_ISSUE','MATERIAL_RETURN') and (d.source_module = 'SALES' or sales_linked(d.doc_id)) then
+      return 'COGS';
+    end if;
     return case
       when d.doc_type = 'OPENING_STOCK' then 'OPENING_BALANCE_EQUITY'
       when d.doc_type = 'INV_GOODS_RECEIPT' and d.source_module = 'PURCHASE' then 'GRNI'
       when d.doc_type in ('INV_GOODS_RECEIPT','MATERIAL_RECEIPT') then 'STOCK_RECEIPT_CLEARING'
-      when d.doc_type in ('MATERIAL_ISSUE','MATERIAL_RETURN') and d.source_module = 'SALES' then 'COGS'
       when d.doc_type in ('MATERIAL_ISSUE','MATERIAL_RETURN') then 'STOCK_CONSUMPTION'
       when d.doc_type = 'SUPPLIER_RETURN' then 'GRNI'
       when d.doc_type in ('STOCK_TRANSFER','STOCK_RECLASSIFICATION','INTERNAL_MOVE','QUALITY_RELEASE') then 'NONE'
@@ -708,7 +720,8 @@ create or replace package body AFD_FIN_ENG as
        and json_value(x.payload, '$.rep_id' returning number) = l_rep and json_value(x.payload, '$.month') = l_month;
     l_delta := l_amt - l_done;
     if l_delta = 0 then r.status := 'NOT_APPLICABLE'; r.note := 'Commission for the month is already posted.'; return r; end if;
-    l_date := pdate(last_day(to_date(l_month, 'YYYY-MM')));
+    -- the commission belongs to its month: dated at the month end, or at the approval date while the month is running
+    l_date := pdate(least(last_day(to_date(l_month, 'YYYY-MM')), greatest(trunc(e.created_at), to_date(l_month, 'YYYY-MM'))));
     l_j := new_j(e, l_date, null, 1, substr('Sales commission ' || jstr(e.payload, 'rep_code') || ' ' || l_month, 1, 400));
     l_line := AFD_FIN_GL.line_signed(l_j, acct(e.company_id, 'COMMISSION_EXPENSE', l_date), l_delta, 'Commission ' || l_month, 'COMMISSION_EXPENSE');
     l_line := AFD_FIN_GL.line_signed(l_j, acct(e.company_id, 'COMMISSION_PAYABLE', l_date), -l_delta, 'Commission payable (not paid)', 'COMMISSION_PAYABLE');
@@ -915,17 +928,18 @@ create or replace package body AFD_FIN_ENG as
   end;
 
   function historical_preview(p_company_id in number) return clob is
-    l clob;
+    l clob; l_go date;
   begin
     AFD_FIN.assert_any(p_company_id, 'ACCOUNTANT,FIN_CONTROLLER');
-    select json_object('company_id' value p_company_id, 'go_live_date' value to_char(max(s.go_live_date), 'YYYY-MM-DD'),
+    select max(go_live_date) into l_go from AFD_FIN_SETTINGS where company_id = p_company_id;
+    select json_object('company_id' value p_company_id, 'go_live_date' value to_char(l_go, 'YYYY-MM-DD'),
              'historical_events' value (select count(*) from AFD_FIN_EVENT_LOG where company_id = p_company_id and fin_status = 'HISTORICAL'),
              'by_type' value (select json_arrayagg(json_object('event_type' value event_type, 'count' value cnt) order by event_type)
                                 from (select event_type, count(*) cnt from AFD_FIN_EVENT_LOG
                                        where company_id = p_company_id and fin_status = 'HISTORICAL' group by event_type)),
              'note' value 'Nothing is posted by this preview. Each historical event is posted only by historical_apply, after review.'
              returning clob)
-      into l from AFD_FIN_SETTINGS s where s.company_id = p_company_id;
+      into l from dual;
     return l;
   end;
 

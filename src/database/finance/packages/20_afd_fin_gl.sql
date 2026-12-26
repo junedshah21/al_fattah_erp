@@ -191,7 +191,10 @@ create or replace package body AFD_FIN_GL as
     n_dr pls_integer; n_cr pls_integer; l_diff number; l_txn number; l_id number; n pls_integer;
   begin
     AFD_FIN.assert_open(j.company_id, j.journal_date);
-    if j.journal_date > trunc(sysdate) + s.allow_future_days then
+    -- period-end system journals (revaluation, depreciation, closing) are dated at the period end; user journals and
+    -- business documents may not be dated beyond the allowed number of days ahead
+    if j.journal_date > trunc(sysdate) + s.allow_future_days
+       and not (j.journal_type in ('REVALUATION','DEPRECIATION','CLOSING') and j.journal_date = last_day(j.journal_date)) then
       AFD_CORE.fail('The journal date ' || to_char(j.journal_date, 'YYYY-MM-DD') || ' is in the future.');
     end if;
     select count(case when debit_base > 0 or debit > 0 then 1 end), count(case when credit_base > 0 or credit > 0 then 1 end)
@@ -325,6 +328,7 @@ create or replace package body AFD_FIN_GL as
     if p_auto_reverse_date is not null and (p_type <> 'ACCRUAL' or p_auto_reverse_date <= p_date) then
       AFD_CORE.fail('Only an accrual journal can be reversed automatically, on a date after the journal date.');
     end if;
+    if p_date is not null then AFD_FIN.assert_open(p_company_id, p_date); end if;
     AFD_CORE.claim_request(p_request_key, 'FIN_JOURNAL_CREATE');
     l_id := new_journal(p_company_id, p_type, p_date, nvl(p_currency, AFD_FIN.base_currency(p_company_id)), p_rate, p_description,
                         p_branch_id => p_branch_id, p_auto_reverse_date => p_auto_reverse_date);
