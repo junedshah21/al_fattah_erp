@@ -1,0 +1,1142 @@
+-- Al Fattah ERP — Sales & Distribution: per-page diagnostic of Application 165858 (READ ONLY).
+-- Runs in SQL Workshop > SQL Scripts or SQL*Plus/SQLcl as the parsing schema. Changes nothing: it only reads
+-- the APEX dictionary views and prints one line per page.
+--
+-- For every page it hashes ten component kinds by content (names, sequences, templates, sources, conditions;
+-- never internal ids, which differ between installations) and compares them with the repository builds:
+--   SIG   the page signature that A05 checks (region and process sources, item count)
+--   PAGE  page attributes            REG  regions          ITEM  items           BTN  buttons
+--   PROC  processes                  VAL  validations      DA    dynamic actions DAACT dynamic action steps
+--   COMP  computations               BR   branches
+-- Each kind is reported as <count>:<hash>. A page whose kinds all match is OK; a page that matches a documented
+-- earlier build (listed below) is OK with that build named; otherwise the differing kinds are named and the
+-- page's components of those kinds are listed (COMP lines) with the first 300 characters of their text, so the
+-- exact component can be identified against sql/A08_REFERENCE_COMPONENTS.txt.
+-- It also lists the application-level CSS File URLs and the static application files (name, size, hash).
+-- The expected values are generated from the reference builds by tools/afgen/sales_apex_expect.py.
+set serveroutput on size unlimited
+declare
+  c_app constant number := 165858;
+  c_list_all constant boolean := false;   -- true lists every component of every page (reference listing)
+  type t_txt is table of varchar2(4000) index by pls_integer;
+  type t_num is table of number index by varchar2(60);
+  type t_cmp is record (page_id number, kind varchar2(8), ckey varchar2(400), hash number, txt varchar2(400));
+  type t_cmps is table of t_cmp index by pls_integer;
+  e  t_txt;   -- expected per page (repository build of this release)
+  el t_txt;   -- label of the expectation
+  v  t_txt;   -- accepted earlier build of a page
+  vl t_txt;   -- its label
+  cnt t_num; hsh t_num; sig t_num;
+  comps t_cmps;
+  kinds constant varchar2(100) := 'PAGE REG ITEM BTN PROC VAL DA DAACT COMP BR';
+  l_alias varchar2(255); l_ver varchar2(30); l_pages number;
+  l_ok pls_integer := 0; l_var pls_integer := 0; l_diff pls_integer := 0; l_new pls_integer := 0;
+  l_miss pls_integer := 0; l_pending pls_integer := 0; l_upd pls_integer := 0;
+  l_act varchar2(4000); l_diffk varchar2(200); l_list varchar2(4000);
+  function hv(p varchar2) return number is
+  begin
+    return dbms_utility.get_hash_value(nvl(p, chr(1)), 0, 1073741824);
+  end;
+  -- Content hash of any text, in 8000-character chunks (order-sensitive).
+  function hc(p clob) return number is
+    l number := nvl(dbms_lob.getlength(p), 0); s number := 0; i pls_integer := 0;
+  begin
+    if l = 0 then return hv(null); end if;
+    while i * 8000 < l loop
+      s := s + hv(i || ':' || dbms_lob.substr(p, 8000, i * 8000 + 1));
+      i := i + 1;
+    end loop;
+    return mod(s, 1000000000000);
+  end;
+  -- Content hash of a binary file, in 2000-byte chunks.
+  function hb(p blob) return number is
+    l number := nvl(dbms_lob.getlength(p), 0); s number := 0; i pls_integer := 0;
+  begin
+    while i * 2000 < l loop
+      s := s + hv(i || ':' || rawtohex(dbms_lob.substr(p, 2000, i * 2000 + 1)));
+      i := i + 1;
+    end loop;
+    return mod(s, 1000000000000);
+  end;
+  procedure say(p varchar2) is begin dbms_output.put_line(p); end;
+  procedure add(p_page number, p_kind varchar2, p_key varchar2, p_desc clob, p_txt clob default null) is
+    k varchar2(60) := p_page || '|' || p_kind; x number := hc(p_desc); i pls_integer := comps.count + 1;
+  begin
+    if not cnt.exists(k) then cnt(k) := 0; hsh(k) := 0; end if;
+    cnt(k) := cnt(k) + 1;
+    hsh(k) := mod(hsh(k) + x, 1000000000000);
+    comps(i).page_id := p_page; comps(i).kind := p_kind; comps(i).ckey := substr(p_key, 1, 400); comps(i).hash := x;
+    comps(i).txt := substr(replace(replace(dbms_lob.substr(p_txt, 300, 1), chr(13), ''), chr(10), ' / '), 1, 300);
+  end;
+  function actual(p_page number) return varchar2 is
+    r varchar2(4000) := 'SIG=' || case when sig.exists(p_page) then sig(p_page) else 0 end;
+    w varchar2(10); k varchar2(60);
+  begin
+    for j in 1 .. 10 loop
+      w := regexp_substr(kinds, '[^ ]+', 1, j); k := p_page || '|' || w;
+      if cnt.exists(k) then r := r || ';' || w || '=' || cnt(k) || ':' || hsh(k); end if;
+    end loop;
+    return r;
+  end;
+  function part(p_text varchar2, p_kind varchar2) return varchar2 is
+  begin
+    return nvl(regexp_substr(';' || p_text || ';', ';' || p_kind || '=([^;]*);', 1, 1, null, 1), '0');
+  end;
+  function differing(p_act varchar2, p_exp varchar2) return varchar2 is
+    r varchar2(200); w varchar2(10);
+  begin
+    for j in 0 .. 10 loop
+      w := case when j = 0 then 'SIG' else regexp_substr(kinds, '[^ ]+', 1, j) end;
+      if part(p_act, w) <> part(p_exp, w) then r := r || case when r is not null then ',' end || w; end if;
+    end loop;
+    return r;
+  end;
+begin
+  -- BEGIN expected (generated by tools/afgen/sales_apex_expect.py; do not edit by hand)
+  e(0) := 'SIG=3311236763;PAGE=1:1035687598;REG=2:708598687'; el(0) := 'Configuration and platform page (Development 1.2 build)';
+  e(1) := 'SIG=1540617014;PAGE=1:208424239;REG=2:876042870'; el(1) := 'Configuration and platform page (Development 1.2 build)';
+  e(2) := 'SIG=4055596786;PAGE=1:754941506;REG=2:1463269569'; el(2) := 'Sales version (after the Sales import)';
+  e(1000) := 'SIG=286911757;PAGE=1:893004182;REG=2:2294778483'; el(1000) := 'Configuration and platform page (Development 1.2 build)';
+  e(1010) := 'SIG=3556646314;PAGE=1:781506737;REG=3:2216816205;BTN=1:1007175284;DA=1:821698589;DAACT=1:436616716'; el(1010) := 'Configuration and platform page (Development 1.2 build)';
+  e(1011) := 'SIG=1564465041;PAGE=1:200869572;REG=2:761491519;ITEM=20:9497282624;BTN=3:2367613253;PROC=3:1638197008;DA=1:502715135;DAACT=1:186358609'; el(1011) := 'Configuration and platform page (Development 1.2 build)';
+  e(1020) := 'SIG=3649529604;PAGE=1:660530096;REG=3:1146337575;BTN=1:542656281;DA=1:933943052;DAACT=1:188876240'; el(1020) := 'Configuration and platform page (Development 1.2 build)';
+  e(1021) := 'SIG=2066020305;PAGE=1:197157473;REG=2:1111239884;ITEM=21:11519581299;BTN=3:2863024459;PROC=3:2046471277;DA=1:502715135;DAACT=1:186358609'; el(1021) := 'Configuration and platform page (Development 1.2 build)';
+  e(1030) := 'SIG=1833961198;PAGE=1:284486424;REG=3:1856138179;BTN=1:86046500;DA=1:658170067;DAACT=1:385814867'; el(1030) := 'Configuration and platform page (Development 1.2 build)';
+  e(1031) := 'SIG=4262510415;PAGE=1:513985348;REG=2:832862425;ITEM=18:8755147970;BTN=3:1540841909;PROC=3:1499715332;DA=1:502715135;DAACT=1:186358609'; el(1031) := 'Configuration and platform page (Development 1.2 build)';
+  e(1040) := 'SIG=895704521;PAGE=1:303203428;REG=3:1838776909;BTN=1:435243112;DA=1:37252618;DAACT=1:535567391'; el(1040) := 'Configuration and platform page (Development 1.2 build)';
+  e(1041) := 'SIG=3717079204;PAGE=1:738062674;REG=2:1267471260;ITEM=8:4427610982;BTN=3:1869642114;PROC=3:1147785805;DA=1:502715135;DAACT=1:186358609'; el(1041) := 'Configuration and platform page (Development 1.2 build)';
+  e(1050) := 'SIG=3568690535;PAGE=1:130349444;REG=3:1705023815;BTN=1:428686606;DA=1:246531227;DAACT=1:24897182'; el(1050) := 'Configuration and platform page (Development 1.2 build)';
+  e(1051) := 'SIG=2567434743;PAGE=1:487706998;REG=2:503707188;ITEM=7:2790626309;BTN=3:1992856729;PROC=3:1602177151;DA=1:502715135;DAACT=1:186358609'; el(1051) := 'Configuration and platform page (Development 1.2 build)';
+  e(1060) := 'SIG=1114232729;PAGE=1:764244094;REG=2:1298754172'; el(1060) := 'Configuration and platform page (Development 1.2 build)';
+  e(1070) := 'SIG=1902998721;PAGE=1:891181180;REG=3:2484013301;BTN=1:1062034966;DA=1:621452300;DAACT=1:498934688'; el(1070) := 'Configuration and platform page (Development 1.2 build)';
+  e(1071) := 'SIG=3271823309;PAGE=1:696823412;REG=2:460083336;ITEM=6:2773437326;BTN=3:1798778906;PROC=3:943719782;DA=1:502715135;DAACT=1:186358609'; el(1071) := 'Configuration and platform page (Development 1.2 build)';
+  e(1080) := 'SIG=1239450645;PAGE=1:267808898;REG=3:1825745227;BTN=1:754497742;DA=1:9107546;DAACT=1:407761164'; el(1080) := 'Configuration and platform page (Development 1.2 build)';
+  e(1081) := 'SIG=4027771498;PAGE=1:918919813;REG=2:652040877;ITEM=8:4138767259;BTN=3:1681529903;PROC=3:1104886035;DA=1:502715135;DAACT=1:186358609'; el(1081) := 'Configuration and platform page (Development 1.2 build)';
+  e(1090) := 'SIG=3265360387;PAGE=1:553984075;REG=3:1254462391;BTN=1:968288202;DA=1:413139622;DAACT=1:1041250404'; el(1090) := 'Configuration and platform page (Development 1.2 build)';
+  e(1091) := 'SIG=2424233626;PAGE=1:1026050972;REG=2:700340185;ITEM=7:2540867323;BTN=3:1751600391;PROC=3:1092331293;DA=1:502715135;DAACT=1:186358609'; el(1091) := 'Configuration and platform page (Development 1.2 build)';
+  e(1095) := 'SIG=1421042182;PAGE=1:809117829;REG=3:1404253877;BTN=1:590905156;DA=1:756629477;DAACT=1:789390533'; el(1095) := 'Configuration and platform page (Development 1.2 build)';
+  e(1096) := 'SIG=3167291008;PAGE=1:6623290;REG=2:393671812;ITEM=6:3632966561;BTN=3:2676603413;PROC=3:1575244316;DA=1:502715135;DAACT=1:186358609'; el(1096) := 'Configuration and platform page (Development 1.2 build)';
+  e(1100) := 'SIG=2294664539;PAGE=1:708267730;REG=3:1237288128;BTN=1:832797920;DA=1:387462209;DAACT=1:55028536'; el(1100) := 'Configuration and platform page (Development 1.2 build)';
+  e(1101) := 'SIG=2767789169;PAGE=1:818427227;REG=2:645411081;ITEM=6:2846721394;BTN=3:1502496903;PROC=3:1887875072;DA=1:502715135;DAACT=1:186358609'; el(1101) := 'Configuration and platform page (Development 1.2 build)';
+  e(1110) := 'SIG=4119855600;PAGE=1:643757511;REG=2:743601171'; el(1110) := 'Configuration and platform page (Development 1.2 build)';
+  e(1120) := 'SIG=1628579017;PAGE=1:52731346;REG=3:1783171514;BTN=1:648218856;DA=1:581467549;DAACT=1:340757397'; el(1120) := 'Configuration and platform page (Development 1.2 build)';
+  e(1121) := 'SIG=2977462429;PAGE=1:466192442;REG=2:600749185;ITEM=10:4502467753;BTN=3:2268640312;PROC=3:1830842897;DA=1:502715135;DAACT=1:186358609'; el(1121) := 'Configuration and platform page (Development 1.2 build)';
+  e(1130) := 'SIG=1391784547;PAGE=1:250449220;REG=3:1144082606'; el(1130) := 'Configuration and platform page (Development 1.2 build)';
+  e(1140) := 'SIG=808324709;PAGE=1:983524125;REG=4:2196287352'; el(1140) := 'Configuration and platform page (Development 1.2 build)';
+  e(1150) := 'SIG=3655742733;PAGE=1:492040819;REG=3:1847596172;BTN=1:81896059;DA=1:460015525;DAACT=1:650519731'; el(1150) := 'Configuration and platform page (Development 1.2 build)';
+  e(1151) := 'SIG=80677217;PAGE=1:358049413;REG=2:1039307312;ITEM=6:2715221215;BTN=3:1744048384;PROC=3:2081610704;DA=1:502715135;DAACT=1:186358609'; el(1151) := 'Configuration and platform page (Development 1.2 build)';
+  e(1160) := 'SIG=4223708331;PAGE=1:219958755;REG=4:1207738938'; el(1160) := 'Configuration and platform page (Development 1.2 build)';
+  e(1170) := 'SIG=277672271;PAGE=1:842000788;REG=4:1924323368'; el(1170) := 'Configuration and platform page (Development 1.2 build)';
+  e(1180) := 'SIG=3547644293;PAGE=1:308285057;REG=4:1539340645'; el(1180) := 'Configuration and platform page (Development 1.2 build)';
+  e(1190) := 'SIG=1586890242;PAGE=1:274440460;REG=3:1922321731;BTN=1:433404691;DA=1:58789947;DAACT=1:445659363'; el(1190) := 'Configuration and platform page (Development 1.2 build)';
+  e(1191) := 'SIG=2656694353;PAGE=1:9728680;REG=2:707319385;ITEM=10:5195561389;BTN=3:2112982004;PROC=3:1301557473;DA=1:502715135;DAACT=1:186358609'; el(1191) := 'Configuration and platform page (Development 1.2 build)';
+  e(1200) := 'SIG=888628908;PAGE=1:228744286;REG=3:2161485379;BTN=1:373346750;DA=1:963441276;DAACT=1:373693584'; el(1200) := 'Configuration and platform page (Development 1.2 build)';
+  e(1201) := 'SIG=1078036160;PAGE=1:805990266;REG=2:528501882;ITEM=12:4652246531;BTN=3:1512664757;PROC=3:801829790;DA=1:502715135;DAACT=1:186358609'; el(1201) := 'Configuration and platform page (Development 1.2 build)';
+  e(1210) := 'SIG=1061449420;PAGE=1:798665813;REG=3:792367120;BTN=1:473452949;DA=1:716147457;DAACT=1:138169663'; el(1210) := 'Configuration and platform page (Development 1.2 build)';
+  e(1211) := 'SIG=4064839302;PAGE=1:412276504;REG=2:323453812;ITEM=10:6824268698;BTN=3:2174461237;PROC=3:2018246162;DA=1:502715135;DAACT=1:186358609'; el(1211) := 'Configuration and platform page (Development 1.2 build)';
+  e(1220) := 'SIG=483664308;PAGE=1:267204164;REG=4:1870752500'; el(1220) := 'Configuration and platform page (Development 1.2 build)';
+  e(1230) := 'SIG=2653053870;PAGE=1:1072656879;REG=4:2251805322'; el(1230) := 'Configuration and platform page (Development 1.2 build)';
+  e(1240) := 'SIG=2817944541;PAGE=1:767696104;REG=3:1423027988;BTN=1:30994622;DA=1:238247089;DAACT=1:1068868835'; el(1240) := 'Configuration and platform page (Development 1.2 build)';
+  e(1241) := 'SIG=3407406157;PAGE=1:852029663;REG=2:479141598;ITEM=11:7216006887;BTN=3:1869888948;PROC=3:1800711563;DA=1:502715135;DAACT=1:186358609'; el(1241) := 'Configuration and platform page (Development 1.2 build)';
+  e(1250) := 'SIG=1132934968;PAGE=1:249022371;REG=3:1427870793;BTN=1:671136972;DA=1:681724581;DAACT=1:865386964'; el(1250) := 'Configuration and platform page (Development 1.2 build)';
+  e(1251) := 'SIG=821984841;PAGE=1:614978087;REG=2:467137039;ITEM=7:4502137769;BTN=3:1480487279;PROC=3:1475532440;DA=1:502715135;DAACT=1:186358609'; el(1251) := 'Configuration and platform page (Development 1.2 build)';
+  e(1260) := 'SIG=4142126284;PAGE=1:1018427902;REG=3:899135797;BTN=1:527474743;DA=1:234930582;DAACT=1:712040760'; el(1260) := 'Configuration and platform page (Development 1.2 build)';
+  e(1261) := 'SIG=2360825351;PAGE=1:542617268;REG=2:476484148;ITEM=8:3982092705;BTN=3:1665987489;PROC=3:662972119;DA=1:502715135;DAACT=1:186358609'; el(1261) := 'Configuration and platform page (Development 1.2 build)';
+  e(1270) := 'SIG=677517553;PAGE=1:329616808;REG=3:2258402012;BTN=1:897367223;DA=1:657452330;DAACT=1:540258764'; el(1270) := 'Configuration and platform page (Development 1.2 build)';
+  e(1271) := 'SIG=2323853297;PAGE=1:557454725;REG=2:711179925;ITEM=11:6310935244;BTN=3:2259183738;PROC=3:1256455091;DA=1:502715135;DAACT=1:186358609'; el(1271) := 'Configuration and platform page (Development 1.2 build)';
+  e(1280) := 'SIG=2512832693;PAGE=1:381935010;REG=3:1217683649;BTN=1:617072957;DA=1:867214338;DAACT=1:791508748'; el(1280) := 'Configuration and platform page (Development 1.2 build)';
+  e(1281) := 'SIG=2841675422;PAGE=1:1046397283;REG=2:451233799;ITEM=9:4862862055;BTN=3:1606236658;PROC=3:2327248351;DA=1:502715135;DAACT=1:186358609'; el(1281) := 'Configuration and platform page (Development 1.2 build)';
+  e(1290) := 'SIG=2690234919;PAGE=1:827862067;REG=3:1996114345;BTN=1:109600962;DA=1:833817654;DAACT=1:273075738'; el(1290) := 'Configuration and platform page (Development 1.2 build)';
+  e(1291) := 'SIG=4233155479;PAGE=1:450357708;REG=2:589325661;ITEM=7:3334492816;BTN=3:1730430918;PROC=3:1489504149;DA=1:502715135;DAACT=1:186358609'; el(1291) := 'Configuration and platform page (Development 1.2 build)';
+  e(1300) := 'SIG=1749720729;PAGE=1:1044884510;REG=4:2809134642'; el(1300) := 'Configuration and platform page (Development 1.2 build)';
+  e(1310) := 'SIG=1771970323;PAGE=1:111807739;REG=4:2226453189'; el(1310) := 'Configuration and platform page (Development 1.2 build)';
+  e(1320) := 'SIG=1196386718;PAGE=1:57993236;REG=4:1169958288'; el(1320) := 'Configuration and platform page (Development 1.2 build)';
+  e(1330) := 'SIG=3521980037;PAGE=1:781658166;REG=3:1480563226;BTN=1:511020421;DA=1:193686997;DAACT=1:1039007822'; el(1330) := 'Configuration and platform page (Development 1.2 build)';
+  e(1331) := 'SIG=763032452;PAGE=1:874111764;REG=2:914495051;ITEM=11:4723923238;BTN=3:2449863138;PROC=3:1636336837;DA=1:502715135;DAACT=1:186358609'; el(1331) := 'Configuration and platform page (Development 1.2 build)';
+  e(1340) := 'SIG=241862190;PAGE=1:94085971;REG=3:1542785893;BTN=1:889653427;DA=1:286809979;DAACT=1:166114400'; el(1340) := 'Configuration and platform page (Development 1.2 build)';
+  e(1341) := 'SIG=4173865220;PAGE=1:565645873;REG=2:641964362;ITEM=12:5813657054;BTN=3:1565406577;PROC=3:956450137;DA=1:502715135;DAACT=1:186358609'; el(1341) := 'Configuration and platform page (Development 1.2 build)';
+  e(1350) := 'SIG=4178909083;PAGE=1:275213101;REG=4:2679477949'; el(1350) := 'Configuration and platform page (Development 1.2 build)';
+  e(1360) := 'SIG=4042839526;PAGE=1:513223027;REG=3:2278645529;BTN=1:973391030;DA=1:630863570;DAACT=1:852887318'; el(1360) := 'Configuration and platform page (Development 1.2 build)';
+  e(1361) := 'SIG=4252815220;PAGE=1:1022392701;REG=2:558502090;ITEM=12:6897445881;BTN=3:1390411909;PROC=3:1891912089;DA=1:502715135;DAACT=1:186358609'; el(1361) := 'Configuration and platform page (Development 1.2 build)';
+  e(1370) := 'SIG=1728560005;PAGE=1:244634207;REG=4:2353763200'; el(1370) := 'Configuration and platform page (Development 1.2 build)';
+  e(1380) := 'SIG=1660459019;PAGE=1:489264857;REG=4:2422791324'; el(1380) := 'Configuration and platform page (Development 1.2 build)';
+  e(1390) := 'SIG=3694712959;PAGE=1:1049025383;REG=3:980874911'; el(1390) := 'Configuration and platform page (Development 1.2 build)';
+  e(1400) := 'SIG=782841399;PAGE=1:991632437;REG=4:962591678'; el(1400) := 'Configuration and platform page (Development 1.2 build)';
+  e(1410) := 'SIG=1821736639;PAGE=1:627427541;REG=3:1403532299'; el(1410) := 'Configuration and platform page (Development 1.2 build)';
+  e(1420) := 'SIG=649069894;PAGE=1:364340144;REG=4:1311931446'; el(1420) := 'Configuration and platform page (Development 1.2 build)';
+  e(1430) := 'SIG=2518530486;PAGE=1:889448893;REG=4:2106363446'; el(1430) := 'Configuration and platform page (Development 1.2 build)';
+  e(1440) := 'SIG=295838592;PAGE=1:923067937;REG=4:2545802851'; el(1440) := 'Configuration and platform page (Development 1.2 build)';
+  e(1450) := 'SIG=2024658279;PAGE=1:893225022;REG=4:2156718778'; el(1450) := 'Configuration and platform page (Development 1.2 build)';
+  e(1460) := 'SIG=2731526545;PAGE=1:826536120;REG=4:2263014459'; el(1460) := 'Configuration and platform page (Development 1.2 build)';
+  e(1470) := 'SIG=652121671;PAGE=1:836600713;REG=3:2302820862'; el(1470) := 'Configuration and platform page (Development 1.2 build)';
+  e(1480) := 'SIG=3703350947;PAGE=1:1026852952;REG=3:1512925675'; el(1480) := 'Configuration and platform page (Development 1.2 build)';
+  e(1490) := 'SIG=1130212987;PAGE=1:891617076;REG=4:2134839831'; el(1490) := 'Configuration and platform page (Development 1.2 build)';
+  e(1500) := 'SIG=124161138;PAGE=1:487917155;REG=3:2382838402'; el(1500) := 'Configuration and platform page (Development 1.2 build)';
+  e(1510) := 'SIG=4024389685;PAGE=1:271470308;REG=3:1458558577'; el(1510) := 'Configuration and platform page (Development 1.2 build)';
+  e(1520) := 'SIG=2209961275;PAGE=1:206508798;REG=3:1630475501'; el(1520) := 'Configuration and platform page (Development 1.2 build)';
+  e(1530) := 'SIG=2971994455;PAGE=1:936007538;REG=3:1902059780'; el(1530) := 'Configuration and platform page (Development 1.2 build)';
+  e(1540) := 'SIG=4272511502;PAGE=1:916565525;REG=3:1701880129'; el(1540) := 'Configuration and platform page (Development 1.2 build)';
+  e(1550) := 'SIG=675375082;PAGE=1:776695514;REG=3:817756104'; el(1550) := 'Configuration and platform page (Development 1.2 build)';
+  e(1560) := 'SIG=1446483299;PAGE=1:819998313;REG=4:3365372966'; el(1560) := 'Configuration and platform page (Development 1.2 build)';
+  e(1570) := 'SIG=2698751784;PAGE=1:168079812;REG=4:1311542641'; el(1570) := 'Configuration and platform page (Development 1.2 build)';
+  e(1600) := 'SIG=525840099;PAGE=1:384375363;REG=2:1231935648'; el(1600) := 'Configuration and platform page (Development 1.2 build)';
+  e(1610) := 'SIG=3011849670;PAGE=1:647713506;REG=2:1489907387'; el(1610) := 'Configuration and platform page (Development 1.2 build)';
+  e(1620) := 'SIG=3799567014;PAGE=1:874372437;REG=2:1664482753'; el(1620) := 'Configuration and platform page (Development 1.2 build)';
+  e(1630) := 'SIG=1678979917;PAGE=1:606851529;REG=2:1561236330'; el(1630) := 'Configuration and platform page (Development 1.2 build)';
+  e(8000) := 'SIG=24645912;PAGE=1:858012498;REG=2:544854436'; el(8000) := 'Configuration and platform page (Development 1.2 build)';
+  e(8010) := 'SIG=1885909411;PAGE=1:188219755;REG=2:983115309'; el(8010) := 'Configuration and platform page (Development 1.2 build)';
+  e(8020) := 'SIG=3128367203;PAGE=1:271404068;REG=2:1753310268'; el(8020) := 'Configuration and platform page (Development 1.2 build)';
+  e(8030) := 'SIG=2107702693;PAGE=1:202631981;REG=2:1006141585'; el(8030) := 'Configuration and platform page (Development 1.2 build)';
+  e(8040) := 'SIG=2860535367;PAGE=1:327016884;REG=2:880689279'; el(8040) := 'Configuration and platform page (Development 1.2 build)';
+  e(8050) := 'SIG=3798715561;PAGE=1:632523994;REG=2:903722226'; el(8050) := 'Configuration and platform page (Development 1.2 build)';
+  e(8060) := 'SIG=3740814816;PAGE=1:548071592;REG=2:1218764960'; el(8060) := 'Configuration and platform page (Development 1.2 build)';
+  e(8070) := 'SIG=3366934482;PAGE=1:438482493;REG=2:1702455718'; el(8070) := 'Configuration and platform page (Development 1.2 build)';
+  e(8080) := 'SIG=969645305;PAGE=1:948617064;REG=2:417966445'; el(8080) := 'Configuration and platform page (Development 1.2 build)';
+  e(8090) := 'SIG=4187105090;PAGE=1:628271215;REG=2:1160658702'; el(8090) := 'Configuration and platform page (Development 1.2 build)';
+  e(8100) := 'SIG=866851823;PAGE=1:124171225;REG=2:889421940'; el(8100) := 'Configuration and platform page (Development 1.2 build)';
+  e(8110) := 'SIG=2366146350;PAGE=1:949430132;REG=2:1008144413'; el(8110) := 'Configuration and platform page (Development 1.2 build)';
+  e(8120) := 'SIG=3238871181;PAGE=1:324483301;REG=2:832750857'; el(8120) := 'Configuration and platform page (Development 1.2 build)';
+  e(8130) := 'SIG=4190176179;PAGE=1:299788981;REG=2:1119018180'; el(8130) := 'Configuration and platform page (Development 1.2 build)';
+  e(8140) := 'SIG=1315535919;PAGE=1:533533623;REG=2:1209444989'; el(8140) := 'Configuration and platform page (Development 1.2 build)';
+  e(8150) := 'SIG=3567195849;PAGE=1:103716097;REG=2:1163631587'; el(8150) := 'Configuration and platform page (Development 1.2 build)';
+  e(8160) := 'SIG=700964740;PAGE=1:1030661133;REG=2:754707320'; el(8160) := 'Configuration and platform page (Development 1.2 build)';
+  e(8170) := 'SIG=760042086;PAGE=1:737450160;REG=2:1042566856'; el(8170) := 'Configuration and platform page (Development 1.2 build)';
+  e(8180) := 'SIG=1799758266;PAGE=1:50807576;REG=2:1509220618'; el(8180) := 'Configuration and platform page (Development 1.2 build)';
+  e(8190) := 'SIG=3258281606;PAGE=1:28733021;REG=2:516169988'; el(8190) := 'Configuration and platform page (Development 1.2 build)';
+  e(8200) := 'SIG=2750452170;PAGE=1:157178338;REG=2:1660634436'; el(8200) := 'Configuration and platform page (Development 1.2 build)';
+  e(9000) := 'SIG=2254101711;PAGE=1:348602636;REG=2:635338066'; el(9000) := 'Configuration and platform page (Development 1.2 build)';
+  e(9999) := 'SIG=3512875373;PAGE=1:368525173;REG=3:1850019348;ITEM=2:1745499897;BTN=1:757959807;PROC=1:669440064'; el(9999) := 'Configuration and platform page (Development 1.2 build)';
+  e(20000) := 'SIG=1889802616;PAGE=1:497236083;REG=3:1405578025'; el(20000) := 'SALES-DEV-1.0 page';
+  e(20001) := 'SIG=2953551260;PAGE=1:505438478;REG=4:2164186436;ITEM=2:475871299;BTN=1:786077625;PROC=1:590256380;DA=1:269487226;DAACT=1:691992749;BR=1:677664384'; el(20001) := 'SALES-DEV-1.0 page';
+  e(20050) := 'SIG=1221848570;PAGE=1:615334687;REG=2:761956812;DA=1:248027304;DAACT=1:616251719'; el(20050) := 'SALES-DEV-1.0 page';
+  e(20051) := 'SIG=1819129205;PAGE=1:775946616;REG=3:1634725754;ITEM=3:1914739077;BTN=3:2205178371;PROC=4:1963685433;DA=1:502715135;DAACT=1:186358609'; el(20051) := 'SALES-DEV-1.0 page';
+  e(20060) := 'SIG=1560998883;PAGE=1:246514109;REG=2:1139353312'; el(20060) := 'SALES-DEV-1.0 page';
+  e(20100) := 'SIG=2467875147;PAGE=1:1061736743;REG=2:1311661859;BTN=1:14926935'; el(20100) := 'SALES-DEV-1.0 page';
+  e(20101) := 'SIG=1036597459;PAGE=1:536533985;REG=12:5672006915;ITEM=34:21086673262;BTN=13:8125944759;PROC=9:4577564659;DA=4:3240998515;DAACT=4:1510164416;BR=1:80606761'; el(20101) := 'SALES-DEV-1.0 page';
+  e(20102) := 'SIG=810644877;PAGE=1:852949055;REG=3:1164895164;ITEM=15:11312973772;BTN=3:1785963425;PROC=4:1821165865;DA=1:502715135;DAACT=1:186358609'; el(20102) := 'SALES-DEV-1.0 page';
+  e(20103) := 'SIG=1900510761;PAGE=1:888700782;REG=2:1206923426;ITEM=9:5872219306;BTN=4:2298785471;PROC=4:2492892884;DA=1:502715135;DAACT=1:186358609'; el(20103) := 'SALES-DEV-1.0 page';
+  e(20104) := 'SIG=4259781612;PAGE=1:163172884;REG=2:714142595;ITEM=6:2357766885;BTN=2:971308711;PROC=2:1089555332;VAL=1:295618579;DA=1:502715135;DAACT=1:186358609'; el(20104) := 'SALES-DEV-1.0 page';
+  e(20105) := 'SIG=944070385;PAGE=1:95604022;REG=1:956590261;ITEM=1:902712442;PROC=1:74285098'; el(20105) := 'SALES-DEV-1.0 page';
+  e(20106) := 'SIG=3337552393;PAGE=1:634330095;REG=3:1119927743;ITEM=6:3844883523;BTN=2:1788139171;PROC=3:2672618502;DA=1:502715135;DAACT=1:186358609'; el(20106) := 'SALES-DEV-1.0 page';
+  e(20107) := 'SIG=1585038971;PAGE=1:451721442;REG=2:1236855021;ITEM=10:5937456889;BTN=1:244151968;PROC=2:1121323895;BR=1:106360249'; el(20107) := 'SALES-DEV-1.0 page';
+  e(20150) := 'SIG=2340672426;PAGE=1:679771586;REG=2:1184970421'; el(20150) := 'SALES-DEV-1.0 page';
+  e(20151) := 'SIG=2405146853;PAGE=1:16642403;REG=2:1102957907;BTN=1:184121349;DA=1:297527549;DAACT=1:77045230'; el(20151) := 'SALES-DEV-1.0 page';
+  e(20152) := 'SIG=2759199987;PAGE=1:522487849;REG=2:299014423;ITEM=7:4710612605;BTN=3:1023328311;PROC=3:1633316632;DA=1:502715135;DAACT=1:186358609'; el(20152) := 'SALES-DEV-1.0 page';
+  e(20153) := 'SIG=1495717525;PAGE=1:360436790;REG=2:1435095780;BTN=1:711480421;DA=1:727816334;DAACT=1:621850957'; el(20153) := 'SALES-DEV-1.0 page';
+  e(20154) := 'SIG=4123213270;PAGE=1:905573600;REG=2:1049675018;ITEM=7:4615762845;BTN=3:1913892546;PROC=3:1616216571;DA=1:502715135;DAACT=1:186358609'; el(20154) := 'SALES-DEV-1.0 page';
+  e(20155) := 'SIG=298940808;PAGE=1:769057847;REG=2:1950124765;BTN=1:434037251;DA=1:547574304;DAACT=1:918866570'; el(20155) := 'SALES-DEV-1.0 page';
+  e(20156) := 'SIG=2113435093;PAGE=1:967489574;REG=2:502442579;ITEM=8:5773459482;BTN=3:2065555819;PROC=3:1041183804;DA=1:502715135;DAACT=1:186358609'; el(20156) := 'SALES-DEV-1.0 page';
+  e(20157) := 'SIG=376373756;PAGE=1:865245805;REG=2:681925419;BTN=1:952051665;DA=1:606648433;DAACT=1:621889369'; el(20157) := 'SALES-DEV-1.0 page';
+  e(20158) := 'SIG=3446423426;PAGE=1:927258954;REG=2:1271278740;ITEM=12:6429423048;BTN=3:2664131014;PROC=4:2038191120;DA=1:502715135;DAACT=1:186358609'; el(20158) := 'SALES-DEV-1.0 page';
+  e(20159) := 'SIG=1669159847;PAGE=1:113169823;REG=2:1474280982;BTN=1:1066606441;DA=1:811266908;DAACT=1:759371542'; el(20159) := 'SALES-DEV-1.0 page';
+  e(20160) := 'SIG=3075312475;PAGE=1:542736864;REG=2:1095619611;ITEM=8:3183991433;BTN=3:2570581186;PROC=3:1718975774;DA=1:502715135;DAACT=1:186358609'; el(20160) := 'SALES-DEV-1.0 page';
+  e(20161) := 'SIG=238970594;PAGE=1:427894444;REG=2:1491195773;BTN=1:219991908;DA=1:510405742;DAACT=1:789812636'; el(20161) := 'SALES-DEV-1.0 page';
+  e(20162) := 'SIG=2086172317;PAGE=1:1027930354;REG=2:280418065;ITEM=7:5766376158;BTN=4:2283774004;PROC=3:901623594;DA=1:502715135;DAACT=1:186358609'; el(20162) := 'SALES-DEV-1.0 page';
+  e(20163) := 'SIG=3546414029;PAGE=1:1036586127;REG=2:1472024912;BTN=1:978418975;DA=1:337667996;DAACT=1:765789309'; el(20163) := 'SALES-DEV-1.0 page';
+  e(20164) := 'SIG=4281696575;PAGE=1:217599288;REG=2:372133277;ITEM=6:2634081295;BTN=3:1658854989;PROC=3:1898517860;DA=1:502715135;DAACT=1:186358609'; el(20164) := 'SALES-DEV-1.0 page';
+  e(20165) := 'SIG=1462197750;PAGE=1:689154904;REG=2:1524724898;BTN=1:900241752;DA=1:550450222;DAACT=1:49256937'; el(20165) := 'SALES-DEV-1.0 page';
+  e(20166) := 'SIG=2604411768;PAGE=1:257225762;REG=2:502250593;ITEM=8:4741547159;BTN=3:1711693718;PROC=3:817299200;DA=1:502715135;DAACT=1:186358609'; el(20166) := 'SALES-DEV-1.0 page';
+  e(20167) := 'SIG=786662048;PAGE=1:446168598;REG=2:908908121;BTN=1:982095368;DA=1:624602364;DAACT=1:553899937'; el(20167) := 'SALES-DEV-1.0 page';
+  e(20168) := 'SIG=3834824952;PAGE=1:167572224;REG=2:874760734;ITEM=16:8885112685;BTN=3:1272707691;PROC=3:2224715306;DA=1:502715135;DAACT=1:186358609'; el(20168) := 'SALES-DEV-1.0 page';
+  e(20190) := 'SIG=2649460948;PAGE=1:165153626;REG=2:1400733755;BTN=1:737281128;PROC=1:623336763;DA=1:303143128;DAACT=1:645657307'; el(20190) := 'SALES-DEV-1.0 page';
+  e(20191) := 'SIG=3031600648;PAGE=1:253306295;REG=3:1773160050;ITEM=32:14893754640;BTN=3:1456503703;PROC=3:1569777384;DA=1:502715135;DAACT=1:186358609'; el(20191) := 'SALES-DEV-1.0 page';
+  e(20192) := 'SIG=1616570064;PAGE=1:98277026;REG=2:937794442;BTN=1:790836029;DA=1:17633009;DAACT=1:188437235'; el(20192) := 'SALES-DEV-1.0 page';
+  e(20193) := 'SIG=2867536790;PAGE=1:788806066;REG=2:635889931;ITEM=7:4421216053;BTN=3:1979026531;PROC=5:3371395990;DA=1:502715135;DAACT=1:186358609'; el(20193) := 'SALES-DEV-1.0 page';
+  e(20200) := 'SIG=3954059876;PAGE=1:101247260;REG=2:1563040959'; el(20200) := 'SALES-DEV-1.0 page';
+  e(20201) := 'SIG=2537005700;PAGE=1:879365107;REG=2:1259040691;BTN=1:276712105;DA=1:575190796;DAACT=1:556301203'; el(20201) := 'SALES-DEV-1.0 page';
+  e(20202) := 'SIG=1304841103;PAGE=1:90058806;REG=4:1515723150;ITEM=14:6905927419;BTN=3:1241297434;PROC=3:2313717007;DA=1:599175493;DAACT=1:377541104;BR=1:1044613519'; el(20202) := 'SALES-DEV-1.0 page';
+  e(20203) := 'SIG=1844869744;PAGE=1:414141402;REG=2:902349123;ITEM=12:7502202044;BTN=3:1994180613;PROC=4:2656066037;DA=2:1418402197;DAACT=2:298368603'; el(20203) := 'SALES-DEV-1.0 page';
+  e(20205) := 'SIG=3956587485;PAGE=1:827379330;REG=2:726269194;BTN=1:881203203;DA=1:914793767;DAACT=1:769412033'; el(20205) := 'SALES-DEV-1.0 page';
+  e(20206) := 'SIG=2479467384;PAGE=1:456626175;REG=2:411072129;ITEM=16:7743799234;BTN=3:2337656657;PROC=4:2269201997;DA=1:502715135;DAACT=1:186358609'; el(20206) := 'SALES-DEV-1.0 page';
+  e(20207) := 'SIG=2453347808;PAGE=1:935051503;REG=2:563090594;BTN=1:351487757;DA=1:253860206;DAACT=1:398769738'; el(20207) := 'SALES-DEV-1.0 page';
+  e(20208) := 'SIG=416875183;PAGE=1:985176164;REG=2:1013585086;ITEM=9:3362853672;BTN=3:2009498511;PROC=4:2669478469;DA=1:502715135;DAACT=1:186358609'; el(20208) := 'SALES-DEV-1.0 page';
+  e(20209) := 'SIG=3777048999;PAGE=1:639168840;REG=2:1217760973;ITEM=4:1769435625;BTN=2:1376706166;PROC=3:849841633;DA=1:502715135;DAACT=1:186358609'; el(20209) := 'SALES-DEV-1.0 page';
+  e(20210) := 'SIG=1457373907;PAGE=1:275465176;REG=3:1928597002;ITEM=7:5002255300;BTN=1:302081925;PROC=2:738537369;DA=2:2058465013;DAACT=2:1351587809'; el(20210) := 'SALES-DEV-1.0 page';
+  e(20211) := 'SIG=690467352;PAGE=1:971774907;REG=2:1954646767'; el(20211) := 'SALES-DEV-1.0 page';
+  e(20300) := 'SIG=1162075077;PAGE=1:545831178;REG=2:1122454984;BTN=1:1060530703'; el(20300) := 'SALES-DEV-1.0 page';
+  e(20301) := 'SIG=253310028;PAGE=1:317823721;REG=8:4840911113;ITEM=22:12073608532;BTN=6:2664245847;PROC=6:3240962684;DA=2:1085783221;DAACT=2:755082208;BR=1:236532273'; el(20301) := 'SALES-DEV-1.0 page';
+  e(20302) := 'SIG=3496068446;PAGE=1:330876062;REG=2:1189714921;ITEM=10:4903120518;BTN=4:1500045212;PROC=4:2266965024;DA=3:1626101264;DAACT=3:1243367916'; el(20302) := 'SALES-DEV-1.0 page';
+  e(20303) := 'SIG=122195356;PAGE=1:129013972;REG=2:391589609;ITEM=3:1826740580;BTN=2:1130846375;PROC=2:1363159113;DA=1:502715135;DAACT=1:186358609'; el(20303) := 'SALES-DEV-1.0 page';
+  e(20304) := 'SIG=3126432652;PAGE=1:304961834;REG=3:2698008359;ITEM=9:4934458190;BTN=1:654058134;PROC=2:504418544;BR=1:789606723'; el(20304) := 'SALES-DEV-1.0 page';
+  e(20305) := 'SIG=3776079941;PAGE=1:28882753;REG=4:2043155948;ITEM=5:1977920816;BTN=1:1008885310;PROC=2:806017882;BR=1:153294729'; el(20305) := 'SALES-DEV-1.0 page';
+  e(20310) := 'SIG=2953462243;PAGE=1:967166440;REG=2:1079824683;BTN=1:193802499'; el(20310) := 'SALES-DEV-1.0 page';
+  e(20311) := 'SIG=1301424049;PAGE=1:294727851;REG=8:4761318302;ITEM=23:14554947888;BTN=10:6502181992;PROC=10:2459222820;DA=2:731441990;DAACT=2:755082208;BR=2:1531178931'; el(20311) := 'SALES-DEV-1.0 page';
+  e(20312) := 'SIG=1668535295;PAGE=1:379586364;REG=3:1197759169;ITEM=13:5325283793;BTN=4:3037222230;PROC=6:2353495557;DA=2:1002708359;DAACT=2:284551768'; el(20312) := 'SALES-DEV-1.0 page';
+  e(20313) := 'SIG=2249932609;PAGE=1:254337927;REG=4:3029799356;ITEM=5:2229979404;BTN=1:220714237;PROC=2:1462534694;BR=1:353460300'; el(20313) := 'SALES-DEV-1.0 page';
+  e(20314) := 'SIG=799032379;PAGE=1:727040184;REG=3:2297066732;ITEM=5:1948457405;BTN=1:654058134;PROC=2:784945349;BR=1:511015363'; el(20314) := 'SALES-DEV-1.0 page';
+  e(20315) := 'SIG=2625449027;PAGE=1:592962269;REG=2:1164652995;ITEM=3:448547556;BTN=2:1919813059;PROC=3:2584358506;DA=1:502715135;DAACT=1:186358609'; el(20315) := 'SALES-DEV-1.0 page';
+  e(20320) := 'SIG=3085693773;PAGE=1:131495135;REG=2:873881301;BTN=1:775491964'; el(20320) := 'SALES-DEV-1.0 page';
+  e(20321) := 'SIG=1539139861;PAGE=1:916601491;REG=8:3803230859;ITEM=17:7273771709;BTN=7:2864031048;PROC=8:4707709603;DA=2:1338331722;DAACT=2:755082208;BR=1:899009208'; el(20321) := 'SALES-DEV-1.0 page';
+  e(20322) := 'SIG=2360746004;PAGE=1:250395907;REG=2:473931331;ITEM=11:7283689670;BTN=4:2443909794;PROC=4:1770208240;DA=2:529327784;DAACT=2:305726842'; el(20322) := 'SALES-DEV-1.0 page';
+  e(20323) := 'SIG=1620906924;PAGE=1:93667792;REG=4:2808819962;ITEM=5:1775582519;BTN=1:478970121;PROC=2:1627258370;BR=1:751520260'; el(20323) := 'SALES-DEV-1.0 page';
+  e(20324) := 'SIG=2923091144;PAGE=1:209884275;REG=3:1998907733;ITEM=8:3825645456;BTN=1:654058134;PROC=2:1965712784;BR=1:94737088'; el(20324) := 'SALES-DEV-1.0 page';
+  e(20400) := 'SIG=1528924376;PAGE=1:86803837;REG=2:1611343074;BTN=1:708412195'; el(20400) := 'SALES-DEV-1.0 page';
+  e(20401) := 'SIG=714919594;PAGE=1:93816655;REG=11:6115518665;ITEM=27:14309249729;BTN=17:8247449456;PROC=16:9181229775;DA=2:1185630032;DAACT=2:755082208;BR=2:1405575307'; el(20401) := 'SALES-DEV-1.0 page';
+  e(20402) := 'SIG=2831376577;PAGE=1:788969052;REG=3:1934619609;ITEM=14:7448589789;BTN=4:2630134940;PROC=6:3592923515;DA=2:1326509155;DAACT=2:210625379'; el(20402) := 'SALES-DEV-1.0 page';
+  e(20403) := 'SIG=4261755240;PAGE=1:498777168;REG=2:1226384274'; el(20403) := 'SALES-DEV-1.0 page';
+  e(20404) := 'SIG=1446938173;PAGE=1:368982579;REG=4:1407160031;ITEM=9:6131433579;BTN=1:28351792;PROC=2:910181818;BR=1:252816580'; el(20404) := 'SALES-DEV-1.0 page';
+  e(20405) := 'SIG=399437705;PAGE=1:157100860;REG=3:1607131066;ITEM=6:3370183931;BTN=3:2182035255;PROC=4:2909585281;BR=1:831350951'; el(20405) := 'SALES-DEV-1.0 page';
+  e(20406) := 'SIG=4125302292;PAGE=1:414534785;REG=2:1319564423;BTN=3:1606831351'; el(20406) := 'SALES-DEV-1.0 page';
+  e(20407) := 'SIG=2275626511;PAGE=1:790215536;REG=2:1474250313'; el(20407) := 'SALES-DEV-1.0 page';
+  e(20408) := 'SIG=2425581681;PAGE=1:68487440;REG=4:2458102132;ITEM=6:2707859287;BTN=1:654058134;PROC=2:211955179;BR=1:897928766'; el(20408) := 'SALES-DEV-1.0 page';
+  e(20500) := 'SIG=651146792;PAGE=1:768789432;REG=2:1364175327'; el(20500) := 'SALES-DEV-1.0 page';
+  e(20501) := 'SIG=3331650088;PAGE=1:630415928;REG=7:2802285337;ITEM=6:3409837295;BTN=4:2010649177;PROC=5:1892166075;DA=2:668954367;DAACT=2:755082208;BR=2:1493629183'; el(20501) := 'SALES-DEV-1.0 page';
+  e(20502) := 'SIG=4251285020;PAGE=1:420666061;REG=3:1275502425;ITEM=8:4361550414;BTN=3:2363040604;PROC=4:2023565452;DA=1:502715135;DAACT=1:186358609'; el(20502) := 'SALES-DEV-1.0 page';
+  e(20503) := 'SIG=2793890350;PAGE=1:656339470;REG=4:2084946507;ITEM=4:2324347061;BTN=1:1005306256;PROC=2:1320652417;BR=1:1046350472'; el(20503) := 'SALES-DEV-1.0 page';
+  e(20510) := 'SIG=1444312754;PAGE=1:283442167;REG=2:848602819'; el(20510) := 'SALES-DEV-1.0 page';
+  e(20511) := 'SIG=3316036856;PAGE=1:982290748;REG=10:5241640351;ITEM=19:10532109373;BTN=16:10927585035;PROC=12:6804717027;DA=4:1531709964;DAACT=4:1510164416;BR=2:1755177530'; el(20511) := 'SALES-DEV-1.0 page';
+  e(20512) := 'SIG=1094927191;PAGE=1:473125944;REG=3:2063683064;ITEM=5:2807306466;BTN=4:2103179362;PROC=4:2448081097;DA=1:502715135;DAACT=1:186358609'; el(20512) := 'SALES-DEV-1.0 page';
+  e(20513) := 'SIG=3636889751;PAGE=1:94127677;REG=2:440935217;ITEM=11:6651317439;BTN=4:2439123710;PROC=4:2125506303;DA=1:502715135;DAACT=1:186358609'; el(20513) := 'SALES-DEV-1.0 page';
+  e(20514) := 'SIG=1897569570;PAGE=1:641655031;REG=2:1149829860;ITEM=6:4448526369;BTN=4:2336227648;PROC=4:1965675181;DA=1:502715135;DAACT=1:186358609'; el(20514) := 'SALES-DEV-1.0 page';
+  e(20515) := 'SIG=2426190932;PAGE=1:520908060;REG=2:432318472;ITEM=4:1601238750;BTN=2:902624135;PROC=3:2210715392;DA=1:502715135;DAACT=1:186358609'; el(20515) := 'SALES-DEV-1.0 page';
+  e(20516) := 'SIG=449778307;PAGE=1:273132804;REG=3:1386432889;ITEM=3:1757922700;BTN=2:1487656696;PROC=2:1505943307;DA=1:502715135;DAACT=1:186358609'; el(20516) := 'SALES-DEV-1.0 page';
+  e(20517) := 'SIG=680347602;PAGE=1:114680037;REG=4:2347473495;ITEM=5:2271339050;BTN=1:1058683976;PROC=2:623172204;BR=1:865961798'; el(20517) := 'SALES-DEV-1.0 page';
+  e(20600) := 'SIG=4011086430;PAGE=1:442914349;REG=2:277789159'; el(20600) := 'SALES-DEV-1.0 page';
+  e(20601) := 'SIG=737318759;PAGE=1:994670817;REG=9:4187146156;ITEM=17:9356588520;BTN=12:6349802976;PROC=10:5704040914;DA=2:783269515;DAACT=2:755082208;BR=1:916584741'; el(20601) := 'SALES-DEV-1.0 page';
+  e(20602) := 'SIG=904346888;PAGE=1:1014415986;REG=3:1392438045;ITEM=11:5055342752;BTN=4:2142936203;PROC=5:2006877704;DA=1:502715135;DAACT=1:186358609'; el(20602) := 'SALES-DEV-1.0 page';
+  e(20604) := 'SIG=2860649879;PAGE=1:440403007;REG=3:1184773685;ITEM=4:2121510746;BTN=2:1716619105;PROC=2:725040147;DA=1:502715135;DAACT=1:186358609'; el(20604) := 'SALES-DEV-1.0 page';
+  e(20610) := 'SIG=3313213848;PAGE=1:131479354;REG=2:466081890'; el(20610) := 'SALES-DEV-1.0 page';
+  e(20611) := 'SIG=1329489685;PAGE=1:38661559;REG=8:4003130346;ITEM=13:6792364247;BTN=6:2523094643;PROC=8:4522636751;DA=2:606966317;DAACT=2:755082208;BR=1:18282482'; el(20611) := 'SALES-DEV-1.0 page';
+  e(20612) := 'SIG=3161198761;PAGE=1:293446520;REG=2:1004086404;ITEM=6:3223089712;BTN=2:1668667207;PROC=3:1230368412;DA=1:502715135;DAACT=1:186358609'; el(20612) := 'SALES-DEV-1.0 page';
+  e(20613) := 'SIG=2458256808;PAGE=1:174406573;REG=3:1192499140;ITEM=2:1060401027;BTN=2:1594140126;PROC=2:486749486;DA=1:502715135;DAACT=1:186358609'; el(20613) := 'SALES-DEV-1.0 page';
+  e(20614) := 'SIG=2752639987;PAGE=1:858830316;REG=4:2550406377;ITEM=6:3486656127;BTN=1:35340670;PROC=2:1653497489;BR=1:836854471'; el(20614) := 'SALES-DEV-1.0 page';
+  e(20620) := 'SIG=1912953324;PAGE=1:901762813;REG=2:1628646308;DA=1:325910119;DAACT=1:799673681'; el(20620) := 'SALES-DEV-1.0 page';
+  e(20621) := 'SIG=2989316502;PAGE=1:657515480;REG=2:893259146;ITEM=1:639023863'; el(20621) := 'SALES-DEV-1.0 page';
+  e(20700) := 'SIG=594709800;PAGE=1:708475484;REG=2:1019512955;BTN=1:622026182'; el(20700) := 'SALES-DEV-1.0 page';
+  e(20701) := 'SIG=2544311884;PAGE=1:952547128;REG=8:4217417209;ITEM=12:6482234456;BTN=11:5897538810;PROC=11:6397437078;DA=2:1308146346;DAACT=2:755082208;BR=3:1081031530'; el(20701) := 'SALES-DEV-1.0 page';
+  e(20702) := 'SIG=3402774359;PAGE=1:500149904;REG=2:510377108;ITEM=6:3407231894;BTN=2:889316521;PROC=3:1015924811;DA=1:502715135;DAACT=1:186358609'; el(20702) := 'SALES-DEV-1.0 page';
+  e(20703) := 'SIG=148357324;PAGE=1:143507912;REG=3:1474021220;ITEM=7:4413724043;BTN=3:1985632377;PROC=4:1394642070;DA=1:502715135;DAACT=1:186358609'; el(20703) := 'SALES-DEV-1.0 page';
+  e(20704) := 'SIG=1920855277;PAGE=1:356321617;REG=3:2191003404;ITEM=9:4939818652;BTN=1:712730379;PROC=2:1484229763;BR=1:216954491'; el(20704) := 'SALES-DEV-1.0 page';
+  e(20705) := 'SIG=3162291563;PAGE=1:296095477;REG=2:603390612;ITEM=3:1556312742;BTN=2:1061218418;PROC=3:1977606678;DA=1:502715135;DAACT=1:186358609'; el(20705) := 'SALES-DEV-1.0 page';
+  e(20800) := 'SIG=2301202086;PAGE=1:1053283529;REG=2:1635209858'; el(20800) := 'SALES-DEV-1.0 page';
+  e(20801) := 'SIG=3818827395;PAGE=1:1010562332;REG=2:405061065;ITEM=3:1349795113;BTN=2:1315115312;PROC=3:1613036155;DA=1:502715135;DAACT=1:186358609'; el(20801) := 'SALES-DEV-1.0 page';
+  e(20802) := 'SIG=428012236;PAGE=1:740579150;REG=2:1478981557;BTN=1:761709857;DA=1:939339354;DAACT=1:377541104'; el(20802) := 'SALES-DEV-1.0 page';
+  e(20810) := 'SIG=1250485872;PAGE=1:198456133;REG=2:1274173376;BTN=1:792715346;DA=1:326701393;DAACT=1:931302748'; el(20810) := 'SALES-DEV-1.0 page';
+  e(20811) := 'SIG=1594025466;PAGE=1:989182898;REG=2:1160214287;ITEM=12:7436929553;BTN=4:3370870620;PROC=4:1575299231;DA=1:502715135;DAACT=1:186358609'; el(20811) := 'SALES-DEV-1.0 page';
+  e(20820) := 'SIG=415922491;PAGE=1:971689374;REG=3:1678278672;ITEM=2:986926909;BTN=1:27349139;PROC=1:794572029;BR=1:1048099130'; el(20820) := 'SALES-DEV-1.0 page';
+  e(20900) := 'SIG=687110720;PAGE=1:930854779;REG=2:1587373454'; el(20900) := 'SALES-DEV-1.0 page';
+  e(20901) := 'SIG=725135777;PAGE=1:10701057;REG=2:939398216'; el(20901) := 'SALES-DEV-1.0 page';
+  e(20902) := 'SIG=3736725679;PAGE=1:1022595157;REG=2:852174563'; el(20902) := 'SALES-DEV-1.0 page';
+  e(20903) := 'SIG=1909254463;PAGE=1:428877930;REG=2:438907517'; el(20903) := 'SALES-DEV-1.0 page';
+  e(20904) := 'SIG=3730789096;PAGE=1:27008444;REG=2:1404269871'; el(20904) := 'SALES-DEV-1.0 page';
+  e(20905) := 'SIG=2253218719;PAGE=1:963641722;REG=2:1195742307'; el(20905) := 'SALES-DEV-1.0 page';
+  e(20906) := 'SIG=249513549;PAGE=1:893658840;REG=2:366686409'; el(20906) := 'SALES-DEV-1.0 page';
+  e(20907) := 'SIG=1957990272;PAGE=1:34739457;REG=2:627654549'; el(20907) := 'SALES-DEV-1.0 page';
+  e(20950) := 'SIG=90592215;PAGE=1:762483029;REG=3:883655948;ITEM=3:1238573477;BTN=1:247815810;DA=2:602105275;DAACT=2:1080997950'; el(20950) := 'SALES-DEV-1.0 page';
+  e(20990) := 'SIG=1406832327;PAGE=1:440788082;REG=6:3382021774;ITEM=4:1926839561;BTN=1:121569014;PROC=1:189906504'; el(20990) := 'SALES-DEV-1.0 page';
+  e(30000) := 'SIG=2668741324;PAGE=1:86676812;REG=4:2933694080'; el(30000) := 'PURCHASE-DEV-1.1 page';
+  e(30010) := 'SIG=3339980621;PAGE=1:863840088;REG=2:1008714342;DA=1:35426190;DAACT=1:919973348'; el(30010) := 'PURCHASE-DEV-1.1 page';
+  e(30011) := 'SIG=2839433987;PAGE=1:1056631848;REG=3:727563926;ITEM=3:1122303194;BTN=3:1158718690;PROC=4:1996107745;DA=1:502715135;DAACT=1:186358609'; el(30011) := 'PURCHASE-DEV-1.1 page';
+  e(30020) := 'SIG=158549874;PAGE=1:867451362;REG=2:1047867010;BTN=1:34224587;DA=1:81517580;DAACT=1:671846473'; el(30020) := 'PURCHASE-DEV-1.1 page';
+  e(30021) := 'SIG=3020782070;PAGE=1:883387986;REG=11:5863605612;ITEM=24:14408478286;BTN=12:6941545701;PROC=8:4633623082;DA=6:2981406146;DAACT=6:2265246624;BR=1:686215512'; el(30021) := 'PURCHASE-DEV-1.1 page';
+  e(30022) := 'SIG=1263413672;PAGE=1:1046646966;REG=3:659053929;ITEM=5:4046404505;BTN=4:2036947904;PROC=4:1971407816;DA=1:502715135;DAACT=1:186358609'; el(30022) := 'PURCHASE-DEV-1.1 page';
+  e(30023) := 'SIG=2418152928;PAGE=1:761449935;REG=2:1212764541;ITEM=9:3298433592;BTN=3:2129119362;PROC=4:1348037824;DA=1:502715135;DAACT=1:186358609'; el(30023) := 'PURCHASE-DEV-1.1 page';
+  e(30024) := 'SIG=2069141204;PAGE=1:348237909;REG=3:887009691;ITEM=9:3889703384;BTN=3:2747928785;PROC=4:1921885023;DA=1:502715135;DAACT=1:186358609'; el(30024) := 'PURCHASE-DEV-1.1 page';
+  e(30025) := 'SIG=1345311229;PAGE=1:1067767671;REG=2:560780825;ITEM=10:4584991323;BTN=3:1499956212;PROC=5:2707609598;DA=1:502715135;DAACT=1:186358609'; el(30025) := 'PURCHASE-DEV-1.1 page';
+  e(30026) := 'SIG=4130893212;PAGE=1:935845623;REG=2:766388216;ITEM=12:7333485597;BTN=3:2752121238;PROC=4:1222083309;DA=1:502715135;DAACT=1:186358609'; el(30026) := 'PURCHASE-DEV-1.1 page';
+  e(30027) := 'SIG=1037343209;PAGE=1:38279457;REG=2:1790392218'; el(30027) := 'PURCHASE-DEV-1.1 page';
+  e(30030) := 'SIG=2281724418;PAGE=1:548468297;REG=2:1092386825;BTN=1:1002834769;DA=1:685312323;DAACT=1:955960608'; el(30030) := 'PURCHASE-DEV-1.1 page';
+  e(30031) := 'SIG=3321078282;PAGE=1:193225861;REG=7:2841449572;ITEM=18:8381162065;BTN=8:5232368845;PROC=8:3747942808;DA=2:1090132712;DAACT=2:755082208;BR=1:14232983'; el(30031) := 'PURCHASE-DEV-1.1 page';
+  e(30032) := 'SIG=1203491099;PAGE=1:739267774;REG=3:2266638401;ITEM=15:10060958977;BTN=4:3442028422;PROC=5:2724972893;DA=1:502715135;DAACT=1:186358609'; el(30032) := 'PURCHASE-DEV-1.1 page';
+  e(30033) := 'SIG=821221623;PAGE=1:570471625;REG=3:906867847;ITEM=8:4973417663;BTN=2:973316608;PROC=2:1919412952;BR=2:1827595919'; el(30033) := 'PURCHASE-DEV-1.1 page';
+  e(30034) := 'SIG=4081318790;PAGE=1:251722183;REG=3:1202860566;ITEM=3:980860120;BTN=2:1393832844;PROC=2:1519520954;DA=1:502715135;DAACT=1:186358609'; el(30034) := 'PURCHASE-DEV-1.1 page';
+  e(30035) := 'SIG=3935770719;PAGE=1:719073459;REG=2:959906922;ITEM=4:2774251679;BTN=2:1053020448;PROC=3:2479227818;DA=1:502715135;DAACT=1:186358609'; el(30035) := 'PURCHASE-DEV-1.1 page';
+  e(30036) := 'SIG=4098083818;PAGE=1:553510298;REG=3:2065859777;ITEM=3:2271203640;BTN=1:910488715;PROC=1:280118669;BR=1:711391105'; el(30036) := 'PURCHASE-DEV-1.1 page';
+  e(30040) := 'SIG=4166655945;PAGE=1:186577242;REG=2:1086594122;BTN=1:944536177;DA=1:472619429;DAACT=1:965075172'; el(30040) := 'PURCHASE-DEV-1.1 page';
+  e(30041) := 'SIG=1531248038;PAGE=1:282121127;REG=11:4621379415;ITEM=16:10105949534;BTN=16:8127817219;PROC=9:5420928223;DA=6:3292763832;DAACT=6:2265246624;BR=1:600062700'; el(30041) := 'PURCHASE-DEV-1.1 page';
+  e(30042) := 'SIG=1681315029;PAGE=1:541329192;REG=2:1037413910;ITEM=9:4877831992;BTN=4:2216059672;PROC=4:2342012842;DA=1:502715135;DAACT=1:186358609'; el(30042) := 'PURCHASE-DEV-1.1 page';
+  e(30043) := 'SIG=4175529721;PAGE=1:749129058;REG=2:257388876;ITEM=3:1094475130;BTN=2:1073995744;PROC=2:966713204;DA=1:502715135;DAACT=1:186358609'; el(30043) := 'PURCHASE-DEV-1.1 page';
+  e(30044) := 'SIG=560015434;PAGE=1:440220162;REG=7:2764324596;ITEM=17:10857468005;BTN=2:519148862;PROC=4:2764803965;DA=3:1085164893;DAACT=3:1132623312;BR=1:102562273'; el(30044) := 'PURCHASE-DEV-1.1 page';
+  e(30045) := 'SIG=3599521172;PAGE=1:1053626463;REG=3:1325389946;ITEM=7:2520843203;BTN=2:1101109236;PROC=3:1492293083;DA=1:502715135;DAACT=1:186358609'; el(30045) := 'PURCHASE-DEV-1.1 page';
+  e(30046) := 'SIG=3172693746;PAGE=1:501458214;REG=2:1055236775;ITEM=1:814699873;DA=1:714145766;DAACT=1:460600300'; el(30046) := 'PURCHASE-DEV-1.1 page';
+  e(30047) := 'SIG=923666956;PAGE=1:66239837;REG=2:1211075806;ITEM=7:3352853346;BTN=4:2157798844;PROC=4:2084975263;DA=1:502715135;DAACT=1:186358609'; el(30047) := 'PURCHASE-DEV-1.1 page';
+  e(30048) := 'SIG=2903066529;PAGE=1:606338468;REG=3:2163927883;ITEM=7:3441547215;BTN=1:291112869;PROC=2:2028668806;BR=1:850740751'; el(30048) := 'PURCHASE-DEV-1.1 page';
+  e(30049) := 'SIG=2463505732;PAGE=1:404675873;REG=2:495909778;ITEM=4:2034279201;BTN=2:932369063;PROC=2:118424164;DA=1:502715135;DAACT=1:186358609'; el(30049) := 'PURCHASE-DEV-1.1 page';
+  e(30050) := 'SIG=182216784;PAGE=1:350740797;REG=2:951092852;BTN=1:695431446;DA=1:856588014;DAACT=1:416575842'; el(30050) := 'PURCHASE-DEV-1.1 page';
+  e(30051) := 'SIG=3554492714;PAGE=1:193686228;REG=10:4289264239;ITEM=28:14494953205;BTN=15:9856487050;PROC=13:5766861305;DA=4:1820767883;DAACT=4:1510164416;BR=1:210107850'; el(30051) := 'PURCHASE-DEV-1.1 page';
+  e(30052) := 'SIG=2827721667;PAGE=1:213476533;REG=3:1621020844;ITEM=18:8490206463;BTN=4:2509992388;PROC=5:3129626077;DA=1:502715135;DAACT=1:186358609'; el(30052) := 'PURCHASE-DEV-1.1 page';
+  e(30053) := 'SIG=1639977187;PAGE=1:1068219417;REG=2:479603496;ITEM=5:2449340742;BTN=2:1846422747;PROC=2:584631432;DA=1:502715135;DAACT=1:186358609'; el(30053) := 'PURCHASE-DEV-1.1 page';
+  e(30054) := 'SIG=3321001126;PAGE=1:806535591;REG=2:1053316432'; el(30054) := 'PURCHASE-DEV-1.1 page';
+  e(30055) := 'SIG=527240171;PAGE=1:935634960;REG=4:2617702071;ITEM=3:2076619053;BTN=1:296382827;DA=2:1177736644;DAACT=2:1080997950'; el(30055) := 'PURCHASE-DEV-1.1 page';
+  e(30056) := 'SIG=936337497;PAGE=1:848339293;REG=3:825444301;ITEM=17:9229387454;BTN=4:3744243380;PROC=5:2652424855;DA=1:502715135;DAACT=1:186358609'; el(30056) := 'PURCHASE-DEV-1.1 page';
+  e(30057) := 'SIG=885196871;PAGE=1:650636304;REG=2:975156956;DA=1:146796081;DAACT=1:321304516'; el(30057) := 'PURCHASE-DEV-1.1 page';
+  e(30060) := 'SIG=3748607936;PAGE=1:863834096;REG=2:1276984860;BTN=2:761807476;PROC=1:955537650;DA=1:382067791;DAACT=1:74400613'; el(30060) := 'PURCHASE-DEV-1.1 page';
+  e(30061) := 'SIG=1740545987;PAGE=1:176231228;REG=8:3142356953;ITEM=19:9517514263;BTN=7:3770031644;PROC=7:3114702440;DA=2:1338331722;DAACT=2:755082208;BR=2:1224980648'; el(30061) := 'PURCHASE-DEV-1.1 page';
+  e(30062) := 'SIG=4005523772;PAGE=1:168604710;REG=2:1222356051;ITEM=10:4515046579;BTN=4:3172904056;PROC=4:1185078308;DA=1:502715135;DAACT=1:186358609'; el(30062) := 'PURCHASE-DEV-1.1 page';
+  e(30068) := 'SIG=3806657182;PAGE=1:835471928;REG=3:1356457636;ITEM=3:1719688930;BTN=1:930697986;PROC=1:762980105;BR=1:765881148'; el(30068) := 'PURCHASE-DEV-1.1 page';
+  e(30069) := 'SIG=402781835;PAGE=1:586362021;REG=3:1743586712;ITEM=4:2567894950;BTN=1:526462416;PROC=2:975614046;BR=1:944704125'; el(30069) := 'PURCHASE-DEV-1.1 page';
+  e(30070) := 'SIG=2638940255;PAGE=1:881066657;REG=2:1328165481;BTN=1:955243189'; el(30070) := 'PURCHASE-DEV-1.1 page';
+  e(30071) := 'SIG=2511488346;PAGE=1:713105498;REG=10:4000852748;ITEM=16:9068771248;BTN=7:4832128002;PROC=6:2549700178;DA=2:1332956896;DAACT=2:755082208;BR=1:384988898'; el(30071) := 'PURCHASE-DEV-1.1 page';
+  e(30072) := 'SIG=3769364597;PAGE=1:80168664;REG=3:943727467;ITEM=10:5433248374;BTN=4:3646916186;PROC=4:1187344431;DA=1:502715135;DAACT=1:186358609'; el(30072) := 'PURCHASE-DEV-1.1 page';
+  e(30073) := 'SIG=3433310944;PAGE=1:5050319;REG=2:363062993;DA=1:1070508044;DAACT=1:520918271'; el(30073) := 'PURCHASE-DEV-1.1 page';
+  e(30074) := 'SIG=1528953044;PAGE=1:737195265;REG=3:1188973422;ITEM=5:2120668814;BTN=2:1376002861;PROC=3:2049031682;DA=1:502715135;DAACT=1:186358609'; el(30074) := 'PURCHASE-DEV-1.1 page';
+  e(30075) := 'SIG=3620602777;PAGE=1:548830657;REG=3:771434429'; el(30075) := 'PURCHASE-DEV-1.1 page';
+  e(30076) := 'SIG=1567817182;PAGE=1:131097988;REG=7:3118096779;ITEM=10:3459371484;BTN=6:4294783644;PROC=7:4348198534;DA=2:1308146346;DAACT=2:755082208;BR=2:607386422'; el(30076) := 'PURCHASE-DEV-1.1 page';
+  e(30077) := 'SIG=2347891286;PAGE=1:2309336;REG=2:394867758;ITEM=4:2105672246;BTN=2:1444058863;PROC=3:801558324;DA=1:502715135;DAACT=1:186358609'; el(30077) := 'PURCHASE-DEV-1.1 page';
+  e(30078) := 'SIG=9736307;PAGE=1:302532210;REG=2:1337260308;BTN=1:569486494;DA=1:714082303;DAACT=1:803927588'; el(30078) := 'PURCHASE-DEV-1.1 page';
+  e(30079) := 'SIG=4090147926;PAGE=1:574784315;REG=7:3144439304;ITEM=14:7928507672;BTN=5:3931523819;PROC=5:2515363872;DA=2:666347146;DAACT=2:755082208;BR=1:913899579'; el(30079) := 'PURCHASE-DEV-1.1 page';
+  e(30080) := 'SIG=2904622471;PAGE=1:563137825;REG=2:1777092922;BTN=1:707930181'; el(30080) := 'PURCHASE-DEV-1.1 page';
+  e(30081) := 'SIG=2467806591;PAGE=1:176045258;REG=10:6389163521;ITEM=23:9835656544;BTN=11:5118438020;PROC=12:7020728848;DA=3:1754605321;DAACT=3:1132623312;BR=2:868759261'; el(30081) := 'PURCHASE-DEV-1.1 page';
+  e(30082) := 'SIG=749190370;PAGE=1:496705718;REG=3:751273631;ITEM=11:5147618893;BTN=4:2043854164;PROC=5:2202938560;DA=1:502715135;DAACT=1:186358609'; el(30082) := 'PURCHASE-DEV-1.1 page';
+  e(30083) := 'SIG=752852988;PAGE=1:678197766;REG=2:1640806509;DA=1:334620474;DAACT=1:506530050'; el(30083) := 'PURCHASE-DEV-1.1 page';
+  e(30084) := 'SIG=3203091298;PAGE=1:476189329;REG=3:1568063252;ITEM=2:338795818;BTN=3:1810836375;PROC=3:877739159;DA=1:502715135;DAACT=1:186358609'; el(30084) := 'PURCHASE-DEV-1.1 page';
+  e(30085) := 'SIG=2333272471;PAGE=1:247286907;REG=2:716962213;BTN=1:154762131;DA=1:607017512;DAACT=1:216657125'; el(30085) := 'PURCHASE-DEV-1.1 page';
+  e(30086) := 'SIG=3883081025;PAGE=1:834355723;REG=6:2939576847;ITEM=14:8804976936;BTN=5:1867938232;PROC=5:2359184361;DA=1:538531913;DAACT=1:377541104;BR=1:1023057589'; el(30086) := 'PURCHASE-DEV-1.1 page';
+  e(30087) := 'SIG=1626230984;PAGE=1:724194048;REG=3:1714878161;BTN=1:377730098'; el(30087) := 'PURCHASE-DEV-1.1 page';
+  e(30088) := 'SIG=1525233893;PAGE=1:187358535;REG=5:2490017490;ITEM=13:7269347333;BTN=6:4224802876;PROC=5:2198934776;DA=2:1095967225;DAACT=2:1003366771;BR=2:1477266308'; el(30088) := 'PURCHASE-DEV-1.1 page';
+  e(30089) := 'SIG=563246649;PAGE=1:419831025;REG=2:520954303;ITEM=3:2093790939;BTN=2:1395976011;PROC=2:1047952904;DA=1:502715135;DAACT=1:186358609'; el(30089) := 'PURCHASE-DEV-1.1 page';
+  e(30090) := 'SIG=3192952915;PAGE=1:340682007;REG=7:4023261535;ITEM=10:6449083977;BTN=5:2542809126;PROC=6:3365080848;DA=1:538531913;DAACT=1:377541104;BR=1:931550208'; el(30090) := 'PURCHASE-DEV-1.1 page';
+  e(30092) := 'SIG=11224217;PAGE=1:146716668;REG=3:2145885269;ITEM=9:4688080183;BTN=1:739639419;PROC=2:1506980395;DA=2:1425264265;DAACT=2:903536542;BR=1:185159748'; el(30092) := 'PURCHASE-DEV-1.1 page';
+  e(30093) := 'SIG=4105847612;PAGE=1:547564822;REG=3:1530642545;ITEM=3:2097729961;BTN=2:1909011727;PROC=2:582112101;DA=1:502715135;DAACT=1:186358609'; el(30093) := 'PURCHASE-DEV-1.1 page';
+  e(30100) := 'SIG=2952821522;PAGE=1:82605646;REG=2:1247507485;BTN=1:893144870;DA=1:310242818;DAACT=1:552699889'; el(30100) := 'PURCHASE-DEV-1.1 page';
+  e(30101) := 'SIG=2053175272;PAGE=1:991580609;REG=3:970117256;ITEM=11:4954451380;BTN=3:2306305822;PROC=3:2084809432;DA=1:502715135;DAACT=1:186358609'; el(30101) := 'PURCHASE-DEV-1.1 page';
+  e(30110) := 'SIG=3503102371;PAGE=1:894509883;REG=2:1396071291'; el(30110) := 'PURCHASE-DEV-1.1 page';
+  e(30111) := 'SIG=3096190511;PAGE=1:890587860;REG=2:1466242532;BTN=1:725625988;DA=1:435902896;DAACT=1:202005624'; el(30111) := 'PURCHASE-DEV-1.1 page';
+  e(30112) := 'SIG=3331276808;PAGE=1:197178318;REG=2:938499364;ITEM=15:8125434643;BTN=3:2921821382;PROC=3:1586466219;DA=1:502715135;DAACT=1:186358609'; el(30112) := 'PURCHASE-DEV-1.1 page';
+  e(30113) := 'SIG=1307743373;PAGE=1:562774934;REG=2:1885483903;BTN=1:450469452;DA=1:747347590;DAACT=1:483016141'; el(30113) := 'PURCHASE-DEV-1.1 page';
+  e(30114) := 'SIG=734712965;PAGE=1:679166997;REG=2:885442555;ITEM=9:4984910817;BTN=3:1278684944;PROC=3:1071333107;DA=1:502715135;DAACT=1:186358609'; el(30114) := 'PURCHASE-DEV-1.1 page';
+  e(30115) := 'SIG=4080524932;PAGE=1:965257146;REG=2:1829670635;BTN=1:491998814;DA=1:330727425;DAACT=1:372157456'; el(30115) := 'PURCHASE-DEV-1.1 page';
+  e(30116) := 'SIG=3131249481;PAGE=1:774378764;REG=2:1300065955;ITEM=9:5386386496;BTN=3:1709604106;PROC=3:1254265137;DA=1:502715135;DAACT=1:186358609'; el(30116) := 'PURCHASE-DEV-1.1 page';
+  e(30117) := 'SIG=3657020651;PAGE=1:857632503;REG=2:1716251416;BTN=1:166979513;DA=1:255205644;DAACT=1:400167314'; el(30117) := 'PURCHASE-DEV-1.1 page';
+  e(30118) := 'SIG=482409044;PAGE=1:338606675;REG=2:699897535;ITEM=6:3127442132;BTN=3:2066403102;PROC=3:1570945819;DA=1:502715135;DAACT=1:186358609'; el(30118) := 'PURCHASE-DEV-1.1 page';
+  e(30119) := 'SIG=4166087726;PAGE=1:272376070;REG=2:1005054829;BTN=1:878421964;DA=1:478474391;DAACT=1:683528092'; el(30119) := 'PURCHASE-DEV-1.1 page';
+  e(30120) := 'SIG=2834686274;PAGE=1:1051656986;REG=2:994847460;ITEM=6:4111443278;BTN=3:1781524991;PROC=3:1493508721;DA=1:502715135;DAACT=1:186358609'; el(30120) := 'PURCHASE-DEV-1.1 page';
+  e(30121) := 'SIG=2174919110;PAGE=1:724940318;REG=2:275422137;BTN=1:217688925;DA=1:688301224;DAACT=1:346884077'; el(30121) := 'PURCHASE-DEV-1.1 page';
+  e(30122) := 'SIG=596453477;PAGE=1:671082004;REG=2:289169359;ITEM=7:4549367508;BTN=3:2308582646;PROC=3:1180434689;DA=1:502715135;DAACT=1:186358609'; el(30122) := 'PURCHASE-DEV-1.1 page';
+  e(30123) := 'SIG=4245760229;PAGE=1:441033834;REG=2:381970096;BTN=1:112300229;DA=1:1015646636;DAACT=1:900251410'; el(30123) := 'PURCHASE-DEV-1.1 page';
+  e(30124) := 'SIG=1032415784;PAGE=1:327028036;REG=2:239722903;ITEM=9:6767014602;BTN=3:2186032723;PROC=3:2145019739;DA=1:502715135;DAACT=1:186358609'; el(30124) := 'PURCHASE-DEV-1.1 page';
+  e(30125) := 'SIG=1745196103;PAGE=1:5630918;REG=2:532956659;BTN=1:482427813;DA=1:228216945;DAACT=1:448048748'; el(30125) := 'PURCHASE-DEV-1.1 page';
+  e(30126) := 'SIG=2835492551;PAGE=1:496809935;REG=2:1035207602;ITEM=6:2919358166;BTN=3:1085879397;PROC=3:991655909;DA=1:502715135;DAACT=1:186358609'; el(30126) := 'PURCHASE-DEV-1.1 page';
+  e(30127) := 'SIG=3804729864;PAGE=1:595744004;REG=2:743560123;BTN=1:141402438;DA=1:31574843;DAACT=1:349338958'; el(30127) := 'PURCHASE-DEV-1.1 page';
+  e(30128) := 'SIG=3004833295;PAGE=1:758385788;REG=2:573576301;ITEM=6:3059326965;BTN=3:2463199364;PROC=3:1776305594;DA=1:502715135;DAACT=1:186358609'; el(30128) := 'PURCHASE-DEV-1.1 page';
+  e(30129) := 'SIG=735312072;PAGE=1:464300002;REG=2:1170831207;BTN=1:232895833;DA=1:949022692;DAACT=1:954038571'; el(30129) := 'PURCHASE-DEV-1.1 page';
+  e(30130) := 'SIG=867444019;PAGE=1:874068470;REG=2:1057128903;ITEM=7:2291212236;BTN=3:1921688162;PROC=3:1744307122;DA=1:502715135;DAACT=1:186358609'; el(30130) := 'PURCHASE-DEV-1.1 page';
+  e(30131) := 'SIG=1950499150;PAGE=1:595853151;REG=2:993737979;BTN=1:766838559;DA=1:313882975;DAACT=1:753405320'; el(30131) := 'PURCHASE-DEV-1.1 page';
+  e(30132) := 'SIG=1373667216;PAGE=1:157609958;REG=3:1388365936;ITEM=6:3776288290;BTN=3:1553216597;PROC=4:2881284540;DA=1:502715135;DAACT=1:186358609'; el(30132) := 'PURCHASE-DEV-1.1 page';
+  e(30135) := 'SIG=2486715501;PAGE=1:762811186;REG=2:1291385899;BTN=1:338836562;DA=1:761334134;DAACT=1:516599362'; el(30135) := 'PURCHASE-DEV-1.1 page';
+  e(30136) := 'SIG=3096834430;PAGE=1:1029371152;REG=4:1335181920;ITEM=8:4373368079;BTN=4:1669566610;PROC=4:2248640345;DA=2:874138160;DAACT=2:755082208;BR=1:607278068'; el(30136) := 'PURCHASE-DEV-1.1 page';
+  e(30137) := 'SIG=727803702;PAGE=1:434061882;REG=2:765922870;ITEM=9:4486885856;BTN=4:3418455899;PROC=4:1370119724;DA=1:502715135;DAACT=1:186358609'; el(30137) := 'PURCHASE-DEV-1.1 page';
+  e(30140) := 'SIG=291608976;PAGE=1:354857944;REG=2:1101770971;BTN=1:965453691;PROC=1:884424126;DA=1:219674403;DAACT=1:46084094'; el(30140) := 'PURCHASE-DEV-1.1 page';
+  e(30141) := 'SIG=2660336619;PAGE=1:330980825;REG=3:1835517859;ITEM=12:8556105378;BTN=3:1955570321;PROC=3:887062264;DA=1:502715135;DAACT=1:186358609'; el(30141) := 'PURCHASE-DEV-1.1 page';
+  e(30142) := 'SIG=3475095772;PAGE=1:680516783;REG=6:5294901918;ITEM=4:1069831861;BTN=1:121569014;PROC=1:846220071'; el(30142) := 'PURCHASE-DEV-1.1 page';
+  e(30200) := 'SIG=509764719;PAGE=1:593443690;REG=3:1904043220'; el(30200) := 'PURCHASE-DEV-1.1 page';
+  e(30201) := 'SIG=1703778520;PAGE=1:150084192;REG=3:2040985994;ITEM=3:1712279777;BTN=1:395924649;PROC=2:1858183322'; el(30201) := 'PURCHASE-DEV-1.1 page';
+  e(30202) := 'SIG=2589246310;PAGE=1:924304849;REG=2:828841919'; el(30202) := 'PURCHASE-DEV-1.1 page';
+  e(30203) := 'SIG=2674064862;PAGE=1:250747046;REG=2:477932419'; el(30203) := 'PURCHASE-DEV-1.1 page';
+  e(30204) := 'SIG=856942903;PAGE=1:844477613;REG=2:1102287116;BTN=1:1019772225;PROC=1:450355240'; el(30204) := 'PURCHASE-DEV-1.1 page';
+  e(30205) := 'SIG=1422300143;PAGE=1:349527952;REG=2:134196450'; el(30205) := 'PURCHASE-DEV-1.1 page';
+  e(40000) := 'SIG=3786641003;PAGE=1:567902699;REG=4:1636412008'; el(40000) := 'INVENTORY-DEV-1.2 page';
+  e(40001) := 'SIG=1544060947;PAGE=1:735602855;REG=4:2017985354;ITEM=2:1106150031;BTN=1:415720935;PROC=1:407406546'; el(40001) := 'INVENTORY-DEV-1.2 page';
+  e(40002) := 'SIG=1479067172;PAGE=1:633468333;REG=2:1347299046;DA=1:35426190;DAACT=1:919973348'; el(40002) := 'INVENTORY-DEV-1.2 page';
+  e(40003) := 'SIG=3266139367;PAGE=1:413603368;REG=3:1234186381;ITEM=3:2982485557;BTN=3:2644189116;PROC=4:2027320327;DA=1:502715135;DAACT=1:186358609'; el(40003) := 'INVENTORY-DEV-1.2 page';
+  e(40004) := 'SIG=3366217610;PAGE=1:318498439;REG=2:1372689019'; el(40004) := 'INVENTORY-DEV-1.2 page';
+  e(40005) := 'SIG=2129211475;PAGE=1:513695205;REG=2:843970296;BTN=1:1019772225;PROC=1:525446612'; el(40005) := 'INVENTORY-DEV-1.2 page';
+  e(40100) := 'SIG=2211538985;PAGE=1:501373817;REG=2:1164508244'; el(40100) := 'INVENTORY-DEV-1.2 page';
+  e(40101) := 'SIG=349584698;PAGE=1:642599387;REG=2:831514301;BTN=1:87220770;DA=1:435902896;DAACT=1:202005624'; el(40101) := 'INVENTORY-DEV-1.2 page';
+  e(40102) := 'SIG=3033929106;PAGE=1:390089199;REG=3:1375115959;ITEM=31:16552898872;BTN=3:2389610014;PROC=3:1586466219;DA=1:502715135;DAACT=1:186358609'; el(40102) := 'INVENTORY-DEV-1.2 page';
+  e(40103) := 'SIG=564837536;PAGE=1:739304402;REG=2:1180916076;BTN=1:222578566;DA=1:651631034;DAACT=1:725465216'; el(40103) := 'INVENTORY-DEV-1.2 page';
+  e(40104) := 'SIG=3734734215;PAGE=1:46061841;REG=2:1099775435;ITEM=5:2725028885;BTN=3:1906435397;PROC=3:1149206684;DA=1:502715135;DAACT=1:186358609'; el(40104) := 'INVENTORY-DEV-1.2 page';
+  e(40105) := 'SIG=3631779442;PAGE=1:105990603;REG=2:1263665226;BTN=1:981405234;DA=1:175643182;DAACT=1:1049576659'; el(40105) := 'INVENTORY-DEV-1.2 page';
+  e(40106) := 'SIG=4003228309;PAGE=1:18645381;REG=2:1036223525;ITEM=5:2572722317;BTN=3:1811874993;PROC=3:1992778926;DA=1:502715135;DAACT=1:186358609'; el(40106) := 'INVENTORY-DEV-1.2 page';
+  e(40107) := 'SIG=590701067;PAGE=1:815127045;REG=2:677401199;BTN=1:785400524;DA=1:713173362;DAACT=1:670378061'; el(40107) := 'INVENTORY-DEV-1.2 page';
+  e(40108) := 'SIG=1965467267;PAGE=1:274256331;REG=2:632968339;ITEM=8:3049776365;BTN=3:2345482073;PROC=3:1986537309;DA=1:502715135;DAACT=1:186358609'; el(40108) := 'INVENTORY-DEV-1.2 page';
+  e(40109) := 'SIG=3159559567;PAGE=1:310980524;REG=2:1689423472;BTN=1:280775512;DA=1:330727425;DAACT=1:372157456'; el(40109) := 'INVENTORY-DEV-1.2 page';
+  e(40110) := 'SIG=1121746058;PAGE=1:524336414;REG=3:1977350962;ITEM=12:8037181176;BTN=4:3195228939;PROC=5:2741247784;DA=1:502715135;DAACT=1:186358609'; el(40110) := 'INVENTORY-DEV-1.2 page';
+  e(40111) := 'SIG=529023691;PAGE=1:1059114350;REG=2:560526073;BTN=1:286106915;DA=1:966507671;DAACT=1:658802925'; el(40111) := 'INVENTORY-DEV-1.2 page';
+  e(40112) := 'SIG=3508776954;PAGE=1:1005443915;REG=2:1072976396;ITEM=13:7207972213;BTN=3:2376334860;PROC=3:1492020495;DA=1:502715135;DAACT=1:186358609'; el(40112) := 'INVENTORY-DEV-1.2 page';
+  e(40113) := 'SIG=1029437506;PAGE=1:472502747;REG=2:1166103466;BTN=1:913351571;DA=1:847603405;DAACT=1:207524318'; el(40113) := 'INVENTORY-DEV-1.2 page';
+  e(40114) := 'SIG=4046190455;PAGE=1:728808686;REG=2:621575873;ITEM=8:3806401749;BTN=4:3553879143;PROC=3:1907719767;DA=1:502715135;DAACT=1:186358609'; el(40114) := 'INVENTORY-DEV-1.2 page';
+  e(40115) := 'SIG=419197842;PAGE=1:581609442;REG=2:753162066;BTN=1:544248917;DA=1:609363505;DAACT=1:695325970'; el(40115) := 'INVENTORY-DEV-1.2 page';
+  e(40116) := 'SIG=2324287367;PAGE=1:924948597;REG=2:1281235322;ITEM=6:2888249231;BTN=3:1596593584;PROC=4:2496599229;DA=1:502715135;DAACT=1:186358609'; el(40116) := 'INVENTORY-DEV-1.2 page';
+  e(40117) := 'SIG=1406217320;PAGE=1:626863350;REG=2:1113374551;BTN=1:648044300;DA=1:47582273;DAACT=1:997240288'; el(40117) := 'INVENTORY-DEV-1.2 page';
+  e(40118) := 'SIG=664744302;PAGE=1:301920242;REG=3:1940427361;ITEM=7:4273874084;BTN=3:2190318138;PROC=5:2738245478;DA=1:502715135;DAACT=1:186358609'; el(40118) := 'INVENTORY-DEV-1.2 page';
+  e(40119) := 'SIG=700320521;PAGE=1:645260196;REG=2:1146560734;BTN=1:1008365884;PROC=1:494815630;DA=1:588042326;DAACT=1:476427458'; el(40119) := 'INVENTORY-DEV-1.2 page';
+  e(40120) := 'SIG=3117583720;PAGE=1:820500154;REG=3:1124941987;ITEM=23:9159652371;BTN=3:1270442657;PROC=3:1210347351;DA=1:502715135;DAACT=1:186358609'; el(40120) := 'INVENTORY-DEV-1.2 page';
+  e(40121) := 'SIG=2801771314;PAGE=1:730549512;REG=6:3148653986;ITEM=4:1462022294;BTN=1:121569014;PROC=1:361917190'; el(40121) := 'INVENTORY-DEV-1.2 page';
+  e(40200) := 'SIG=3162248756;PAGE=1:641685380;REG=3:995137251;ITEM=1:416430630;DA=1:1032137670;DAACT=1:915916394'; el(40200) := 'INVENTORY-DEV-1.2 page';
+  e(40201) := 'SIG=1296845071;PAGE=1:461076007;REG=6:2530069209;ITEM=1:766869859;DA=1:630382254;DAACT=1:367603012'; el(40201) := 'INVENTORY-DEV-1.2 page';
+  e(40202) := 'SIG=4090481715;PAGE=1:449370022;REG=2:313154189'; el(40202) := 'INVENTORY-DEV-1.2 page';
+  e(40203) := 'SIG=1466570597;PAGE=1:151261463;REG=2:1368337807'; el(40203) := 'INVENTORY-DEV-1.2 page';
+  e(40204) := 'SIG=2439254717;PAGE=1:35551862;REG=2:885469733'; el(40204) := 'INVENTORY-DEV-1.2 page';
+  e(40205) := 'SIG=3056959195;PAGE=1:14961842;REG=7:4536558332;ITEM=6:2146787977;BTN=3:1986945367;PROC=3:477780499;BR=1:177257264'; el(40205) := 'INVENTORY-DEV-1.2 page';
+  e(40206) := 'SIG=697429622;PAGE=1:1028744065;REG=2:1701385820'; el(40206) := 'INVENTORY-DEV-1.2 page';
+  e(40207) := 'SIG=1190911895;PAGE=1:62356419;REG=4:2239615648;ITEM=3:1974729037;BTN=1:421888614;PROC=2:1102764907;BR=1:745205482'; el(40207) := 'INVENTORY-DEV-1.2 page';
+  e(40208) := 'SIG=477601268;PAGE=1:526504537;REG=2:992571894'; el(40208) := 'INVENTORY-DEV-1.2 page';
+  e(40210) := 'SIG=2134403616;PAGE=1:839937582;REG=3:590536602;ITEM=1:880368944;BTN=1:860993902;BR=1:935479821'; el(40210) := 'INVENTORY-DEV-1.2 page';
+  e(40300) := 'SIG=4194834154;PAGE=1:487641010;REG=2:1107738054;BTN=1:240826446'; el(40300) := 'INVENTORY-DEV-1.2 page';
+  e(40301) := 'SIG=520906391;PAGE=1:368674610;REG=9:4152865451;ITEM=19:10352648480;BTN=13:6308929122;PROC=10:4568929948;DA=2:1329325869;DAACT=2:755082208;BR=3:2082826287'; el(40301) := 'INVENTORY-DEV-1.2 page';
+  e(40302) := 'SIG=1655042077;PAGE=1:538244892;REG=4:1117792912;ITEM=23:12630666969;BTN=4:3133378521;PROC=5:1923442019;DA=3:1435591370;DAACT=3:653537520'; el(40302) := 'INVENTORY-DEV-1.2 page';
+  e(40303) := 'SIG=3642512193;PAGE=1:836052121;REG=2:1514058427;ITEM=10:5443660309;BTN=1:928877554;PROC=2:1226424829;BR=1:891557907'; el(40303) := 'INVENTORY-DEV-1.2 page';
+  e(40304) := 'SIG=2380943478;PAGE=1:174714267;REG=3:651583311;ITEM=5:2088157216;BTN=2:967665833;PROC=3:2510677926;DA=1:502715135;DAACT=1:186358609'; el(40304) := 'INVENTORY-DEV-1.2 page';
+  e(40310) := 'SIG=138111962;PAGE=1:902211928;REG=2:635631169;BTN=1:785119369'; el(40310) := 'INVENTORY-DEV-1.2 page';
+  e(40311) := 'SIG=2955892669;PAGE=1:711954761;REG=2:1115438028;BTN=1:471747614'; el(40311) := 'INVENTORY-DEV-1.2 page';
+  e(40312) := 'SIG=1679172221;PAGE=1:227057726;REG=2:1181190921'; el(40312) := 'INVENTORY-DEV-1.2 page';
+  e(40313) := 'SIG=3333588952;PAGE=1:737333418;REG=2:1537122436;BTN=1:709050632'; el(40313) := 'INVENTORY-DEV-1.2 page';
+  e(40314) := 'SIG=1109476409;PAGE=1:933680346;REG=2:1042779005;BTN=1:974842894'; el(40314) := 'INVENTORY-DEV-1.2 page';
+  e(40315) := 'SIG=805205848;PAGE=1:41446437;REG=2:900373138;BTN=1:648164410'; el(40315) := 'INVENTORY-DEV-1.2 page';
+  e(40316) := 'SIG=2856034647;PAGE=1:30154696;REG=2:315642888;BTN=1:650783492'; el(40316) := 'INVENTORY-DEV-1.2 page';
+  e(40317) := 'SIG=2795495847;PAGE=1:905287136;REG=2:1017492927;BTN=1:104163088'; el(40317) := 'INVENTORY-DEV-1.2 page';
+  e(40318) := 'SIG=371257088;PAGE=1:421308922;REG=2:912804170;BTN=1:218329965'; el(40318) := 'INVENTORY-DEV-1.2 page';
+  e(40319) := 'SIG=2573388050;PAGE=1:18061431;REG=2:1038134187;BTN=1:552489861'; el(40319) := 'INVENTORY-DEV-1.2 page';
+  e(40320) := 'SIG=712418201;PAGE=1:450538311;REG=2:532169976;BTN=1:469739556'; el(40320) := 'INVENTORY-DEV-1.2 page';
+  e(40321) := 'SIG=2178285604;PAGE=1:244033260;REG=2:1250388810;BTN=1:442901122'; el(40321) := 'INVENTORY-DEV-1.2 page';
+  e(40322) := 'SIG=1889138406;PAGE=1:620920166;REG=2:1053203187'; el(40322) := 'INVENTORY-DEV-1.2 page';
+  e(40323) := 'SIG=2033165132;PAGE=1:19141192;REG=2:1332826587;BTN=1:710601316'; el(40323) := 'INVENTORY-DEV-1.2 page';
+  e(40324) := 'SIG=1584439675;PAGE=1:558709626;REG=2:753719420'; el(40324) := 'INVENTORY-DEV-1.2 page';
+  e(40400) := 'SIG=2497253379;PAGE=1:759986574;REG=4:2654549744'; el(40400) := 'INVENTORY-DEV-1.2 page';
+  e(40401) := 'SIG=3748720878;PAGE=1:591054666;REG=3:448257364;BTN=1:503843899'; el(40401) := 'INVENTORY-DEV-1.2 page';
+  e(40402) := 'SIG=4254159059;PAGE=1:353685612;REG=2:1682647254'; el(40402) := 'INVENTORY-DEV-1.2 page';
+  e(40403) := 'SIG=1176508902;PAGE=1:459349185;REG=2:945498745;BTN=1:880890683'; el(40403) := 'INVENTORY-DEV-1.2 page';
+  e(40404) := 'SIG=1716822945;PAGE=1:757658013;REG=3:2022305391'; el(40404) := 'INVENTORY-DEV-1.2 page';
+  e(40405) := 'SIG=887742416;PAGE=1:883697393;REG=2:1996144625;BTN=1:639197364'; el(40405) := 'INVENTORY-DEV-1.2 page';
+  e(40406) := 'SIG=1176672958;PAGE=1:379866521;REG=3:1334298007;ITEM=1:384598164;DA=1:559748613;DAACT=1:577203033'; el(40406) := 'INVENTORY-DEV-1.2 page';
+  e(40500) := 'SIG=3900448078;PAGE=1:834799546;REG=2:1421965283;BTN=2:375013860;PROC=1:1004345135'; el(40500) := 'INVENTORY-DEV-1.2 page';
+  e(40501) := 'SIG=139359991;PAGE=1:508063302;REG=3:2898177136;ITEM=10:6716530106;BTN=1:341456360;PROC=2:1211977552;DA=1:460460248;DAACT=1:121453112;BR=1:676235138'; el(40501) := 'INVENTORY-DEV-1.2 page';
+  e(40502) := 'SIG=1140931601;PAGE=1:671312455;REG=6:2848832952;ITEM=5:2733654433;BTN=5:3702964709;PROC=6:3557041386;BR=3:802406493'; el(40502) := 'INVENTORY-DEV-1.2 page';
+  e(40600) := 'SIG=4072759462;PAGE=1:483229631;REG=2:1927129015;BTN=1:298851175'; el(40600) := 'INVENTORY-DEV-1.2 page';
+  e(40601) := 'SIG=3408342629;PAGE=1:906821341;REG=2:851602454;ITEM=11:5979258067;BTN=1:232718389;PROC=2:1294153583;BR=1:115343528'; el(40601) := 'INVENTORY-DEV-1.2 page';
+  e(40602) := 'SIG=1561530787;PAGE=1:1505773;REG=5:3621020589;ITEM=3:1767017710;BTN=7:4036281296;PROC=4:3036279046;DA=1:162740351;DAACT=1:377541104;BR=2:952480491'; el(40602) := 'INVENTORY-DEV-1.2 page';
+  e(40603) := 'SIG=2516685785;PAGE=1:832400943;REG=3:1863193438;ITEM=3:1568909322;BTN=2:1248157235;PROC=2:1074579708;DA=1:502715135;DAACT=1:186358609'; el(40603) := 'INVENTORY-DEV-1.2 page';
+  e(40604) := 'SIG=1451646952;PAGE=1:613744192;REG=3:2044601327;ITEM=5:2684046012;BTN=2:1664064763;PROC=2:486459683;DA=1:502715135;DAACT=1:186358609'; el(40604) := 'INVENTORY-DEV-1.2 page';
+  e(40700) := 'SIG=2800195026;PAGE=1:1042345384;REG=5:2403087780;ITEM=4:2520994245;BTN=2:1398164117;PROC=3:1383064802;DA=1:568517910;DAACT=1:377541104;BR=1:131456039'; el(40700) := 'INVENTORY-DEV-1.2 page';
+  e(40701) := 'SIG=447471635;PAGE=1:235514536;REG=3:431183223;ITEM=3:865445905;BTN=5:3072171706;PROC=5:2710604527;DA=1:502715135;DAACT=1:186358609'; el(40701) := 'INVENTORY-DEV-1.2 page';
+  e(40800) := 'SIG=458673554;PAGE=1:1056127632;REG=6:3965456153;ITEM=1:614067364;BTN=2:387157984;PROC=2:1690402825;DA=2:691128378;DAACT=2:755082208'; el(40800) := 'INVENTORY-DEV-1.2 page';
+  e(40801) := 'SIG=3461755970;PAGE=1:985120145;REG=3:1271439458;ITEM=1:131050283;BTN=2:1011653583;PROC=2:1140507461;DA=1:502715135;DAACT=1:186358609'; el(40801) := 'INVENTORY-DEV-1.2 page';
+  e(40802) := 'SIG=3834601480;PAGE=1:332949705;REG=3:2092770497;ITEM=3:2105475401;BTN=2:1586392718;PROC=2:735073291;DA=1:502715135;DAACT=1:186358609'; el(40802) := 'INVENTORY-DEV-1.2 page';
+  e(40900) := 'SIG=3189438769;PAGE=1:244740735;REG=2:1450312565'; el(40900) := 'INVENTORY-DEV-1.2 page';
+  e(40901) := 'SIG=3534876560;PAGE=1:143670241;REG=2:799206647'; el(40901) := 'INVENTORY-DEV-1.2 page';
+  e(40902) := 'SIG=605543041;PAGE=1:985093296;REG=2:1446612908'; el(40902) := 'INVENTORY-DEV-1.2 page';
+  e(40903) := 'SIG=378378800;PAGE=1:379863224;REG=2:845951869'; el(40903) := 'INVENTORY-DEV-1.2 page';
+  e(40904) := 'SIG=1059559398;PAGE=1:1025680142;REG=2:1623867973'; el(40904) := 'INVENTORY-DEV-1.2 page';
+  e(40905) := 'SIG=4138609256;PAGE=1:933412731;REG=2:1451765990'; el(40905) := 'INVENTORY-DEV-1.2 page';
+  e(40906) := 'SIG=1594467734;PAGE=1:934640771;REG=2:999311474;BTN=1:533090183'; el(40906) := 'INVENTORY-DEV-1.2 page';
+  e(40907) := 'SIG=3811397535;PAGE=1:719492367;REG=5:1975916877;ITEM=1:270200442;PROC=1:457292443;DA=1:21955694;DAACT=1:696819861'; el(40907) := 'INVENTORY-DEV-1.2 page';
+  e(40908) := 'SIG=2504106026;PAGE=1:427948467;REG=2:1356619877'; el(40908) := 'INVENTORY-DEV-1.2 page';
+  e(40909) := 'SIG=2596849647;PAGE=1:1991163;REG=2:519013144'; el(40909) := 'INVENTORY-DEV-1.2 page';
+  e(40910) := 'SIG=2650362546;PAGE=1:16576520;REG=2:1071516403'; el(40910) := 'INVENTORY-DEV-1.2 page';
+  e(40911) := 'SIG=4107627447;PAGE=1:340388183;REG=2:1129202620'; el(40911) := 'INVENTORY-DEV-1.2 page';
+  e(40912) := 'SIG=2191750498;PAGE=1:944061844;REG=2:908912580'; el(40912) := 'INVENTORY-DEV-1.2 page';
+  e(40913) := 'SIG=927668401;PAGE=1:4601082;REG=2:1237199423'; el(40913) := 'INVENTORY-DEV-1.2 page';
+  e(40914) := 'SIG=2648169185;PAGE=1:743189260;REG=2:338869674'; el(40914) := 'INVENTORY-DEV-1.2 page';
+  e(40950) := 'SIG=1342142403;PAGE=1:825802690;REG=3:1135831450;ITEM=3:1636333374;BTN=1:247815810;DA=2:1218398687;DAACT=2:1080997950'; el(40950) := 'INVENTORY-DEV-1.2 page';
+  v(2) := 'SIG=463415407;PAGE=1:754941506;REG=2:1016046174'; vl(2) := 'INVENTORY-DEV-1.2 version, before the Sales import (the import replaces page 2)';
+  v(9000) := 'SIG=3616793578;PAGE=1:348602636;REG=2:1211637316'; vl(9000) := 'Configuration Development 1.1 build (commit c49104a): header text ''Development - DEFERRED''; the 1.2 build shows ''DEVICE SETTINGS''. Not changed by this import';
+  e(0) := 'SIG=3311236763;PAGE=1:1035687598;REG=2:708598687'; el(0) := 'Configuration and platform page (Development 1.2 build)';
+  e(1) := 'SIG=1540617014;PAGE=1:208424239;REG=2:876042870'; el(1) := 'Configuration and platform page (Development 1.2 build)';
+  e(2) := 'SIG=4055596786;PAGE=1:754941506;REG=2:1463269569'; el(2) := 'Sales version (after the Sales import)';
+  e(1000) := 'SIG=286911757;PAGE=1:893004182;REG=2:2294778483'; el(1000) := 'Configuration and platform page (Development 1.2 build)';
+  e(1010) := 'SIG=3556646314;PAGE=1:781506737;REG=3:2216816205;BTN=1:1007175284;DA=1:821698589;DAACT=1:436616716'; el(1010) := 'Configuration and platform page (Development 1.2 build)';
+  e(1011) := 'SIG=1564465041;PAGE=1:200869572;REG=2:761491519;ITEM=20:9497282624;BTN=3:2367613253;PROC=3:1638197008;DA=1:502715135;DAACT=1:186358609'; el(1011) := 'Configuration and platform page (Development 1.2 build)';
+  e(1020) := 'SIG=3649529604;PAGE=1:660530096;REG=3:1146337575;BTN=1:542656281;DA=1:933943052;DAACT=1:188876240'; el(1020) := 'Configuration and platform page (Development 1.2 build)';
+  e(1021) := 'SIG=2066020305;PAGE=1:197157473;REG=2:1111239884;ITEM=21:11519581299;BTN=3:2863024459;PROC=3:2046471277;DA=1:502715135;DAACT=1:186358609'; el(1021) := 'Configuration and platform page (Development 1.2 build)';
+  e(1030) := 'SIG=1833961198;PAGE=1:284486424;REG=3:1856138179;BTN=1:86046500;DA=1:658170067;DAACT=1:385814867'; el(1030) := 'Configuration and platform page (Development 1.2 build)';
+  e(1031) := 'SIG=4262510415;PAGE=1:513985348;REG=2:832862425;ITEM=18:8755147970;BTN=3:1540841909;PROC=3:1499715332;DA=1:502715135;DAACT=1:186358609'; el(1031) := 'Configuration and platform page (Development 1.2 build)';
+  e(1040) := 'SIG=895704521;PAGE=1:303203428;REG=3:1838776909;BTN=1:435243112;DA=1:37252618;DAACT=1:535567391'; el(1040) := 'Configuration and platform page (Development 1.2 build)';
+  e(1041) := 'SIG=3717079204;PAGE=1:738062674;REG=2:1267471260;ITEM=8:4427610982;BTN=3:1869642114;PROC=3:1147785805;DA=1:502715135;DAACT=1:186358609'; el(1041) := 'Configuration and platform page (Development 1.2 build)';
+  e(1050) := 'SIG=3568690535;PAGE=1:130349444;REG=3:1705023815;BTN=1:428686606;DA=1:246531227;DAACT=1:24897182'; el(1050) := 'Configuration and platform page (Development 1.2 build)';
+  e(1051) := 'SIG=2567434743;PAGE=1:487706998;REG=2:503707188;ITEM=7:2790626309;BTN=3:1992856729;PROC=3:1602177151;DA=1:502715135;DAACT=1:186358609'; el(1051) := 'Configuration and platform page (Development 1.2 build)';
+  e(1060) := 'SIG=1114232729;PAGE=1:764244094;REG=2:1298754172'; el(1060) := 'Configuration and platform page (Development 1.2 build)';
+  e(1070) := 'SIG=1902998721;PAGE=1:891181180;REG=3:2484013301;BTN=1:1062034966;DA=1:621452300;DAACT=1:498934688'; el(1070) := 'Configuration and platform page (Development 1.2 build)';
+  e(1071) := 'SIG=3271823309;PAGE=1:696823412;REG=2:460083336;ITEM=6:2773437326;BTN=3:1798778906;PROC=3:943719782;DA=1:502715135;DAACT=1:186358609'; el(1071) := 'Configuration and platform page (Development 1.2 build)';
+  e(1080) := 'SIG=1239450645;PAGE=1:267808898;REG=3:1825745227;BTN=1:754497742;DA=1:9107546;DAACT=1:407761164'; el(1080) := 'Configuration and platform page (Development 1.2 build)';
+  e(1081) := 'SIG=4027771498;PAGE=1:918919813;REG=2:652040877;ITEM=8:4138767259;BTN=3:1681529903;PROC=3:1104886035;DA=1:502715135;DAACT=1:186358609'; el(1081) := 'Configuration and platform page (Development 1.2 build)';
+  e(1090) := 'SIG=3265360387;PAGE=1:553984075;REG=3:1254462391;BTN=1:968288202;DA=1:413139622;DAACT=1:1041250404'; el(1090) := 'Configuration and platform page (Development 1.2 build)';
+  e(1091) := 'SIG=2424233626;PAGE=1:1026050972;REG=2:700340185;ITEM=7:2540867323;BTN=3:1751600391;PROC=3:1092331293;DA=1:502715135;DAACT=1:186358609'; el(1091) := 'Configuration and platform page (Development 1.2 build)';
+  e(1095) := 'SIG=1421042182;PAGE=1:809117829;REG=3:1404253877;BTN=1:590905156;DA=1:756629477;DAACT=1:789390533'; el(1095) := 'Configuration and platform page (Development 1.2 build)';
+  e(1096) := 'SIG=3167291008;PAGE=1:6623290;REG=2:393671812;ITEM=6:3632966561;BTN=3:2676603413;PROC=3:1575244316;DA=1:502715135;DAACT=1:186358609'; el(1096) := 'Configuration and platform page (Development 1.2 build)';
+  e(1100) := 'SIG=2294664539;PAGE=1:708267730;REG=3:1237288128;BTN=1:832797920;DA=1:387462209;DAACT=1:55028536'; el(1100) := 'Configuration and platform page (Development 1.2 build)';
+  e(1101) := 'SIG=2767789169;PAGE=1:818427227;REG=2:645411081;ITEM=6:2846721394;BTN=3:1502496903;PROC=3:1887875072;DA=1:502715135;DAACT=1:186358609'; el(1101) := 'Configuration and platform page (Development 1.2 build)';
+  e(1110) := 'SIG=4119855600;PAGE=1:643757511;REG=2:743601171'; el(1110) := 'Configuration and platform page (Development 1.2 build)';
+  e(1120) := 'SIG=1628579017;PAGE=1:52731346;REG=3:1783171514;BTN=1:648218856;DA=1:581467549;DAACT=1:340757397'; el(1120) := 'Configuration and platform page (Development 1.2 build)';
+  e(1121) := 'SIG=2977462429;PAGE=1:466192442;REG=2:600749185;ITEM=10:4502467753;BTN=3:2268640312;PROC=3:1830842897;DA=1:502715135;DAACT=1:186358609'; el(1121) := 'Configuration and platform page (Development 1.2 build)';
+  e(1130) := 'SIG=1391784547;PAGE=1:250449220;REG=3:1144082606'; el(1130) := 'Configuration and platform page (Development 1.2 build)';
+  e(1140) := 'SIG=808324709;PAGE=1:983524125;REG=4:2196287352'; el(1140) := 'Configuration and platform page (Development 1.2 build)';
+  e(1150) := 'SIG=3655742733;PAGE=1:492040819;REG=3:1847596172;BTN=1:81896059;DA=1:460015525;DAACT=1:650519731'; el(1150) := 'Configuration and platform page (Development 1.2 build)';
+  e(1151) := 'SIG=80677217;PAGE=1:358049413;REG=2:1039307312;ITEM=6:2715221215;BTN=3:1744048384;PROC=3:2081610704;DA=1:502715135;DAACT=1:186358609'; el(1151) := 'Configuration and platform page (Development 1.2 build)';
+  e(1160) := 'SIG=4223708331;PAGE=1:219958755;REG=4:1207738938'; el(1160) := 'Configuration and platform page (Development 1.2 build)';
+  e(1170) := 'SIG=277672271;PAGE=1:842000788;REG=4:1924323368'; el(1170) := 'Configuration and platform page (Development 1.2 build)';
+  e(1180) := 'SIG=3547644293;PAGE=1:308285057;REG=4:1539340645'; el(1180) := 'Configuration and platform page (Development 1.2 build)';
+  e(1190) := 'SIG=1586890242;PAGE=1:274440460;REG=3:1922321731;BTN=1:433404691;DA=1:58789947;DAACT=1:445659363'; el(1190) := 'Configuration and platform page (Development 1.2 build)';
+  e(1191) := 'SIG=2656694353;PAGE=1:9728680;REG=2:707319385;ITEM=10:5195561389;BTN=3:2112982004;PROC=3:1301557473;DA=1:502715135;DAACT=1:186358609'; el(1191) := 'Configuration and platform page (Development 1.2 build)';
+  e(1200) := 'SIG=888628908;PAGE=1:228744286;REG=3:2161485379;BTN=1:373346750;DA=1:963441276;DAACT=1:373693584'; el(1200) := 'Configuration and platform page (Development 1.2 build)';
+  e(1201) := 'SIG=1078036160;PAGE=1:805990266;REG=2:528501882;ITEM=12:4652246531;BTN=3:1512664757;PROC=3:801829790;DA=1:502715135;DAACT=1:186358609'; el(1201) := 'Configuration and platform page (Development 1.2 build)';
+  e(1210) := 'SIG=1061449420;PAGE=1:798665813;REG=3:792367120;BTN=1:473452949;DA=1:716147457;DAACT=1:138169663'; el(1210) := 'Configuration and platform page (Development 1.2 build)';
+  e(1211) := 'SIG=4064839302;PAGE=1:412276504;REG=2:323453812;ITEM=10:6824268698;BTN=3:2174461237;PROC=3:2018246162;DA=1:502715135;DAACT=1:186358609'; el(1211) := 'Configuration and platform page (Development 1.2 build)';
+  e(1220) := 'SIG=483664308;PAGE=1:267204164;REG=4:1870752500'; el(1220) := 'Configuration and platform page (Development 1.2 build)';
+  e(1230) := 'SIG=2653053870;PAGE=1:1072656879;REG=4:2251805322'; el(1230) := 'Configuration and platform page (Development 1.2 build)';
+  e(1240) := 'SIG=2817944541;PAGE=1:767696104;REG=3:1423027988;BTN=1:30994622;DA=1:238247089;DAACT=1:1068868835'; el(1240) := 'Configuration and platform page (Development 1.2 build)';
+  e(1241) := 'SIG=3407406157;PAGE=1:852029663;REG=2:479141598;ITEM=11:7216006887;BTN=3:1869888948;PROC=3:1800711563;DA=1:502715135;DAACT=1:186358609'; el(1241) := 'Configuration and platform page (Development 1.2 build)';
+  e(1250) := 'SIG=1132934968;PAGE=1:249022371;REG=3:1427870793;BTN=1:671136972;DA=1:681724581;DAACT=1:865386964'; el(1250) := 'Configuration and platform page (Development 1.2 build)';
+  e(1251) := 'SIG=821984841;PAGE=1:614978087;REG=2:467137039;ITEM=7:4502137769;BTN=3:1480487279;PROC=3:1475532440;DA=1:502715135;DAACT=1:186358609'; el(1251) := 'Configuration and platform page (Development 1.2 build)';
+  e(1260) := 'SIG=4142126284;PAGE=1:1018427902;REG=3:899135797;BTN=1:527474743;DA=1:234930582;DAACT=1:712040760'; el(1260) := 'Configuration and platform page (Development 1.2 build)';
+  e(1261) := 'SIG=2360825351;PAGE=1:542617268;REG=2:476484148;ITEM=8:3982092705;BTN=3:1665987489;PROC=3:662972119;DA=1:502715135;DAACT=1:186358609'; el(1261) := 'Configuration and platform page (Development 1.2 build)';
+  e(1270) := 'SIG=677517553;PAGE=1:329616808;REG=3:2258402012;BTN=1:897367223;DA=1:657452330;DAACT=1:540258764'; el(1270) := 'Configuration and platform page (Development 1.2 build)';
+  e(1271) := 'SIG=2323853297;PAGE=1:557454725;REG=2:711179925;ITEM=11:6310935244;BTN=3:2259183738;PROC=3:1256455091;DA=1:502715135;DAACT=1:186358609'; el(1271) := 'Configuration and platform page (Development 1.2 build)';
+  e(1280) := 'SIG=2512832693;PAGE=1:381935010;REG=3:1217683649;BTN=1:617072957;DA=1:867214338;DAACT=1:791508748'; el(1280) := 'Configuration and platform page (Development 1.2 build)';
+  e(1281) := 'SIG=2841675422;PAGE=1:1046397283;REG=2:451233799;ITEM=9:4862862055;BTN=3:1606236658;PROC=3:2327248351;DA=1:502715135;DAACT=1:186358609'; el(1281) := 'Configuration and platform page (Development 1.2 build)';
+  e(1290) := 'SIG=2690234919;PAGE=1:827862067;REG=3:1996114345;BTN=1:109600962;DA=1:833817654;DAACT=1:273075738'; el(1290) := 'Configuration and platform page (Development 1.2 build)';
+  e(1291) := 'SIG=4233155479;PAGE=1:450357708;REG=2:589325661;ITEM=7:3334492816;BTN=3:1730430918;PROC=3:1489504149;DA=1:502715135;DAACT=1:186358609'; el(1291) := 'Configuration and platform page (Development 1.2 build)';
+  e(1300) := 'SIG=1749720729;PAGE=1:1044884510;REG=4:2809134642'; el(1300) := 'Configuration and platform page (Development 1.2 build)';
+  e(1310) := 'SIG=1771970323;PAGE=1:111807739;REG=4:2226453189'; el(1310) := 'Configuration and platform page (Development 1.2 build)';
+  e(1320) := 'SIG=1196386718;PAGE=1:57993236;REG=4:1169958288'; el(1320) := 'Configuration and platform page (Development 1.2 build)';
+  e(1330) := 'SIG=3521980037;PAGE=1:781658166;REG=3:1480563226;BTN=1:511020421;DA=1:193686997;DAACT=1:1039007822'; el(1330) := 'Configuration and platform page (Development 1.2 build)';
+  e(1331) := 'SIG=763032452;PAGE=1:874111764;REG=2:914495051;ITEM=11:4723923238;BTN=3:2449863138;PROC=3:1636336837;DA=1:502715135;DAACT=1:186358609'; el(1331) := 'Configuration and platform page (Development 1.2 build)';
+  e(1340) := 'SIG=241862190;PAGE=1:94085971;REG=3:1542785893;BTN=1:889653427;DA=1:286809979;DAACT=1:166114400'; el(1340) := 'Configuration and platform page (Development 1.2 build)';
+  e(1341) := 'SIG=4173865220;PAGE=1:565645873;REG=2:641964362;ITEM=12:5813657054;BTN=3:1565406577;PROC=3:956450137;DA=1:502715135;DAACT=1:186358609'; el(1341) := 'Configuration and platform page (Development 1.2 build)';
+  e(1350) := 'SIG=4178909083;PAGE=1:275213101;REG=4:2679477949'; el(1350) := 'Configuration and platform page (Development 1.2 build)';
+  e(1360) := 'SIG=4042839526;PAGE=1:513223027;REG=3:2278645529;BTN=1:973391030;DA=1:630863570;DAACT=1:852887318'; el(1360) := 'Configuration and platform page (Development 1.2 build)';
+  e(1361) := 'SIG=4252815220;PAGE=1:1022392701;REG=2:558502090;ITEM=12:6897445881;BTN=3:1390411909;PROC=3:1891912089;DA=1:502715135;DAACT=1:186358609'; el(1361) := 'Configuration and platform page (Development 1.2 build)';
+  e(1370) := 'SIG=1728560005;PAGE=1:244634207;REG=4:2353763200'; el(1370) := 'Configuration and platform page (Development 1.2 build)';
+  e(1380) := 'SIG=1660459019;PAGE=1:489264857;REG=4:2422791324'; el(1380) := 'Configuration and platform page (Development 1.2 build)';
+  e(1390) := 'SIG=3694712959;PAGE=1:1049025383;REG=3:980874911'; el(1390) := 'Configuration and platform page (Development 1.2 build)';
+  e(1400) := 'SIG=782841399;PAGE=1:991632437;REG=4:962591678'; el(1400) := 'Configuration and platform page (Development 1.2 build)';
+  e(1410) := 'SIG=1821736639;PAGE=1:627427541;REG=3:1403532299'; el(1410) := 'Configuration and platform page (Development 1.2 build)';
+  e(1420) := 'SIG=649069894;PAGE=1:364340144;REG=4:1311931446'; el(1420) := 'Configuration and platform page (Development 1.2 build)';
+  e(1430) := 'SIG=2518530486;PAGE=1:889448893;REG=4:2106363446'; el(1430) := 'Configuration and platform page (Development 1.2 build)';
+  e(1440) := 'SIG=295838592;PAGE=1:923067937;REG=4:2545802851'; el(1440) := 'Configuration and platform page (Development 1.2 build)';
+  e(1450) := 'SIG=2024658279;PAGE=1:893225022;REG=4:2156718778'; el(1450) := 'Configuration and platform page (Development 1.2 build)';
+  e(1460) := 'SIG=2731526545;PAGE=1:826536120;REG=4:2263014459'; el(1460) := 'Configuration and platform page (Development 1.2 build)';
+  e(1470) := 'SIG=652121671;PAGE=1:836600713;REG=3:2302820862'; el(1470) := 'Configuration and platform page (Development 1.2 build)';
+  e(1480) := 'SIG=3703350947;PAGE=1:1026852952;REG=3:1512925675'; el(1480) := 'Configuration and platform page (Development 1.2 build)';
+  e(1490) := 'SIG=1130212987;PAGE=1:891617076;REG=4:2134839831'; el(1490) := 'Configuration and platform page (Development 1.2 build)';
+  e(1500) := 'SIG=124161138;PAGE=1:487917155;REG=3:2382838402'; el(1500) := 'Configuration and platform page (Development 1.2 build)';
+  e(1510) := 'SIG=4024389685;PAGE=1:271470308;REG=3:1458558577'; el(1510) := 'Configuration and platform page (Development 1.2 build)';
+  e(1520) := 'SIG=2209961275;PAGE=1:206508798;REG=3:1630475501'; el(1520) := 'Configuration and platform page (Development 1.2 build)';
+  e(1530) := 'SIG=2971994455;PAGE=1:936007538;REG=3:1902059780'; el(1530) := 'Configuration and platform page (Development 1.2 build)';
+  e(1540) := 'SIG=4272511502;PAGE=1:916565525;REG=3:1701880129'; el(1540) := 'Configuration and platform page (Development 1.2 build)';
+  e(1550) := 'SIG=675375082;PAGE=1:776695514;REG=3:817756104'; el(1550) := 'Configuration and platform page (Development 1.2 build)';
+  e(1560) := 'SIG=1446483299;PAGE=1:819998313;REG=4:3365372966'; el(1560) := 'Configuration and platform page (Development 1.2 build)';
+  e(1570) := 'SIG=2698751784;PAGE=1:168079812;REG=4:1311542641'; el(1570) := 'Configuration and platform page (Development 1.2 build)';
+  e(1600) := 'SIG=525840099;PAGE=1:384375363;REG=2:1231935648'; el(1600) := 'Configuration and platform page (Development 1.2 build)';
+  e(1610) := 'SIG=3011849670;PAGE=1:647713506;REG=2:1489907387'; el(1610) := 'Configuration and platform page (Development 1.2 build)';
+  e(1620) := 'SIG=3799567014;PAGE=1:874372437;REG=2:1664482753'; el(1620) := 'Configuration and platform page (Development 1.2 build)';
+  e(1630) := 'SIG=1678979917;PAGE=1:606851529;REG=2:1561236330'; el(1630) := 'Configuration and platform page (Development 1.2 build)';
+  e(8000) := 'SIG=24645912;PAGE=1:858012498;REG=2:544854436'; el(8000) := 'Configuration and platform page (Development 1.2 build)';
+  e(8010) := 'SIG=1885909411;PAGE=1:188219755;REG=2:983115309'; el(8010) := 'Configuration and platform page (Development 1.2 build)';
+  e(8020) := 'SIG=3128367203;PAGE=1:271404068;REG=2:1753310268'; el(8020) := 'Configuration and platform page (Development 1.2 build)';
+  e(8030) := 'SIG=2107702693;PAGE=1:202631981;REG=2:1006141585'; el(8030) := 'Configuration and platform page (Development 1.2 build)';
+  e(8040) := 'SIG=2860535367;PAGE=1:327016884;REG=2:880689279'; el(8040) := 'Configuration and platform page (Development 1.2 build)';
+  e(8050) := 'SIG=3798715561;PAGE=1:632523994;REG=2:903722226'; el(8050) := 'Configuration and platform page (Development 1.2 build)';
+  e(8060) := 'SIG=3740814816;PAGE=1:548071592;REG=2:1218764960'; el(8060) := 'Configuration and platform page (Development 1.2 build)';
+  e(8070) := 'SIG=3366934482;PAGE=1:438482493;REG=2:1702455718'; el(8070) := 'Configuration and platform page (Development 1.2 build)';
+  e(8080) := 'SIG=969645305;PAGE=1:948617064;REG=2:417966445'; el(8080) := 'Configuration and platform page (Development 1.2 build)';
+  e(8090) := 'SIG=4187105090;PAGE=1:628271215;REG=2:1160658702'; el(8090) := 'Configuration and platform page (Development 1.2 build)';
+  e(8100) := 'SIG=866851823;PAGE=1:124171225;REG=2:889421940'; el(8100) := 'Configuration and platform page (Development 1.2 build)';
+  e(8110) := 'SIG=2366146350;PAGE=1:949430132;REG=2:1008144413'; el(8110) := 'Configuration and platform page (Development 1.2 build)';
+  e(8120) := 'SIG=3238871181;PAGE=1:324483301;REG=2:832750857'; el(8120) := 'Configuration and platform page (Development 1.2 build)';
+  e(8130) := 'SIG=4190176179;PAGE=1:299788981;REG=2:1119018180'; el(8130) := 'Configuration and platform page (Development 1.2 build)';
+  e(8140) := 'SIG=1315535919;PAGE=1:533533623;REG=2:1209444989'; el(8140) := 'Configuration and platform page (Development 1.2 build)';
+  e(8150) := 'SIG=3567195849;PAGE=1:103716097;REG=2:1163631587'; el(8150) := 'Configuration and platform page (Development 1.2 build)';
+  e(8160) := 'SIG=700964740;PAGE=1:1030661133;REG=2:754707320'; el(8160) := 'Configuration and platform page (Development 1.2 build)';
+  e(8170) := 'SIG=760042086;PAGE=1:737450160;REG=2:1042566856'; el(8170) := 'Configuration and platform page (Development 1.2 build)';
+  e(8180) := 'SIG=1799758266;PAGE=1:50807576;REG=2:1509220618'; el(8180) := 'Configuration and platform page (Development 1.2 build)';
+  e(8190) := 'SIG=3258281606;PAGE=1:28733021;REG=2:516169988'; el(8190) := 'Configuration and platform page (Development 1.2 build)';
+  e(8200) := 'SIG=2750452170;PAGE=1:157178338;REG=2:1660634436'; el(8200) := 'Configuration and platform page (Development 1.2 build)';
+  e(9000) := 'SIG=2254101711;PAGE=1:348602636;REG=2:635338066'; el(9000) := 'Configuration and platform page (Development 1.2 build)';
+  e(9999) := 'SIG=3512875373;PAGE=1:368525173;REG=3:1850019348;ITEM=2:1745499897;BTN=1:757959807;PROC=1:669440064'; el(9999) := 'Configuration and platform page (Development 1.2 build)';
+  e(20000) := 'SIG=1889802616;PAGE=1:497236083;REG=3:1405578025'; el(20000) := 'SALES-DEV-1.0 page';
+  e(20001) := 'SIG=2953551260;PAGE=1:505438478;REG=4:2164186436;ITEM=2:475871299;BTN=1:786077625;PROC=1:590256380;DA=1:269487226;DAACT=1:691992749;BR=1:677664384'; el(20001) := 'SALES-DEV-1.0 page';
+  e(20050) := 'SIG=1221848570;PAGE=1:615334687;REG=2:761956812;DA=1:248027304;DAACT=1:616251719'; el(20050) := 'SALES-DEV-1.0 page';
+  e(20051) := 'SIG=1819129205;PAGE=1:775946616;REG=3:1634725754;ITEM=3:1914739077;BTN=3:2205178371;PROC=4:1963685433;DA=1:502715135;DAACT=1:186358609'; el(20051) := 'SALES-DEV-1.0 page';
+  e(20060) := 'SIG=1560998883;PAGE=1:246514109;REG=2:1139353312'; el(20060) := 'SALES-DEV-1.0 page';
+  e(20100) := 'SIG=2467875147;PAGE=1:1061736743;REG=2:1311661859;BTN=1:14926935'; el(20100) := 'SALES-DEV-1.0 page';
+  e(20101) := 'SIG=1036597459;PAGE=1:536533985;REG=12:5672006915;ITEM=34:21086673262;BTN=13:8125944759;PROC=9:4577564659;DA=4:3240998515;DAACT=4:1510164416;BR=1:80606761'; el(20101) := 'SALES-DEV-1.0 page';
+  e(20102) := 'SIG=810644877;PAGE=1:852949055;REG=3:1164895164;ITEM=15:11312973772;BTN=3:1785963425;PROC=4:1821165865;DA=1:502715135;DAACT=1:186358609'; el(20102) := 'SALES-DEV-1.0 page';
+  e(20103) := 'SIG=1900510761;PAGE=1:888700782;REG=2:1206923426;ITEM=9:5872219306;BTN=4:2298785471;PROC=4:2492892884;DA=1:502715135;DAACT=1:186358609'; el(20103) := 'SALES-DEV-1.0 page';
+  e(20104) := 'SIG=4259781612;PAGE=1:163172884;REG=2:714142595;ITEM=6:2357766885;BTN=2:971308711;PROC=2:1089555332;VAL=1:295618579;DA=1:502715135;DAACT=1:186358609'; el(20104) := 'SALES-DEV-1.0 page';
+  e(20105) := 'SIG=944070385;PAGE=1:95604022;REG=1:956590261;ITEM=1:902712442;PROC=1:74285098'; el(20105) := 'SALES-DEV-1.0 page';
+  e(20106) := 'SIG=3337552393;PAGE=1:634330095;REG=3:1119927743;ITEM=6:3844883523;BTN=2:1788139171;PROC=3:2672618502;DA=1:502715135;DAACT=1:186358609'; el(20106) := 'SALES-DEV-1.0 page';
+  e(20107) := 'SIG=1585038971;PAGE=1:451721442;REG=2:1236855021;ITEM=10:5937456889;BTN=1:244151968;PROC=2:1121323895;BR=1:106360249'; el(20107) := 'SALES-DEV-1.0 page';
+  e(20150) := 'SIG=2340672426;PAGE=1:679771586;REG=2:1184970421'; el(20150) := 'SALES-DEV-1.0 page';
+  e(20151) := 'SIG=2405146853;PAGE=1:16642403;REG=2:1102957907;BTN=1:184121349;DA=1:297527549;DAACT=1:77045230'; el(20151) := 'SALES-DEV-1.0 page';
+  e(20152) := 'SIG=2759199987;PAGE=1:522487849;REG=2:299014423;ITEM=7:4710612605;BTN=3:1023328311;PROC=3:1633316632;DA=1:502715135;DAACT=1:186358609'; el(20152) := 'SALES-DEV-1.0 page';
+  e(20153) := 'SIG=1495717525;PAGE=1:360436790;REG=2:1435095780;BTN=1:711480421;DA=1:727816334;DAACT=1:621850957'; el(20153) := 'SALES-DEV-1.0 page';
+  e(20154) := 'SIG=4123213270;PAGE=1:905573600;REG=2:1049675018;ITEM=7:4615762845;BTN=3:1913892546;PROC=3:1616216571;DA=1:502715135;DAACT=1:186358609'; el(20154) := 'SALES-DEV-1.0 page';
+  e(20155) := 'SIG=298940808;PAGE=1:769057847;REG=2:1950124765;BTN=1:434037251;DA=1:547574304;DAACT=1:918866570'; el(20155) := 'SALES-DEV-1.0 page';
+  e(20156) := 'SIG=2113435093;PAGE=1:967489574;REG=2:502442579;ITEM=8:5773459482;BTN=3:2065555819;PROC=3:1041183804;DA=1:502715135;DAACT=1:186358609'; el(20156) := 'SALES-DEV-1.0 page';
+  e(20157) := 'SIG=376373756;PAGE=1:865245805;REG=2:681925419;BTN=1:952051665;DA=1:606648433;DAACT=1:621889369'; el(20157) := 'SALES-DEV-1.0 page';
+  e(20158) := 'SIG=3446423426;PAGE=1:927258954;REG=2:1271278740;ITEM=12:6429423048;BTN=3:2664131014;PROC=4:2038191120;DA=1:502715135;DAACT=1:186358609'; el(20158) := 'SALES-DEV-1.0 page';
+  e(20159) := 'SIG=1669159847;PAGE=1:113169823;REG=2:1474280982;BTN=1:1066606441;DA=1:811266908;DAACT=1:759371542'; el(20159) := 'SALES-DEV-1.0 page';
+  e(20160) := 'SIG=3075312475;PAGE=1:542736864;REG=2:1095619611;ITEM=8:3183991433;BTN=3:2570581186;PROC=3:1718975774;DA=1:502715135;DAACT=1:186358609'; el(20160) := 'SALES-DEV-1.0 page';
+  e(20161) := 'SIG=238970594;PAGE=1:427894444;REG=2:1491195773;BTN=1:219991908;DA=1:510405742;DAACT=1:789812636'; el(20161) := 'SALES-DEV-1.0 page';
+  e(20162) := 'SIG=2086172317;PAGE=1:1027930354;REG=2:280418065;ITEM=7:5766376158;BTN=4:2283774004;PROC=3:901623594;DA=1:502715135;DAACT=1:186358609'; el(20162) := 'SALES-DEV-1.0 page';
+  e(20163) := 'SIG=3546414029;PAGE=1:1036586127;REG=2:1472024912;BTN=1:978418975;DA=1:337667996;DAACT=1:765789309'; el(20163) := 'SALES-DEV-1.0 page';
+  e(20164) := 'SIG=4281696575;PAGE=1:217599288;REG=2:372133277;ITEM=6:2634081295;BTN=3:1658854989;PROC=3:1898517860;DA=1:502715135;DAACT=1:186358609'; el(20164) := 'SALES-DEV-1.0 page';
+  e(20165) := 'SIG=1462197750;PAGE=1:689154904;REG=2:1524724898;BTN=1:900241752;DA=1:550450222;DAACT=1:49256937'; el(20165) := 'SALES-DEV-1.0 page';
+  e(20166) := 'SIG=2604411768;PAGE=1:257225762;REG=2:502250593;ITEM=8:4741547159;BTN=3:1711693718;PROC=3:817299200;DA=1:502715135;DAACT=1:186358609'; el(20166) := 'SALES-DEV-1.0 page';
+  e(20167) := 'SIG=786662048;PAGE=1:446168598;REG=2:908908121;BTN=1:982095368;DA=1:624602364;DAACT=1:553899937'; el(20167) := 'SALES-DEV-1.0 page';
+  e(20168) := 'SIG=3834824952;PAGE=1:167572224;REG=2:874760734;ITEM=16:8885112685;BTN=3:1272707691;PROC=3:2224715306;DA=1:502715135;DAACT=1:186358609'; el(20168) := 'SALES-DEV-1.0 page';
+  e(20190) := 'SIG=2649460948;PAGE=1:165153626;REG=2:1400733755;BTN=1:737281128;PROC=1:623336763;DA=1:303143128;DAACT=1:645657307'; el(20190) := 'SALES-DEV-1.0 page';
+  e(20191) := 'SIG=3031600648;PAGE=1:253306295;REG=3:1773160050;ITEM=32:14893754640;BTN=3:1456503703;PROC=3:1569777384;DA=1:502715135;DAACT=1:186358609'; el(20191) := 'SALES-DEV-1.0 page';
+  e(20192) := 'SIG=1616570064;PAGE=1:98277026;REG=2:937794442;BTN=1:790836029;DA=1:17633009;DAACT=1:188437235'; el(20192) := 'SALES-DEV-1.0 page';
+  e(20193) := 'SIG=2867536790;PAGE=1:788806066;REG=2:635889931;ITEM=7:4421216053;BTN=3:1979026531;PROC=5:3371395990;DA=1:502715135;DAACT=1:186358609'; el(20193) := 'SALES-DEV-1.0 page';
+  e(20200) := 'SIG=3954059876;PAGE=1:101247260;REG=2:1563040959'; el(20200) := 'SALES-DEV-1.0 page';
+  e(20201) := 'SIG=2537005700;PAGE=1:879365107;REG=2:1259040691;BTN=1:276712105;DA=1:575190796;DAACT=1:556301203'; el(20201) := 'SALES-DEV-1.0 page';
+  e(20202) := 'SIG=1304841103;PAGE=1:90058806;REG=4:1515723150;ITEM=14:6905927419;BTN=3:1241297434;PROC=3:2313717007;DA=1:599175493;DAACT=1:377541104;BR=1:1044613519'; el(20202) := 'SALES-DEV-1.0 page';
+  e(20203) := 'SIG=1844869744;PAGE=1:414141402;REG=2:902349123;ITEM=12:7502202044;BTN=3:1994180613;PROC=4:2656066037;DA=2:1418402197;DAACT=2:298368603'; el(20203) := 'SALES-DEV-1.0 page';
+  e(20205) := 'SIG=3956587485;PAGE=1:827379330;REG=2:726269194;BTN=1:881203203;DA=1:914793767;DAACT=1:769412033'; el(20205) := 'SALES-DEV-1.0 page';
+  e(20206) := 'SIG=2479467384;PAGE=1:456626175;REG=2:411072129;ITEM=16:7743799234;BTN=3:2337656657;PROC=4:2269201997;DA=1:502715135;DAACT=1:186358609'; el(20206) := 'SALES-DEV-1.0 page';
+  e(20207) := 'SIG=2453347808;PAGE=1:935051503;REG=2:563090594;BTN=1:351487757;DA=1:253860206;DAACT=1:398769738'; el(20207) := 'SALES-DEV-1.0 page';
+  e(20208) := 'SIG=416875183;PAGE=1:985176164;REG=2:1013585086;ITEM=9:3362853672;BTN=3:2009498511;PROC=4:2669478469;DA=1:502715135;DAACT=1:186358609'; el(20208) := 'SALES-DEV-1.0 page';
+  e(20209) := 'SIG=3777048999;PAGE=1:639168840;REG=2:1217760973;ITEM=4:1769435625;BTN=2:1376706166;PROC=3:849841633;DA=1:502715135;DAACT=1:186358609'; el(20209) := 'SALES-DEV-1.0 page';
+  e(20210) := 'SIG=1457373907;PAGE=1:275465176;REG=3:1928597002;ITEM=7:5002255300;BTN=1:302081925;PROC=2:738537369;DA=2:2058465013;DAACT=2:1351587809'; el(20210) := 'SALES-DEV-1.0 page';
+  e(20211) := 'SIG=690467352;PAGE=1:971774907;REG=2:1954646767'; el(20211) := 'SALES-DEV-1.0 page';
+  e(20300) := 'SIG=1162075077;PAGE=1:545831178;REG=2:1122454984;BTN=1:1060530703'; el(20300) := 'SALES-DEV-1.0 page';
+  e(20301) := 'SIG=253310028;PAGE=1:317823721;REG=8:4840911113;ITEM=22:12073608532;BTN=6:2664245847;PROC=6:3240962684;DA=2:1085783221;DAACT=2:755082208;BR=1:236532273'; el(20301) := 'SALES-DEV-1.0 page';
+  e(20302) := 'SIG=3496068446;PAGE=1:330876062;REG=2:1189714921;ITEM=10:4903120518;BTN=4:1500045212;PROC=4:2266965024;DA=3:1626101264;DAACT=3:1243367916'; el(20302) := 'SALES-DEV-1.0 page';
+  e(20303) := 'SIG=122195356;PAGE=1:129013972;REG=2:391589609;ITEM=3:1826740580;BTN=2:1130846375;PROC=2:1363159113;DA=1:502715135;DAACT=1:186358609'; el(20303) := 'SALES-DEV-1.0 page';
+  e(20304) := 'SIG=3126432652;PAGE=1:304961834;REG=3:2698008359;ITEM=9:4934458190;BTN=1:654058134;PROC=2:504418544;BR=1:789606723'; el(20304) := 'SALES-DEV-1.0 page';
+  e(20305) := 'SIG=3776079941;PAGE=1:28882753;REG=4:2043155948;ITEM=5:1977920816;BTN=1:1008885310;PROC=2:806017882;BR=1:153294729'; el(20305) := 'SALES-DEV-1.0 page';
+  e(20310) := 'SIG=2953462243;PAGE=1:967166440;REG=2:1079824683;BTN=1:193802499'; el(20310) := 'SALES-DEV-1.0 page';
+  e(20311) := 'SIG=1301424049;PAGE=1:294727851;REG=8:4761318302;ITEM=23:14554947888;BTN=10:6502181992;PROC=10:2459222820;DA=2:731441990;DAACT=2:755082208;BR=2:1531178931'; el(20311) := 'SALES-DEV-1.0 page';
+  e(20312) := 'SIG=1668535295;PAGE=1:379586364;REG=3:1197759169;ITEM=13:5325283793;BTN=4:3037222230;PROC=6:2353495557;DA=2:1002708359;DAACT=2:284551768'; el(20312) := 'SALES-DEV-1.0 page';
+  e(20313) := 'SIG=2249932609;PAGE=1:254337927;REG=4:3029799356;ITEM=5:2229979404;BTN=1:220714237;PROC=2:1462534694;BR=1:353460300'; el(20313) := 'SALES-DEV-1.0 page';
+  e(20314) := 'SIG=799032379;PAGE=1:727040184;REG=3:2297066732;ITEM=5:1948457405;BTN=1:654058134;PROC=2:784945349;BR=1:511015363'; el(20314) := 'SALES-DEV-1.0 page';
+  e(20315) := 'SIG=2625449027;PAGE=1:592962269;REG=2:1164652995;ITEM=3:448547556;BTN=2:1919813059;PROC=3:2584358506;DA=1:502715135;DAACT=1:186358609'; el(20315) := 'SALES-DEV-1.0 page';
+  e(20320) := 'SIG=3085693773;PAGE=1:131495135;REG=2:873881301;BTN=1:775491964'; el(20320) := 'SALES-DEV-1.0 page';
+  e(20321) := 'SIG=1539139861;PAGE=1:916601491;REG=8:3803230859;ITEM=17:7273771709;BTN=7:2864031048;PROC=8:4707709603;DA=2:1338331722;DAACT=2:755082208;BR=1:899009208'; el(20321) := 'SALES-DEV-1.0 page';
+  e(20322) := 'SIG=2360746004;PAGE=1:250395907;REG=2:473931331;ITEM=11:7283689670;BTN=4:2443909794;PROC=4:1770208240;DA=2:529327784;DAACT=2:305726842'; el(20322) := 'SALES-DEV-1.0 page';
+  e(20323) := 'SIG=1620906924;PAGE=1:93667792;REG=4:2808819962;ITEM=5:1775582519;BTN=1:478970121;PROC=2:1627258370;BR=1:751520260'; el(20323) := 'SALES-DEV-1.0 page';
+  e(20324) := 'SIG=2923091144;PAGE=1:209884275;REG=3:1998907733;ITEM=8:3825645456;BTN=1:654058134;PROC=2:1965712784;BR=1:94737088'; el(20324) := 'SALES-DEV-1.0 page';
+  e(20400) := 'SIG=1528924376;PAGE=1:86803837;REG=2:1611343074;BTN=1:708412195'; el(20400) := 'SALES-DEV-1.0 page';
+  e(20401) := 'SIG=714919594;PAGE=1:93816655;REG=11:6115518665;ITEM=27:14309249729;BTN=17:8247449456;PROC=16:9181229775;DA=2:1185630032;DAACT=2:755082208;BR=2:1405575307'; el(20401) := 'SALES-DEV-1.0 page';
+  e(20402) := 'SIG=2831376577;PAGE=1:788969052;REG=3:1934619609;ITEM=14:7448589789;BTN=4:2630134940;PROC=6:3592923515;DA=2:1326509155;DAACT=2:210625379'; el(20402) := 'SALES-DEV-1.0 page';
+  e(20403) := 'SIG=4261755240;PAGE=1:498777168;REG=2:1226384274'; el(20403) := 'SALES-DEV-1.0 page';
+  e(20404) := 'SIG=1446938173;PAGE=1:368982579;REG=4:1407160031;ITEM=9:6131433579;BTN=1:28351792;PROC=2:910181818;BR=1:252816580'; el(20404) := 'SALES-DEV-1.0 page';
+  e(20405) := 'SIG=399437705;PAGE=1:157100860;REG=3:1607131066;ITEM=6:3370183931;BTN=3:2182035255;PROC=4:2909585281;BR=1:831350951'; el(20405) := 'SALES-DEV-1.0 page';
+  e(20406) := 'SIG=4125302292;PAGE=1:414534785;REG=2:1319564423;BTN=3:1606831351'; el(20406) := 'SALES-DEV-1.0 page';
+  e(20407) := 'SIG=2275626511;PAGE=1:790215536;REG=2:1474250313'; el(20407) := 'SALES-DEV-1.0 page';
+  e(20408) := 'SIG=2425581681;PAGE=1:68487440;REG=4:2458102132;ITEM=6:2707859287;BTN=1:654058134;PROC=2:211955179;BR=1:897928766'; el(20408) := 'SALES-DEV-1.0 page';
+  e(20500) := 'SIG=651146792;PAGE=1:768789432;REG=2:1364175327'; el(20500) := 'SALES-DEV-1.0 page';
+  e(20501) := 'SIG=3331650088;PAGE=1:630415928;REG=7:2802285337;ITEM=6:3409837295;BTN=4:2010649177;PROC=5:1892166075;DA=2:668954367;DAACT=2:755082208;BR=2:1493629183'; el(20501) := 'SALES-DEV-1.0 page';
+  e(20502) := 'SIG=4251285020;PAGE=1:420666061;REG=3:1275502425;ITEM=8:4361550414;BTN=3:2363040604;PROC=4:2023565452;DA=1:502715135;DAACT=1:186358609'; el(20502) := 'SALES-DEV-1.0 page';
+  e(20503) := 'SIG=2793890350;PAGE=1:656339470;REG=4:2084946507;ITEM=4:2324347061;BTN=1:1005306256;PROC=2:1320652417;BR=1:1046350472'; el(20503) := 'SALES-DEV-1.0 page';
+  e(20510) := 'SIG=1444312754;PAGE=1:283442167;REG=2:848602819'; el(20510) := 'SALES-DEV-1.0 page';
+  e(20511) := 'SIG=3316036856;PAGE=1:982290748;REG=10:5241640351;ITEM=19:10532109373;BTN=16:10927585035;PROC=12:6804717027;DA=4:1531709964;DAACT=4:1510164416;BR=2:1755177530'; el(20511) := 'SALES-DEV-1.0 page';
+  e(20512) := 'SIG=1094927191;PAGE=1:473125944;REG=3:2063683064;ITEM=5:2807306466;BTN=4:2103179362;PROC=4:2448081097;DA=1:502715135;DAACT=1:186358609'; el(20512) := 'SALES-DEV-1.0 page';
+  e(20513) := 'SIG=3636889751;PAGE=1:94127677;REG=2:440935217;ITEM=11:6651317439;BTN=4:2439123710;PROC=4:2125506303;DA=1:502715135;DAACT=1:186358609'; el(20513) := 'SALES-DEV-1.0 page';
+  e(20514) := 'SIG=1897569570;PAGE=1:641655031;REG=2:1149829860;ITEM=6:4448526369;BTN=4:2336227648;PROC=4:1965675181;DA=1:502715135;DAACT=1:186358609'; el(20514) := 'SALES-DEV-1.0 page';
+  e(20515) := 'SIG=2426190932;PAGE=1:520908060;REG=2:432318472;ITEM=4:1601238750;BTN=2:902624135;PROC=3:2210715392;DA=1:502715135;DAACT=1:186358609'; el(20515) := 'SALES-DEV-1.0 page';
+  e(20516) := 'SIG=449778307;PAGE=1:273132804;REG=3:1386432889;ITEM=3:1757922700;BTN=2:1487656696;PROC=2:1505943307;DA=1:502715135;DAACT=1:186358609'; el(20516) := 'SALES-DEV-1.0 page';
+  e(20517) := 'SIG=680347602;PAGE=1:114680037;REG=4:2347473495;ITEM=5:2271339050;BTN=1:1058683976;PROC=2:623172204;BR=1:865961798'; el(20517) := 'SALES-DEV-1.0 page';
+  e(20600) := 'SIG=4011086430;PAGE=1:442914349;REG=2:277789159'; el(20600) := 'SALES-DEV-1.0 page';
+  e(20601) := 'SIG=737318759;PAGE=1:994670817;REG=9:4187146156;ITEM=17:9356588520;BTN=12:6349802976;PROC=10:5704040914;DA=2:783269515;DAACT=2:755082208;BR=1:916584741'; el(20601) := 'SALES-DEV-1.0 page';
+  e(20602) := 'SIG=904346888;PAGE=1:1014415986;REG=3:1392438045;ITEM=11:5055342752;BTN=4:2142936203;PROC=5:2006877704;DA=1:502715135;DAACT=1:186358609'; el(20602) := 'SALES-DEV-1.0 page';
+  e(20604) := 'SIG=2860649879;PAGE=1:440403007;REG=3:1184773685;ITEM=4:2121510746;BTN=2:1716619105;PROC=2:725040147;DA=1:502715135;DAACT=1:186358609'; el(20604) := 'SALES-DEV-1.0 page';
+  e(20610) := 'SIG=3313213848;PAGE=1:131479354;REG=2:466081890'; el(20610) := 'SALES-DEV-1.0 page';
+  e(20611) := 'SIG=1329489685;PAGE=1:38661559;REG=8:4003130346;ITEM=13:6792364247;BTN=6:2523094643;PROC=8:4522636751;DA=2:606966317;DAACT=2:755082208;BR=1:18282482'; el(20611) := 'SALES-DEV-1.0 page';
+  e(20612) := 'SIG=3161198761;PAGE=1:293446520;REG=2:1004086404;ITEM=6:3223089712;BTN=2:1668667207;PROC=3:1230368412;DA=1:502715135;DAACT=1:186358609'; el(20612) := 'SALES-DEV-1.0 page';
+  e(20613) := 'SIG=2458256808;PAGE=1:174406573;REG=3:1192499140;ITEM=2:1060401027;BTN=2:1594140126;PROC=2:486749486;DA=1:502715135;DAACT=1:186358609'; el(20613) := 'SALES-DEV-1.0 page';
+  e(20614) := 'SIG=2752639987;PAGE=1:858830316;REG=4:2550406377;ITEM=6:3486656127;BTN=1:35340670;PROC=2:1653497489;BR=1:836854471'; el(20614) := 'SALES-DEV-1.0 page';
+  e(20620) := 'SIG=1912953324;PAGE=1:901762813;REG=2:1628646308;DA=1:325910119;DAACT=1:799673681'; el(20620) := 'SALES-DEV-1.0 page';
+  e(20621) := 'SIG=2989316502;PAGE=1:657515480;REG=2:893259146;ITEM=1:639023863'; el(20621) := 'SALES-DEV-1.0 page';
+  e(20700) := 'SIG=594709800;PAGE=1:708475484;REG=2:1019512955;BTN=1:622026182'; el(20700) := 'SALES-DEV-1.0 page';
+  e(20701) := 'SIG=2544311884;PAGE=1:952547128;REG=8:4217417209;ITEM=12:6482234456;BTN=11:5897538810;PROC=11:6397437078;DA=2:1308146346;DAACT=2:755082208;BR=3:1081031530'; el(20701) := 'SALES-DEV-1.0 page';
+  e(20702) := 'SIG=3402774359;PAGE=1:500149904;REG=2:510377108;ITEM=6:3407231894;BTN=2:889316521;PROC=3:1015924811;DA=1:502715135;DAACT=1:186358609'; el(20702) := 'SALES-DEV-1.0 page';
+  e(20703) := 'SIG=148357324;PAGE=1:143507912;REG=3:1474021220;ITEM=7:4413724043;BTN=3:1985632377;PROC=4:1394642070;DA=1:502715135;DAACT=1:186358609'; el(20703) := 'SALES-DEV-1.0 page';
+  e(20704) := 'SIG=1920855277;PAGE=1:356321617;REG=3:2191003404;ITEM=9:4939818652;BTN=1:712730379;PROC=2:1484229763;BR=1:216954491'; el(20704) := 'SALES-DEV-1.0 page';
+  e(20705) := 'SIG=3162291563;PAGE=1:296095477;REG=2:603390612;ITEM=3:1556312742;BTN=2:1061218418;PROC=3:1977606678;DA=1:502715135;DAACT=1:186358609'; el(20705) := 'SALES-DEV-1.0 page';
+  e(20800) := 'SIG=2301202086;PAGE=1:1053283529;REG=2:1635209858'; el(20800) := 'SALES-DEV-1.0 page';
+  e(20801) := 'SIG=3818827395;PAGE=1:1010562332;REG=2:405061065;ITEM=3:1349795113;BTN=2:1315115312;PROC=3:1613036155;DA=1:502715135;DAACT=1:186358609'; el(20801) := 'SALES-DEV-1.0 page';
+  e(20802) := 'SIG=428012236;PAGE=1:740579150;REG=2:1478981557;BTN=1:761709857;DA=1:939339354;DAACT=1:377541104'; el(20802) := 'SALES-DEV-1.0 page';
+  e(20810) := 'SIG=1250485872;PAGE=1:198456133;REG=2:1274173376;BTN=1:792715346;DA=1:326701393;DAACT=1:931302748'; el(20810) := 'SALES-DEV-1.0 page';
+  e(20811) := 'SIG=1594025466;PAGE=1:989182898;REG=2:1160214287;ITEM=12:7436929553;BTN=4:3370870620;PROC=4:1575299231;DA=1:502715135;DAACT=1:186358609'; el(20811) := 'SALES-DEV-1.0 page';
+  e(20820) := 'SIG=415922491;PAGE=1:971689374;REG=3:1678278672;ITEM=2:986926909;BTN=1:27349139;PROC=1:794572029;BR=1:1048099130'; el(20820) := 'SALES-DEV-1.0 page';
+  e(20900) := 'SIG=687110720;PAGE=1:930854779;REG=2:1587373454'; el(20900) := 'SALES-DEV-1.0 page';
+  e(20901) := 'SIG=725135777;PAGE=1:10701057;REG=2:939398216'; el(20901) := 'SALES-DEV-1.0 page';
+  e(20902) := 'SIG=3736725679;PAGE=1:1022595157;REG=2:852174563'; el(20902) := 'SALES-DEV-1.0 page';
+  e(20903) := 'SIG=1909254463;PAGE=1:428877930;REG=2:438907517'; el(20903) := 'SALES-DEV-1.0 page';
+  e(20904) := 'SIG=3730789096;PAGE=1:27008444;REG=2:1404269871'; el(20904) := 'SALES-DEV-1.0 page';
+  e(20905) := 'SIG=2253218719;PAGE=1:963641722;REG=2:1195742307'; el(20905) := 'SALES-DEV-1.0 page';
+  e(20906) := 'SIG=249513549;PAGE=1:893658840;REG=2:366686409'; el(20906) := 'SALES-DEV-1.0 page';
+  e(20907) := 'SIG=1957990272;PAGE=1:34739457;REG=2:627654549'; el(20907) := 'SALES-DEV-1.0 page';
+  e(20950) := 'SIG=90592215;PAGE=1:762483029;REG=3:883655948;ITEM=3:1238573477;BTN=1:247815810;DA=2:602105275;DAACT=2:1080997950'; el(20950) := 'SALES-DEV-1.0 page';
+  e(20990) := 'SIG=1406832327;PAGE=1:440788082;REG=6:3382021774;ITEM=4:1926839561;BTN=1:121569014;PROC=1:189906504'; el(20990) := 'SALES-DEV-1.0 page';
+  e(30000) := 'SIG=2668741324;PAGE=1:86676812;REG=4:2933694080'; el(30000) := 'PURCHASE-DEV-1.1 page';
+  e(30010) := 'SIG=3339980621;PAGE=1:863840088;REG=2:1008714342;DA=1:35426190;DAACT=1:919973348'; el(30010) := 'PURCHASE-DEV-1.1 page';
+  e(30011) := 'SIG=2839433987;PAGE=1:1056631848;REG=3:727563926;ITEM=3:1122303194;BTN=3:1158718690;PROC=4:1996107745;DA=1:502715135;DAACT=1:186358609'; el(30011) := 'PURCHASE-DEV-1.1 page';
+  e(30020) := 'SIG=158549874;PAGE=1:867451362;REG=2:1047867010;BTN=1:34224587;DA=1:81517580;DAACT=1:671846473'; el(30020) := 'PURCHASE-DEV-1.1 page';
+  e(30021) := 'SIG=3020782070;PAGE=1:883387986;REG=11:5863605612;ITEM=24:14408478286;BTN=12:6941545701;PROC=8:4633623082;DA=6:2981406146;DAACT=6:2265246624;BR=1:686215512'; el(30021) := 'PURCHASE-DEV-1.1 page';
+  e(30022) := 'SIG=1263413672;PAGE=1:1046646966;REG=3:659053929;ITEM=5:4046404505;BTN=4:2036947904;PROC=4:1971407816;DA=1:502715135;DAACT=1:186358609'; el(30022) := 'PURCHASE-DEV-1.1 page';
+  e(30023) := 'SIG=2418152928;PAGE=1:761449935;REG=2:1212764541;ITEM=9:3298433592;BTN=3:2129119362;PROC=4:1348037824;DA=1:502715135;DAACT=1:186358609'; el(30023) := 'PURCHASE-DEV-1.1 page';
+  e(30024) := 'SIG=2069141204;PAGE=1:348237909;REG=3:887009691;ITEM=9:3889703384;BTN=3:2747928785;PROC=4:1921885023;DA=1:502715135;DAACT=1:186358609'; el(30024) := 'PURCHASE-DEV-1.1 page';
+  e(30025) := 'SIG=1345311229;PAGE=1:1067767671;REG=2:560780825;ITEM=10:4584991323;BTN=3:1499956212;PROC=5:2707609598;DA=1:502715135;DAACT=1:186358609'; el(30025) := 'PURCHASE-DEV-1.1 page';
+  e(30026) := 'SIG=4130893212;PAGE=1:935845623;REG=2:766388216;ITEM=12:7333485597;BTN=3:2752121238;PROC=4:1222083309;DA=1:502715135;DAACT=1:186358609'; el(30026) := 'PURCHASE-DEV-1.1 page';
+  e(30027) := 'SIG=1037343209;PAGE=1:38279457;REG=2:1790392218'; el(30027) := 'PURCHASE-DEV-1.1 page';
+  e(30030) := 'SIG=2281724418;PAGE=1:548468297;REG=2:1092386825;BTN=1:1002834769;DA=1:685312323;DAACT=1:955960608'; el(30030) := 'PURCHASE-DEV-1.1 page';
+  e(30031) := 'SIG=3321078282;PAGE=1:193225861;REG=7:2841449572;ITEM=18:8381162065;BTN=8:5232368845;PROC=8:3747942808;DA=2:1090132712;DAACT=2:755082208;BR=1:14232983'; el(30031) := 'PURCHASE-DEV-1.1 page';
+  e(30032) := 'SIG=1203491099;PAGE=1:739267774;REG=3:2266638401;ITEM=15:10060958977;BTN=4:3442028422;PROC=5:2724972893;DA=1:502715135;DAACT=1:186358609'; el(30032) := 'PURCHASE-DEV-1.1 page';
+  e(30033) := 'SIG=821221623;PAGE=1:570471625;REG=3:906867847;ITEM=8:4973417663;BTN=2:973316608;PROC=2:1919412952;BR=2:1827595919'; el(30033) := 'PURCHASE-DEV-1.1 page';
+  e(30034) := 'SIG=4081318790;PAGE=1:251722183;REG=3:1202860566;ITEM=3:980860120;BTN=2:1393832844;PROC=2:1519520954;DA=1:502715135;DAACT=1:186358609'; el(30034) := 'PURCHASE-DEV-1.1 page';
+  e(30035) := 'SIG=3935770719;PAGE=1:719073459;REG=2:959906922;ITEM=4:2774251679;BTN=2:1053020448;PROC=3:2479227818;DA=1:502715135;DAACT=1:186358609'; el(30035) := 'PURCHASE-DEV-1.1 page';
+  e(30036) := 'SIG=4098083818;PAGE=1:553510298;REG=3:2065859777;ITEM=3:2271203640;BTN=1:910488715;PROC=1:280118669;BR=1:711391105'; el(30036) := 'PURCHASE-DEV-1.1 page';
+  e(30040) := 'SIG=4166655945;PAGE=1:186577242;REG=2:1086594122;BTN=1:944536177;DA=1:472619429;DAACT=1:965075172'; el(30040) := 'PURCHASE-DEV-1.1 page';
+  e(30041) := 'SIG=1531248038;PAGE=1:282121127;REG=11:4621379415;ITEM=16:10105949534;BTN=16:8127817219;PROC=9:5420928223;DA=6:3292763832;DAACT=6:2265246624;BR=1:600062700'; el(30041) := 'PURCHASE-DEV-1.1 page';
+  e(30042) := 'SIG=1681315029;PAGE=1:541329192;REG=2:1037413910;ITEM=9:4877831992;BTN=4:2216059672;PROC=4:2342012842;DA=1:502715135;DAACT=1:186358609'; el(30042) := 'PURCHASE-DEV-1.1 page';
+  e(30043) := 'SIG=4175529721;PAGE=1:749129058;REG=2:257388876;ITEM=3:1094475130;BTN=2:1073995744;PROC=2:966713204;DA=1:502715135;DAACT=1:186358609'; el(30043) := 'PURCHASE-DEV-1.1 page';
+  e(30044) := 'SIG=560015434;PAGE=1:440220162;REG=7:2764324596;ITEM=17:10857468005;BTN=2:519148862;PROC=4:2764803965;DA=3:1085164893;DAACT=3:1132623312;BR=1:102562273'; el(30044) := 'PURCHASE-DEV-1.1 page';
+  e(30045) := 'SIG=3599521172;PAGE=1:1053626463;REG=3:1325389946;ITEM=7:2520843203;BTN=2:1101109236;PROC=3:1492293083;DA=1:502715135;DAACT=1:186358609'; el(30045) := 'PURCHASE-DEV-1.1 page';
+  e(30046) := 'SIG=3172693746;PAGE=1:501458214;REG=2:1055236775;ITEM=1:814699873;DA=1:714145766;DAACT=1:460600300'; el(30046) := 'PURCHASE-DEV-1.1 page';
+  e(30047) := 'SIG=923666956;PAGE=1:66239837;REG=2:1211075806;ITEM=7:3352853346;BTN=4:2157798844;PROC=4:2084975263;DA=1:502715135;DAACT=1:186358609'; el(30047) := 'PURCHASE-DEV-1.1 page';
+  e(30048) := 'SIG=2903066529;PAGE=1:606338468;REG=3:2163927883;ITEM=7:3441547215;BTN=1:291112869;PROC=2:2028668806;BR=1:850740751'; el(30048) := 'PURCHASE-DEV-1.1 page';
+  e(30049) := 'SIG=2463505732;PAGE=1:404675873;REG=2:495909778;ITEM=4:2034279201;BTN=2:932369063;PROC=2:118424164;DA=1:502715135;DAACT=1:186358609'; el(30049) := 'PURCHASE-DEV-1.1 page';
+  e(30050) := 'SIG=182216784;PAGE=1:350740797;REG=2:951092852;BTN=1:695431446;DA=1:856588014;DAACT=1:416575842'; el(30050) := 'PURCHASE-DEV-1.1 page';
+  e(30051) := 'SIG=3554492714;PAGE=1:193686228;REG=10:4289264239;ITEM=28:14494953205;BTN=15:9856487050;PROC=13:5766861305;DA=4:1820767883;DAACT=4:1510164416;BR=1:210107850'; el(30051) := 'PURCHASE-DEV-1.1 page';
+  e(30052) := 'SIG=2827721667;PAGE=1:213476533;REG=3:1621020844;ITEM=18:8490206463;BTN=4:2509992388;PROC=5:3129626077;DA=1:502715135;DAACT=1:186358609'; el(30052) := 'PURCHASE-DEV-1.1 page';
+  e(30053) := 'SIG=1639977187;PAGE=1:1068219417;REG=2:479603496;ITEM=5:2449340742;BTN=2:1846422747;PROC=2:584631432;DA=1:502715135;DAACT=1:186358609'; el(30053) := 'PURCHASE-DEV-1.1 page';
+  e(30054) := 'SIG=3321001126;PAGE=1:806535591;REG=2:1053316432'; el(30054) := 'PURCHASE-DEV-1.1 page';
+  e(30055) := 'SIG=527240171;PAGE=1:935634960;REG=4:2617702071;ITEM=3:2076619053;BTN=1:296382827;DA=2:1177736644;DAACT=2:1080997950'; el(30055) := 'PURCHASE-DEV-1.1 page';
+  e(30056) := 'SIG=936337497;PAGE=1:848339293;REG=3:825444301;ITEM=17:9229387454;BTN=4:3744243380;PROC=5:2652424855;DA=1:502715135;DAACT=1:186358609'; el(30056) := 'PURCHASE-DEV-1.1 page';
+  e(30057) := 'SIG=885196871;PAGE=1:650636304;REG=2:975156956;DA=1:146796081;DAACT=1:321304516'; el(30057) := 'PURCHASE-DEV-1.1 page';
+  e(30060) := 'SIG=3748607936;PAGE=1:863834096;REG=2:1276984860;BTN=2:761807476;PROC=1:955537650;DA=1:382067791;DAACT=1:74400613'; el(30060) := 'PURCHASE-DEV-1.1 page';
+  e(30061) := 'SIG=1740545987;PAGE=1:176231228;REG=8:3142356953;ITEM=19:9517514263;BTN=7:3770031644;PROC=7:3114702440;DA=2:1338331722;DAACT=2:755082208;BR=2:1224980648'; el(30061) := 'PURCHASE-DEV-1.1 page';
+  e(30062) := 'SIG=4005523772;PAGE=1:168604710;REG=2:1222356051;ITEM=10:4515046579;BTN=4:3172904056;PROC=4:1185078308;DA=1:502715135;DAACT=1:186358609'; el(30062) := 'PURCHASE-DEV-1.1 page';
+  e(30068) := 'SIG=3806657182;PAGE=1:835471928;REG=3:1356457636;ITEM=3:1719688930;BTN=1:930697986;PROC=1:762980105;BR=1:765881148'; el(30068) := 'PURCHASE-DEV-1.1 page';
+  e(30069) := 'SIG=402781835;PAGE=1:586362021;REG=3:1743586712;ITEM=4:2567894950;BTN=1:526462416;PROC=2:975614046;BR=1:944704125'; el(30069) := 'PURCHASE-DEV-1.1 page';
+  e(30070) := 'SIG=2638940255;PAGE=1:881066657;REG=2:1328165481;BTN=1:955243189'; el(30070) := 'PURCHASE-DEV-1.1 page';
+  e(30071) := 'SIG=2511488346;PAGE=1:713105498;REG=10:4000852748;ITEM=16:9068771248;BTN=7:4832128002;PROC=6:2549700178;DA=2:1332956896;DAACT=2:755082208;BR=1:384988898'; el(30071) := 'PURCHASE-DEV-1.1 page';
+  e(30072) := 'SIG=3769364597;PAGE=1:80168664;REG=3:943727467;ITEM=10:5433248374;BTN=4:3646916186;PROC=4:1187344431;DA=1:502715135;DAACT=1:186358609'; el(30072) := 'PURCHASE-DEV-1.1 page';
+  e(30073) := 'SIG=3433310944;PAGE=1:5050319;REG=2:363062993;DA=1:1070508044;DAACT=1:520918271'; el(30073) := 'PURCHASE-DEV-1.1 page';
+  e(30074) := 'SIG=1528953044;PAGE=1:737195265;REG=3:1188973422;ITEM=5:2120668814;BTN=2:1376002861;PROC=3:2049031682;DA=1:502715135;DAACT=1:186358609'; el(30074) := 'PURCHASE-DEV-1.1 page';
+  e(30075) := 'SIG=3620602777;PAGE=1:548830657;REG=3:771434429'; el(30075) := 'PURCHASE-DEV-1.1 page';
+  e(30076) := 'SIG=1567817182;PAGE=1:131097988;REG=7:3118096779;ITEM=10:3459371484;BTN=6:4294783644;PROC=7:4348198534;DA=2:1308146346;DAACT=2:755082208;BR=2:607386422'; el(30076) := 'PURCHASE-DEV-1.1 page';
+  e(30077) := 'SIG=2347891286;PAGE=1:2309336;REG=2:394867758;ITEM=4:2105672246;BTN=2:1444058863;PROC=3:801558324;DA=1:502715135;DAACT=1:186358609'; el(30077) := 'PURCHASE-DEV-1.1 page';
+  e(30078) := 'SIG=9736307;PAGE=1:302532210;REG=2:1337260308;BTN=1:569486494;DA=1:714082303;DAACT=1:803927588'; el(30078) := 'PURCHASE-DEV-1.1 page';
+  e(30079) := 'SIG=4090147926;PAGE=1:574784315;REG=7:3144439304;ITEM=14:7928507672;BTN=5:3931523819;PROC=5:2515363872;DA=2:666347146;DAACT=2:755082208;BR=1:913899579'; el(30079) := 'PURCHASE-DEV-1.1 page';
+  e(30080) := 'SIG=2904622471;PAGE=1:563137825;REG=2:1777092922;BTN=1:707930181'; el(30080) := 'PURCHASE-DEV-1.1 page';
+  e(30081) := 'SIG=2467806591;PAGE=1:176045258;REG=10:6389163521;ITEM=23:9835656544;BTN=11:5118438020;PROC=12:7020728848;DA=3:1754605321;DAACT=3:1132623312;BR=2:868759261'; el(30081) := 'PURCHASE-DEV-1.1 page';
+  e(30082) := 'SIG=749190370;PAGE=1:496705718;REG=3:751273631;ITEM=11:5147618893;BTN=4:2043854164;PROC=5:2202938560;DA=1:502715135;DAACT=1:186358609'; el(30082) := 'PURCHASE-DEV-1.1 page';
+  e(30083) := 'SIG=752852988;PAGE=1:678197766;REG=2:1640806509;DA=1:334620474;DAACT=1:506530050'; el(30083) := 'PURCHASE-DEV-1.1 page';
+  e(30084) := 'SIG=3203091298;PAGE=1:476189329;REG=3:1568063252;ITEM=2:338795818;BTN=3:1810836375;PROC=3:877739159;DA=1:502715135;DAACT=1:186358609'; el(30084) := 'PURCHASE-DEV-1.1 page';
+  e(30085) := 'SIG=2333272471;PAGE=1:247286907;REG=2:716962213;BTN=1:154762131;DA=1:607017512;DAACT=1:216657125'; el(30085) := 'PURCHASE-DEV-1.1 page';
+  e(30086) := 'SIG=3883081025;PAGE=1:834355723;REG=6:2939576847;ITEM=14:8804976936;BTN=5:1867938232;PROC=5:2359184361;DA=1:538531913;DAACT=1:377541104;BR=1:1023057589'; el(30086) := 'PURCHASE-DEV-1.1 page';
+  e(30087) := 'SIG=1626230984;PAGE=1:724194048;REG=3:1714878161;BTN=1:377730098'; el(30087) := 'PURCHASE-DEV-1.1 page';
+  e(30088) := 'SIG=1525233893;PAGE=1:187358535;REG=5:2490017490;ITEM=13:7269347333;BTN=6:4224802876;PROC=5:2198934776;DA=2:1095967225;DAACT=2:1003366771;BR=2:1477266308'; el(30088) := 'PURCHASE-DEV-1.1 page';
+  e(30089) := 'SIG=563246649;PAGE=1:419831025;REG=2:520954303;ITEM=3:2093790939;BTN=2:1395976011;PROC=2:1047952904;DA=1:502715135;DAACT=1:186358609'; el(30089) := 'PURCHASE-DEV-1.1 page';
+  e(30090) := 'SIG=3192952915;PAGE=1:340682007;REG=7:4023261535;ITEM=10:6449083977;BTN=5:2542809126;PROC=6:3365080848;DA=1:538531913;DAACT=1:377541104;BR=1:931550208'; el(30090) := 'PURCHASE-DEV-1.1 page';
+  e(30092) := 'SIG=11224217;PAGE=1:146716668;REG=3:2145885269;ITEM=9:4688080183;BTN=1:739639419;PROC=2:1506980395;DA=2:1425264265;DAACT=2:903536542;BR=1:185159748'; el(30092) := 'PURCHASE-DEV-1.1 page';
+  e(30093) := 'SIG=4105847612;PAGE=1:547564822;REG=3:1530642545;ITEM=3:2097729961;BTN=2:1909011727;PROC=2:582112101;DA=1:502715135;DAACT=1:186358609'; el(30093) := 'PURCHASE-DEV-1.1 page';
+  e(30100) := 'SIG=2952821522;PAGE=1:82605646;REG=2:1247507485;BTN=1:893144870;DA=1:310242818;DAACT=1:552699889'; el(30100) := 'PURCHASE-DEV-1.1 page';
+  e(30101) := 'SIG=2053175272;PAGE=1:991580609;REG=3:970117256;ITEM=11:4954451380;BTN=3:2306305822;PROC=3:2084809432;DA=1:502715135;DAACT=1:186358609'; el(30101) := 'PURCHASE-DEV-1.1 page';
+  e(30110) := 'SIG=3503102371;PAGE=1:894509883;REG=2:1396071291'; el(30110) := 'PURCHASE-DEV-1.1 page';
+  e(30111) := 'SIG=3096190511;PAGE=1:890587860;REG=2:1466242532;BTN=1:725625988;DA=1:435902896;DAACT=1:202005624'; el(30111) := 'PURCHASE-DEV-1.1 page';
+  e(30112) := 'SIG=3331276808;PAGE=1:197178318;REG=2:938499364;ITEM=15:8125434643;BTN=3:2921821382;PROC=3:1586466219;DA=1:502715135;DAACT=1:186358609'; el(30112) := 'PURCHASE-DEV-1.1 page';
+  e(30113) := 'SIG=1307743373;PAGE=1:562774934;REG=2:1885483903;BTN=1:450469452;DA=1:747347590;DAACT=1:483016141'; el(30113) := 'PURCHASE-DEV-1.1 page';
+  e(30114) := 'SIG=734712965;PAGE=1:679166997;REG=2:885442555;ITEM=9:4984910817;BTN=3:1278684944;PROC=3:1071333107;DA=1:502715135;DAACT=1:186358609'; el(30114) := 'PURCHASE-DEV-1.1 page';
+  e(30115) := 'SIG=4080524932;PAGE=1:965257146;REG=2:1829670635;BTN=1:491998814;DA=1:330727425;DAACT=1:372157456'; el(30115) := 'PURCHASE-DEV-1.1 page';
+  e(30116) := 'SIG=3131249481;PAGE=1:774378764;REG=2:1300065955;ITEM=9:5386386496;BTN=3:1709604106;PROC=3:1254265137;DA=1:502715135;DAACT=1:186358609'; el(30116) := 'PURCHASE-DEV-1.1 page';
+  e(30117) := 'SIG=3657020651;PAGE=1:857632503;REG=2:1716251416;BTN=1:166979513;DA=1:255205644;DAACT=1:400167314'; el(30117) := 'PURCHASE-DEV-1.1 page';
+  e(30118) := 'SIG=482409044;PAGE=1:338606675;REG=2:699897535;ITEM=6:3127442132;BTN=3:2066403102;PROC=3:1570945819;DA=1:502715135;DAACT=1:186358609'; el(30118) := 'PURCHASE-DEV-1.1 page';
+  e(30119) := 'SIG=4166087726;PAGE=1:272376070;REG=2:1005054829;BTN=1:878421964;DA=1:478474391;DAACT=1:683528092'; el(30119) := 'PURCHASE-DEV-1.1 page';
+  e(30120) := 'SIG=2834686274;PAGE=1:1051656986;REG=2:994847460;ITEM=6:4111443278;BTN=3:1781524991;PROC=3:1493508721;DA=1:502715135;DAACT=1:186358609'; el(30120) := 'PURCHASE-DEV-1.1 page';
+  e(30121) := 'SIG=2174919110;PAGE=1:724940318;REG=2:275422137;BTN=1:217688925;DA=1:688301224;DAACT=1:346884077'; el(30121) := 'PURCHASE-DEV-1.1 page';
+  e(30122) := 'SIG=596453477;PAGE=1:671082004;REG=2:289169359;ITEM=7:4549367508;BTN=3:2308582646;PROC=3:1180434689;DA=1:502715135;DAACT=1:186358609'; el(30122) := 'PURCHASE-DEV-1.1 page';
+  e(30123) := 'SIG=4245760229;PAGE=1:441033834;REG=2:381970096;BTN=1:112300229;DA=1:1015646636;DAACT=1:900251410'; el(30123) := 'PURCHASE-DEV-1.1 page';
+  e(30124) := 'SIG=1032415784;PAGE=1:327028036;REG=2:239722903;ITEM=9:6767014602;BTN=3:2186032723;PROC=3:2145019739;DA=1:502715135;DAACT=1:186358609'; el(30124) := 'PURCHASE-DEV-1.1 page';
+  e(30125) := 'SIG=1745196103;PAGE=1:5630918;REG=2:532956659;BTN=1:482427813;DA=1:228216945;DAACT=1:448048748'; el(30125) := 'PURCHASE-DEV-1.1 page';
+  e(30126) := 'SIG=2835492551;PAGE=1:496809935;REG=2:1035207602;ITEM=6:2919358166;BTN=3:1085879397;PROC=3:991655909;DA=1:502715135;DAACT=1:186358609'; el(30126) := 'PURCHASE-DEV-1.1 page';
+  e(30127) := 'SIG=3804729864;PAGE=1:595744004;REG=2:743560123;BTN=1:141402438;DA=1:31574843;DAACT=1:349338958'; el(30127) := 'PURCHASE-DEV-1.1 page';
+  e(30128) := 'SIG=3004833295;PAGE=1:758385788;REG=2:573576301;ITEM=6:3059326965;BTN=3:2463199364;PROC=3:1776305594;DA=1:502715135;DAACT=1:186358609'; el(30128) := 'PURCHASE-DEV-1.1 page';
+  e(30129) := 'SIG=735312072;PAGE=1:464300002;REG=2:1170831207;BTN=1:232895833;DA=1:949022692;DAACT=1:954038571'; el(30129) := 'PURCHASE-DEV-1.1 page';
+  e(30130) := 'SIG=867444019;PAGE=1:874068470;REG=2:1057128903;ITEM=7:2291212236;BTN=3:1921688162;PROC=3:1744307122;DA=1:502715135;DAACT=1:186358609'; el(30130) := 'PURCHASE-DEV-1.1 page';
+  e(30131) := 'SIG=1950499150;PAGE=1:595853151;REG=2:993737979;BTN=1:766838559;DA=1:313882975;DAACT=1:753405320'; el(30131) := 'PURCHASE-DEV-1.1 page';
+  e(30132) := 'SIG=1373667216;PAGE=1:157609958;REG=3:1388365936;ITEM=6:3776288290;BTN=3:1553216597;PROC=4:2881284540;DA=1:502715135;DAACT=1:186358609'; el(30132) := 'PURCHASE-DEV-1.1 page';
+  e(30135) := 'SIG=2486715501;PAGE=1:762811186;REG=2:1291385899;BTN=1:338836562;DA=1:761334134;DAACT=1:516599362'; el(30135) := 'PURCHASE-DEV-1.1 page';
+  e(30136) := 'SIG=3096834430;PAGE=1:1029371152;REG=4:1335181920;ITEM=8:4373368079;BTN=4:1669566610;PROC=4:2248640345;DA=2:874138160;DAACT=2:755082208;BR=1:607278068'; el(30136) := 'PURCHASE-DEV-1.1 page';
+  e(30137) := 'SIG=727803702;PAGE=1:434061882;REG=2:765922870;ITEM=9:4486885856;BTN=4:3418455899;PROC=4:1370119724;DA=1:502715135;DAACT=1:186358609'; el(30137) := 'PURCHASE-DEV-1.1 page';
+  e(30140) := 'SIG=291608976;PAGE=1:354857944;REG=2:1101770971;BTN=1:965453691;PROC=1:884424126;DA=1:219674403;DAACT=1:46084094'; el(30140) := 'PURCHASE-DEV-1.1 page';
+  e(30141) := 'SIG=2660336619;PAGE=1:330980825;REG=3:1835517859;ITEM=12:8556105378;BTN=3:1955570321;PROC=3:887062264;DA=1:502715135;DAACT=1:186358609'; el(30141) := 'PURCHASE-DEV-1.1 page';
+  e(30142) := 'SIG=3475095772;PAGE=1:680516783;REG=6:5294901918;ITEM=4:1069831861;BTN=1:121569014;PROC=1:846220071'; el(30142) := 'PURCHASE-DEV-1.1 page';
+  e(30200) := 'SIG=509764719;PAGE=1:593443690;REG=3:1904043220'; el(30200) := 'PURCHASE-DEV-1.1 page';
+  e(30201) := 'SIG=1703778520;PAGE=1:150084192;REG=3:2040985994;ITEM=3:1712279777;BTN=1:395924649;PROC=2:1858183322'; el(30201) := 'PURCHASE-DEV-1.1 page';
+  e(30202) := 'SIG=2589246310;PAGE=1:924304849;REG=2:828841919'; el(30202) := 'PURCHASE-DEV-1.1 page';
+  e(30203) := 'SIG=2674064862;PAGE=1:250747046;REG=2:477932419'; el(30203) := 'PURCHASE-DEV-1.1 page';
+  e(30204) := 'SIG=856942903;PAGE=1:844477613;REG=2:1102287116;BTN=1:1019772225;PROC=1:450355240'; el(30204) := 'PURCHASE-DEV-1.1 page';
+  e(30205) := 'SIG=1422300143;PAGE=1:349527952;REG=2:134196450'; el(30205) := 'PURCHASE-DEV-1.1 page';
+  e(40000) := 'SIG=3786641003;PAGE=1:567902699;REG=4:1636412008'; el(40000) := 'INVENTORY-DEV-1.2 page';
+  e(40001) := 'SIG=1544060947;PAGE=1:735602855;REG=4:2017985354;ITEM=2:1106150031;BTN=1:415720935;PROC=1:407406546'; el(40001) := 'INVENTORY-DEV-1.2 page';
+  e(40002) := 'SIG=1479067172;PAGE=1:633468333;REG=2:1347299046;DA=1:35426190;DAACT=1:919973348'; el(40002) := 'INVENTORY-DEV-1.2 page';
+  e(40003) := 'SIG=3266139367;PAGE=1:413603368;REG=3:1234186381;ITEM=3:2982485557;BTN=3:2644189116;PROC=4:2027320327;DA=1:502715135;DAACT=1:186358609'; el(40003) := 'INVENTORY-DEV-1.2 page';
+  e(40004) := 'SIG=3366217610;PAGE=1:318498439;REG=2:1372689019'; el(40004) := 'INVENTORY-DEV-1.2 page';
+  e(40005) := 'SIG=2129211475;PAGE=1:513695205;REG=2:843970296;BTN=1:1019772225;PROC=1:525446612'; el(40005) := 'INVENTORY-DEV-1.2 page';
+  e(40100) := 'SIG=2211538985;PAGE=1:501373817;REG=2:1164508244'; el(40100) := 'INVENTORY-DEV-1.2 page';
+  e(40101) := 'SIG=349584698;PAGE=1:642599387;REG=2:831514301;BTN=1:87220770;DA=1:435902896;DAACT=1:202005624'; el(40101) := 'INVENTORY-DEV-1.2 page';
+  e(40102) := 'SIG=3033929106;PAGE=1:390089199;REG=3:1375115959;ITEM=31:16552898872;BTN=3:2389610014;PROC=3:1586466219;DA=1:502715135;DAACT=1:186358609'; el(40102) := 'INVENTORY-DEV-1.2 page';
+  e(40103) := 'SIG=564837536;PAGE=1:739304402;REG=2:1180916076;BTN=1:222578566;DA=1:651631034;DAACT=1:725465216'; el(40103) := 'INVENTORY-DEV-1.2 page';
+  e(40104) := 'SIG=3734734215;PAGE=1:46061841;REG=2:1099775435;ITEM=5:2725028885;BTN=3:1906435397;PROC=3:1149206684;DA=1:502715135;DAACT=1:186358609'; el(40104) := 'INVENTORY-DEV-1.2 page';
+  e(40105) := 'SIG=3631779442;PAGE=1:105990603;REG=2:1263665226;BTN=1:981405234;DA=1:175643182;DAACT=1:1049576659'; el(40105) := 'INVENTORY-DEV-1.2 page';
+  e(40106) := 'SIG=4003228309;PAGE=1:18645381;REG=2:1036223525;ITEM=5:2572722317;BTN=3:1811874993;PROC=3:1992778926;DA=1:502715135;DAACT=1:186358609'; el(40106) := 'INVENTORY-DEV-1.2 page';
+  e(40107) := 'SIG=590701067;PAGE=1:815127045;REG=2:677401199;BTN=1:785400524;DA=1:713173362;DAACT=1:670378061'; el(40107) := 'INVENTORY-DEV-1.2 page';
+  e(40108) := 'SIG=1965467267;PAGE=1:274256331;REG=2:632968339;ITEM=8:3049776365;BTN=3:2345482073;PROC=3:1986537309;DA=1:502715135;DAACT=1:186358609'; el(40108) := 'INVENTORY-DEV-1.2 page';
+  e(40109) := 'SIG=3159559567;PAGE=1:310980524;REG=2:1689423472;BTN=1:280775512;DA=1:330727425;DAACT=1:372157456'; el(40109) := 'INVENTORY-DEV-1.2 page';
+  e(40110) := 'SIG=1121746058;PAGE=1:524336414;REG=3:1977350962;ITEM=12:8037181176;BTN=4:3195228939;PROC=5:2741247784;DA=1:502715135;DAACT=1:186358609'; el(40110) := 'INVENTORY-DEV-1.2 page';
+  e(40111) := 'SIG=529023691;PAGE=1:1059114350;REG=2:560526073;BTN=1:286106915;DA=1:966507671;DAACT=1:658802925'; el(40111) := 'INVENTORY-DEV-1.2 page';
+  e(40112) := 'SIG=3508776954;PAGE=1:1005443915;REG=2:1072976396;ITEM=13:7207972213;BTN=3:2376334860;PROC=3:1492020495;DA=1:502715135;DAACT=1:186358609'; el(40112) := 'INVENTORY-DEV-1.2 page';
+  e(40113) := 'SIG=1029437506;PAGE=1:472502747;REG=2:1166103466;BTN=1:913351571;DA=1:847603405;DAACT=1:207524318'; el(40113) := 'INVENTORY-DEV-1.2 page';
+  e(40114) := 'SIG=4046190455;PAGE=1:728808686;REG=2:621575873;ITEM=8:3806401749;BTN=4:3553879143;PROC=3:1907719767;DA=1:502715135;DAACT=1:186358609'; el(40114) := 'INVENTORY-DEV-1.2 page';
+  e(40115) := 'SIG=419197842;PAGE=1:581609442;REG=2:753162066;BTN=1:544248917;DA=1:609363505;DAACT=1:695325970'; el(40115) := 'INVENTORY-DEV-1.2 page';
+  e(40116) := 'SIG=2324287367;PAGE=1:924948597;REG=2:1281235322;ITEM=6:2888249231;BTN=3:1596593584;PROC=4:2496599229;DA=1:502715135;DAACT=1:186358609'; el(40116) := 'INVENTORY-DEV-1.2 page';
+  e(40117) := 'SIG=1406217320;PAGE=1:626863350;REG=2:1113374551;BTN=1:648044300;DA=1:47582273;DAACT=1:997240288'; el(40117) := 'INVENTORY-DEV-1.2 page';
+  e(40118) := 'SIG=664744302;PAGE=1:301920242;REG=3:1940427361;ITEM=7:4273874084;BTN=3:2190318138;PROC=5:2738245478;DA=1:502715135;DAACT=1:186358609'; el(40118) := 'INVENTORY-DEV-1.2 page';
+  e(40119) := 'SIG=700320521;PAGE=1:645260196;REG=2:1146560734;BTN=1:1008365884;PROC=1:494815630;DA=1:588042326;DAACT=1:476427458'; el(40119) := 'INVENTORY-DEV-1.2 page';
+  e(40120) := 'SIG=3117583720;PAGE=1:820500154;REG=3:1124941987;ITEM=23:9159652371;BTN=3:1270442657;PROC=3:1210347351;DA=1:502715135;DAACT=1:186358609'; el(40120) := 'INVENTORY-DEV-1.2 page';
+  e(40121) := 'SIG=2801771314;PAGE=1:730549512;REG=6:3148653986;ITEM=4:1462022294;BTN=1:121569014;PROC=1:361917190'; el(40121) := 'INVENTORY-DEV-1.2 page';
+  e(40200) := 'SIG=3162248756;PAGE=1:641685380;REG=3:995137251;ITEM=1:416430630;DA=1:1032137670;DAACT=1:915916394'; el(40200) := 'INVENTORY-DEV-1.2 page';
+  e(40201) := 'SIG=1296845071;PAGE=1:461076007;REG=6:2530069209;ITEM=1:766869859;DA=1:630382254;DAACT=1:367603012'; el(40201) := 'INVENTORY-DEV-1.2 page';
+  e(40202) := 'SIG=4090481715;PAGE=1:449370022;REG=2:313154189'; el(40202) := 'INVENTORY-DEV-1.2 page';
+  e(40203) := 'SIG=1466570597;PAGE=1:151261463;REG=2:1368337807'; el(40203) := 'INVENTORY-DEV-1.2 page';
+  e(40204) := 'SIG=2439254717;PAGE=1:35551862;REG=2:885469733'; el(40204) := 'INVENTORY-DEV-1.2 page';
+  e(40205) := 'SIG=3056959195;PAGE=1:14961842;REG=7:4536558332;ITEM=6:2146787977;BTN=3:1986945367;PROC=3:477780499;BR=1:177257264'; el(40205) := 'INVENTORY-DEV-1.2 page';
+  e(40206) := 'SIG=697429622;PAGE=1:1028744065;REG=2:1701385820'; el(40206) := 'INVENTORY-DEV-1.2 page';
+  e(40207) := 'SIG=1190911895;PAGE=1:62356419;REG=4:2239615648;ITEM=3:1974729037;BTN=1:421888614;PROC=2:1102764907;BR=1:745205482'; el(40207) := 'INVENTORY-DEV-1.2 page';
+  e(40208) := 'SIG=477601268;PAGE=1:526504537;REG=2:992571894'; el(40208) := 'INVENTORY-DEV-1.2 page';
+  e(40210) := 'SIG=2134403616;PAGE=1:839937582;REG=3:590536602;ITEM=1:880368944;BTN=1:860993902;BR=1:935479821'; el(40210) := 'INVENTORY-DEV-1.2 page';
+  e(40300) := 'SIG=4194834154;PAGE=1:487641010;REG=2:1107738054;BTN=1:240826446'; el(40300) := 'INVENTORY-DEV-1.2 page';
+  e(40301) := 'SIG=520906391;PAGE=1:368674610;REG=9:4152865451;ITEM=19:10352648480;BTN=13:6308929122;PROC=10:4568929948;DA=2:1329325869;DAACT=2:755082208;BR=3:2082826287'; el(40301) := 'INVENTORY-DEV-1.2 page';
+  e(40302) := 'SIG=1655042077;PAGE=1:538244892;REG=4:1117792912;ITEM=23:12630666969;BTN=4:3133378521;PROC=5:1923442019;DA=3:1435591370;DAACT=3:653537520'; el(40302) := 'INVENTORY-DEV-1.2 page';
+  e(40303) := 'SIG=3642512193;PAGE=1:836052121;REG=2:1514058427;ITEM=10:5443660309;BTN=1:928877554;PROC=2:1226424829;BR=1:891557907'; el(40303) := 'INVENTORY-DEV-1.2 page';
+  e(40304) := 'SIG=2380943478;PAGE=1:174714267;REG=3:651583311;ITEM=5:2088157216;BTN=2:967665833;PROC=3:2510677926;DA=1:502715135;DAACT=1:186358609'; el(40304) := 'INVENTORY-DEV-1.2 page';
+  e(40310) := 'SIG=138111962;PAGE=1:902211928;REG=2:635631169;BTN=1:785119369'; el(40310) := 'INVENTORY-DEV-1.2 page';
+  e(40311) := 'SIG=2955892669;PAGE=1:711954761;REG=2:1115438028;BTN=1:471747614'; el(40311) := 'INVENTORY-DEV-1.2 page';
+  e(40312) := 'SIG=1679172221;PAGE=1:227057726;REG=2:1181190921'; el(40312) := 'INVENTORY-DEV-1.2 page';
+  e(40313) := 'SIG=3333588952;PAGE=1:737333418;REG=2:1537122436;BTN=1:709050632'; el(40313) := 'INVENTORY-DEV-1.2 page';
+  e(40314) := 'SIG=1109476409;PAGE=1:933680346;REG=2:1042779005;BTN=1:974842894'; el(40314) := 'INVENTORY-DEV-1.2 page';
+  e(40315) := 'SIG=805205848;PAGE=1:41446437;REG=2:900373138;BTN=1:648164410'; el(40315) := 'INVENTORY-DEV-1.2 page';
+  e(40316) := 'SIG=2856034647;PAGE=1:30154696;REG=2:315642888;BTN=1:650783492'; el(40316) := 'INVENTORY-DEV-1.2 page';
+  e(40317) := 'SIG=2795495847;PAGE=1:905287136;REG=2:1017492927;BTN=1:104163088'; el(40317) := 'INVENTORY-DEV-1.2 page';
+  e(40318) := 'SIG=371257088;PAGE=1:421308922;REG=2:912804170;BTN=1:218329965'; el(40318) := 'INVENTORY-DEV-1.2 page';
+  e(40319) := 'SIG=2573388050;PAGE=1:18061431;REG=2:1038134187;BTN=1:552489861'; el(40319) := 'INVENTORY-DEV-1.2 page';
+  e(40320) := 'SIG=712418201;PAGE=1:450538311;REG=2:532169976;BTN=1:469739556'; el(40320) := 'INVENTORY-DEV-1.2 page';
+  e(40321) := 'SIG=2178285604;PAGE=1:244033260;REG=2:1250388810;BTN=1:442901122'; el(40321) := 'INVENTORY-DEV-1.2 page';
+  e(40322) := 'SIG=1889138406;PAGE=1:620920166;REG=2:1053203187'; el(40322) := 'INVENTORY-DEV-1.2 page';
+  e(40323) := 'SIG=2033165132;PAGE=1:19141192;REG=2:1332826587;BTN=1:710601316'; el(40323) := 'INVENTORY-DEV-1.2 page';
+  e(40324) := 'SIG=1584439675;PAGE=1:558709626;REG=2:753719420'; el(40324) := 'INVENTORY-DEV-1.2 page';
+  e(40400) := 'SIG=2497253379;PAGE=1:759986574;REG=4:2654549744'; el(40400) := 'INVENTORY-DEV-1.2 page';
+  e(40401) := 'SIG=3748720878;PAGE=1:591054666;REG=3:448257364;BTN=1:503843899'; el(40401) := 'INVENTORY-DEV-1.2 page';
+  e(40402) := 'SIG=4254159059;PAGE=1:353685612;REG=2:1682647254'; el(40402) := 'INVENTORY-DEV-1.2 page';
+  e(40403) := 'SIG=1176508902;PAGE=1:459349185;REG=2:945498745;BTN=1:880890683'; el(40403) := 'INVENTORY-DEV-1.2 page';
+  e(40404) := 'SIG=1716822945;PAGE=1:757658013;REG=3:2022305391'; el(40404) := 'INVENTORY-DEV-1.2 page';
+  e(40405) := 'SIG=887742416;PAGE=1:883697393;REG=2:1996144625;BTN=1:639197364'; el(40405) := 'INVENTORY-DEV-1.2 page';
+  e(40406) := 'SIG=1176672958;PAGE=1:379866521;REG=3:1334298007;ITEM=1:384598164;DA=1:559748613;DAACT=1:577203033'; el(40406) := 'INVENTORY-DEV-1.2 page';
+  e(40500) := 'SIG=3900448078;PAGE=1:834799546;REG=2:1421965283;BTN=2:375013860;PROC=1:1004345135'; el(40500) := 'INVENTORY-DEV-1.2 page';
+  e(40501) := 'SIG=139359991;PAGE=1:508063302;REG=3:2898177136;ITEM=10:6716530106;BTN=1:341456360;PROC=2:1211977552;DA=1:460460248;DAACT=1:121453112;BR=1:676235138'; el(40501) := 'INVENTORY-DEV-1.2 page';
+  e(40502) := 'SIG=1140931601;PAGE=1:671312455;REG=6:2848832952;ITEM=5:2733654433;BTN=5:3702964709;PROC=6:3557041386;BR=3:802406493'; el(40502) := 'INVENTORY-DEV-1.2 page';
+  e(40600) := 'SIG=4072759462;PAGE=1:483229631;REG=2:1927129015;BTN=1:298851175'; el(40600) := 'INVENTORY-DEV-1.2 page';
+  e(40601) := 'SIG=3408342629;PAGE=1:906821341;REG=2:851602454;ITEM=11:5979258067;BTN=1:232718389;PROC=2:1294153583;BR=1:115343528'; el(40601) := 'INVENTORY-DEV-1.2 page';
+  e(40602) := 'SIG=1561530787;PAGE=1:1505773;REG=5:3621020589;ITEM=3:1767017710;BTN=7:4036281296;PROC=4:3036279046;DA=1:162740351;DAACT=1:377541104;BR=2:952480491'; el(40602) := 'INVENTORY-DEV-1.2 page';
+  e(40603) := 'SIG=2516685785;PAGE=1:832400943;REG=3:1863193438;ITEM=3:1568909322;BTN=2:1248157235;PROC=2:1074579708;DA=1:502715135;DAACT=1:186358609'; el(40603) := 'INVENTORY-DEV-1.2 page';
+  e(40604) := 'SIG=1451646952;PAGE=1:613744192;REG=3:2044601327;ITEM=5:2684046012;BTN=2:1664064763;PROC=2:486459683;DA=1:502715135;DAACT=1:186358609'; el(40604) := 'INVENTORY-DEV-1.2 page';
+  e(40700) := 'SIG=2800195026;PAGE=1:1042345384;REG=5:2403087780;ITEM=4:2520994245;BTN=2:1398164117;PROC=3:1383064802;DA=1:568517910;DAACT=1:377541104;BR=1:131456039'; el(40700) := 'INVENTORY-DEV-1.2 page';
+  e(40701) := 'SIG=447471635;PAGE=1:235514536;REG=3:431183223;ITEM=3:865445905;BTN=5:3072171706;PROC=5:2710604527;DA=1:502715135;DAACT=1:186358609'; el(40701) := 'INVENTORY-DEV-1.2 page';
+  e(40800) := 'SIG=458673554;PAGE=1:1056127632;REG=6:3965456153;ITEM=1:614067364;BTN=2:387157984;PROC=2:1690402825;DA=2:691128378;DAACT=2:755082208'; el(40800) := 'INVENTORY-DEV-1.2 page';
+  e(40801) := 'SIG=3461755970;PAGE=1:985120145;REG=3:1271439458;ITEM=1:131050283;BTN=2:1011653583;PROC=2:1140507461;DA=1:502715135;DAACT=1:186358609'; el(40801) := 'INVENTORY-DEV-1.2 page';
+  e(40802) := 'SIG=3834601480;PAGE=1:332949705;REG=3:2092770497;ITEM=3:2105475401;BTN=2:1586392718;PROC=2:735073291;DA=1:502715135;DAACT=1:186358609'; el(40802) := 'INVENTORY-DEV-1.2 page';
+  e(40900) := 'SIG=3189438769;PAGE=1:244740735;REG=2:1450312565'; el(40900) := 'INVENTORY-DEV-1.2 page';
+  e(40901) := 'SIG=3534876560;PAGE=1:143670241;REG=2:799206647'; el(40901) := 'INVENTORY-DEV-1.2 page';
+  e(40902) := 'SIG=605543041;PAGE=1:985093296;REG=2:1446612908'; el(40902) := 'INVENTORY-DEV-1.2 page';
+  e(40903) := 'SIG=378378800;PAGE=1:379863224;REG=2:845951869'; el(40903) := 'INVENTORY-DEV-1.2 page';
+  e(40904) := 'SIG=1059559398;PAGE=1:1025680142;REG=2:1623867973'; el(40904) := 'INVENTORY-DEV-1.2 page';
+  e(40905) := 'SIG=4138609256;PAGE=1:933412731;REG=2:1451765990'; el(40905) := 'INVENTORY-DEV-1.2 page';
+  e(40906) := 'SIG=1594467734;PAGE=1:934640771;REG=2:999311474;BTN=1:533090183'; el(40906) := 'INVENTORY-DEV-1.2 page';
+  e(40907) := 'SIG=3811397535;PAGE=1:719492367;REG=5:1975916877;ITEM=1:270200442;PROC=1:457292443;DA=1:21955694;DAACT=1:696819861'; el(40907) := 'INVENTORY-DEV-1.2 page';
+  e(40908) := 'SIG=2504106026;PAGE=1:427948467;REG=2:1356619877'; el(40908) := 'INVENTORY-DEV-1.2 page';
+  e(40909) := 'SIG=2596849647;PAGE=1:1991163;REG=2:519013144'; el(40909) := 'INVENTORY-DEV-1.2 page';
+  e(40910) := 'SIG=2650362546;PAGE=1:16576520;REG=2:1071516403'; el(40910) := 'INVENTORY-DEV-1.2 page';
+  e(40911) := 'SIG=4107627447;PAGE=1:340388183;REG=2:1129202620'; el(40911) := 'INVENTORY-DEV-1.2 page';
+  e(40912) := 'SIG=2191750498;PAGE=1:944061844;REG=2:908912580'; el(40912) := 'INVENTORY-DEV-1.2 page';
+  e(40913) := 'SIG=927668401;PAGE=1:4601082;REG=2:1237199423'; el(40913) := 'INVENTORY-DEV-1.2 page';
+  e(40914) := 'SIG=2648169185;PAGE=1:743189260;REG=2:338869674'; el(40914) := 'INVENTORY-DEV-1.2 page';
+  e(40950) := 'SIG=1342142403;PAGE=1:825802690;REG=3:1135831450;ITEM=3:1636333374;BTN=1:247815810;DA=2:1218398687;DAACT=2:1080997950'; el(40950) := 'INVENTORY-DEV-1.2 page';
+  v(2) := 'SIG=463415407;PAGE=1:754941506;REG=2:1016046174'; vl(2) := 'INVENTORY-DEV-1.2 version, before the Sales import (the import replaces page 2)';
+  v(9000) := 'SIG=3616793578;PAGE=1:348602636;REG=2:1211637316'; vl(9000) := 'Configuration Development 1.1 build (commit c49104a): header text ''Development - DEFERRED''; the 1.2 build shows ''DEVICE SETTINGS''. Not changed by this import';
+  -- END expected
+  select max(alias), max(pages) into l_alias, l_pages from apex_applications where application_id = c_app;
+  select version_no into l_ver from apex_release;
+  say('A08|1|application ' || c_app || '|alias ' || nvl(l_alias, '(missing)') || '|pages ' || l_pages || '|APEX ' || l_ver);
+  if l_alias is null then
+    say('STOP  application ' || c_app || ' not found in this workspace');
+    return;
+  end if;
+
+  -- Application-level stylesheets and scripts, and the static application files.
+  for r in (select css_file_urls, javascript_file_urls from apex_appl_user_interfaces where application_id = c_app) loop
+    for j in 1 .. nvl(regexp_count(r.css_file_urls, '[^' || chr(10) || ']+'), 0) loop
+      say('UI|CSS|' || trim(replace(regexp_substr(r.css_file_urls, '[^' || chr(10) || ']+', 1, j), chr(13))));
+    end loop;
+    for j in 1 .. nvl(regexp_count(r.javascript_file_urls, '[^' || chr(10) || ']+'), 0) loop
+      say('UI|JS|' || trim(replace(regexp_substr(r.javascript_file_urls, '[^' || chr(10) || ']+', 1, j), chr(13))));
+    end loop;
+  end loop;
+  for r in (select file_name, dbms_lob.getlength(file_content) bytes, file_content from apex_application_static_files
+             where application_id = c_app order by file_name) loop
+    say('FILE|' || r.file_name || '|' || r.bytes || '|' || hb(r.file_content));
+  end loop;
+
+  -- Page signature exactly as A05 computes it.
+  for r in (select p.page_id, ora_hash(p.page_id
+              || '|' || (select count(*) || ':' || sum(ora_hash(dbms_lob.substr(g.region_source, 3000, 1))) from apex_application_page_regions g where g.application_id = p.application_id and g.page_id = p.page_id)
+              || '|' || (select count(*) from apex_application_page_items i where i.application_id = p.application_id and i.page_id = p.page_id)
+              || '|' || (select count(*) || ':' || sum(ora_hash(dbms_lob.substr(x.process_source, 3000, 1))) from apex_application_page_proc x where x.application_id = p.application_id and x.page_id = p.page_id)) s
+              from apex_application_pages p where p.application_id = c_app) loop
+    sig(r.page_id) := r.s;
+  end loop;
+
+  -- Component content, by kind. chr(31) separates the attributes.
+  for r in (select page_id, to_clob(page_name) || chr(31) || page_title || chr(31) || page_mode || chr(31) || page_alias
+              || chr(31) || page_template || chr(31) || page_template_options || chr(31) || page_css_classes || chr(31) || page_group
+              || chr(31) || authorization_scheme || chr(31) || page_requires_authentication || chr(31) || page_access_protection
+              || chr(31) || css_file_urls || chr(31) || inline_css || chr(31) || javascript_file_urls || chr(31) || javascript_code
+              || chr(31) || javascript_code_onload || chr(31) || dialog_width || chr(31) || dialog_height || chr(31) || dialog_title
+              || chr(31) || help_text || chr(31) || header_text || chr(31) || warn_on_unsaved_changes || chr(31) || reload_on_submit_code
+              || chr(31) || read_only_condition_type_code || chr(31) || read_only_condition_exp1 d,
+              page_name || ' | ' || page_title || ' | ' || page_mode || ' | ' || css_file_urls t
+              from apex_application_pages where application_id = c_app) loop
+    add(r.page_id, 'PAGE', to_char(r.page_id), r.d, r.t);
+  end loop;
+  for r in (select page_id, display_sequence || ':' || region_name k, to_clob(region_name) || chr(31) || parent_region_name
+              || chr(31) || display_sequence || chr(31) || template || chr(31) || region_template_options || chr(31) || component_template_options
+              || chr(31) || region_css_classes || chr(31) || region_static_id || chr(31) || display_position_code || chr(31) || source_type_code
+              || chr(31) || query_type_code || chr(31) || table_name || chr(31) || where_clause || chr(31) || order_by_clause
+              || chr(31) || region_source || chr(31) || condition_type_code || chr(31) || condition_expression1 || chr(31) || condition_expression2
+              || chr(31) || authorization_scheme || chr(31) || build_option || chr(31) || ajax_items_to_submit || chr(31) || no_data_found_message
+              || chr(31) || region_header_text || chr(31) || region_footer_text || chr(31) || title || chr(31) || icon_css_classes d,
+              region_source t
+              from apex_application_page_regions where application_id = c_app) loop
+    add(r.page_id, 'REG', r.k, r.d, r.t);
+  end loop;
+  for r in (select page_id, item_name k, to_clob(item_name) || chr(31) || display_as_code || chr(31) || display_sequence || chr(31) || region
+              || chr(31) || label || chr(31) || item_source_type || chr(31) || item_source || chr(31) || item_default || chr(31) || item_default_type
+              || chr(31) || lov_named_lov || chr(31) || lov_definition || chr(31) || is_required || chr(31) || format_mask
+              || chr(31) || item_label_template || chr(31) || item_template_options || chr(31) || item_css_classes
+              || chr(31) || condition_type_code || chr(31) || condition_expression1 || chr(31) || condition_expression2
+              || chr(31) || read_only_condition_type_code || chr(31) || read_only_condition_exp1 || chr(31) || item_protection_level
+              || chr(31) || maintain_session_state || chr(31) || placeholder || chr(31) || item_help_text || chr(31) || html_form_element_attributes
+              || chr(31) || session_state_data_type d,
+              label || ' | ' || item_source t
+              from apex_application_page_items where application_id = c_app) loop
+    add(r.page_id, 'ITEM', r.k, r.d, r.t);
+  end loop;
+  for r in (select page_id, button_sequence || ':' || button_name k, to_clob(button_name) || chr(31) || button_sequence || chr(31) || region
+              || chr(31) || label || chr(31) || button_action_code || chr(31) || redirect_url || chr(31) || button_template
+              || chr(31) || button_template_options || chr(31) || button_is_hot || chr(31) || button_css_classes || chr(31) || icon_css_classes
+              || chr(31) || button_static_id || chr(31) || confirm_message || chr(31) || confirm_style || chr(31) || condition_type_code
+              || chr(31) || condition_expression1 || chr(31) || condition_expression2 || chr(31) || database_action
+              || chr(31) || authorization_scheme || chr(31) || execute_validations || chr(31) || display_position_code d,
+              label || ' | ' || redirect_url t
+              from apex_application_page_buttons where application_id = c_app) loop
+    add(r.page_id, 'BTN', r.k, r.d, r.t);
+  end loop;
+  for r in (select page_id, execution_sequence || ':' || process_name k, to_clob(process_name) || chr(31) || execution_sequence
+              || chr(31) || process_point_code || chr(31) || process_type_code || chr(31) || region_name || chr(31) || process_source
+              || chr(31) || when_button_pressed || chr(31) || condition_type_code || chr(31) || condition_expression1
+              || chr(31) || condition_expression2 || chr(31) || process_error_message || chr(31) || success_message
+              || chr(31) || authorization_scheme d,
+              process_source t
+              from apex_application_page_proc where application_id = c_app) loop
+    add(r.page_id, 'PROC', r.k, r.d, r.t);
+  end loop;
+  for r in (select page_id, validation_sequence || ':' || validation_name k, to_clob(validation_name) || chr(31) || validation_sequence
+              || chr(31) || validation_type_code || chr(31) || validation_expression1 || chr(31) || validation_expression2
+              || chr(31) || validation_failure_text || chr(31) || associated_item || chr(31) || when_button_pressed
+              || chr(31) || condition_type_code || chr(31) || condition_expression1 || chr(31) || condition_expression2 || chr(31) || region_name d,
+              validation_expression1 || ' | ' || validation_failure_text t
+              from apex_application_page_val where application_id = c_app) loop
+    add(r.page_id, 'VAL', r.k, r.d, r.t);
+  end loop;
+  for r in (select page_id, dynamic_action_sequence || ':' || dynamic_action_name k, to_clob(dynamic_action_name)
+              || chr(31) || dynamic_action_sequence || chr(31) || when_event_internal_name || chr(31) || when_selection_type_code
+              || chr(31) || when_element || chr(31) || when_region || chr(31) || when_button || chr(31) || when_condition
+              || chr(31) || when_expression || chr(31) || condition_type_code || chr(31) || condition_expression1
+              || chr(31) || condition_expression2 || chr(31) || execution_type_code d,
+              when_event_internal_name || ' | ' || when_element t
+              from apex_application_page_da where application_id = c_app) loop
+    add(r.page_id, 'DA', r.k, r.d, r.t);
+  end loop;
+  for r in (select page_id, dynamic_action_name || ':' || action_sequence || ':' || action_code k, to_clob(dynamic_action_name)
+              || chr(31) || action_sequence || chr(31) || action_code || chr(31) || dynamic_action_event_result
+              || chr(31) || affected_elements_type_code || chr(31) || affected_elements || chr(31) || affected_region
+              || chr(31) || affected_button || chr(31) || execute_on_page_init || chr(31) || wait_for_result || chr(31) || stop_execution_on_error
+              || chr(31) || attribute_01 || chr(31) || attribute_02 || chr(31) || attribute_03 || chr(31) || attribute_04
+              || chr(31) || attribute_05 || chr(31) || attribute_06 || chr(31) || attribute_07 d,
+              action_code || ' | ' || attribute_01 t
+              from apex_application_page_da_acts where application_id = c_app) loop
+    add(r.page_id, 'DAACT', r.k, r.d, r.t);
+  end loop;
+  for r in (select page_id, execution_sequence || ':' || item_name k, to_clob(item_name) || chr(31) || execution_sequence
+              || chr(31) || computation_point || chr(31) || computation_type || chr(31) || computation
+              || chr(31) || condition_type_code || chr(31) || condition_expression1 || chr(31) || condition_expression2 d,
+              computation t
+              from apex_application_page_comp where application_id = c_app) loop
+    add(r.page_id, 'COMP', r.k, r.d, r.t);
+  end loop;
+  for r in (select page_id, process_sequence || ':' || branch_name k, to_clob(branch_name) || chr(31) || branch_action
+              || chr(31) || branch_point || chr(31) || when_button_pressed || chr(31) || branch_type || chr(31) || process_sequence
+              || chr(31) || condition_type_code || chr(31) || condition_expression1 || chr(31) || condition_expression2 d,
+              branch_action t
+              from apex_application_page_branches where application_id = c_app) loop
+    add(r.page_id, 'BR', r.k, r.d, r.t);
+  end loop;
+
+  -- One line per page.
+  for p in (select page_id, page_name, last_updated_on from apex_application_pages where application_id = c_app order by page_id) loop
+    l_act := actual(p.page_id);
+    if p.last_updated_on is not null then l_upd := l_upd + 1; end if;
+    if e.exists(p.page_id) and l_act = e(p.page_id) then
+      l_ok := l_ok + 1;
+      say('PAGE|' || p.page_id || '|OK|' || el(p.page_id) || '|' || l_act);
+    elsif v.exists(p.page_id) and l_act = v(p.page_id) then
+      l_var := l_var + 1;
+      say('PAGE|' || p.page_id || '|OK EARLIER BUILD|' || vl(p.page_id) || '|' || l_act);
+    elsif e.exists(p.page_id) then
+      l_diff := l_diff + 1;
+      l_diffk := differing(l_act, e(p.page_id));
+      l_list := substr(l_list || case when l_list is not null then ', ' end || p.page_id, 1, 4000);
+      say('PAGE|' || p.page_id || '|DIFFERS|' || l_diffk || '|' || p.page_name || '|' || l_act);
+      say('EXPECTED|' || p.page_id || '|' || el(p.page_id) || '|' || e(p.page_id));
+      if v.exists(p.page_id) then say('EXPECTED|' || p.page_id || '|' || vl(p.page_id) || '|' || v(p.page_id)); end if;
+      for i in 1 .. comps.count loop
+        if comps(i).page_id = p.page_id and instr(',' || l_diffk || ',', ',' || comps(i).kind || ',') > 0 then
+          say('COMP|' || p.page_id || '|' || comps(i).kind || '|' || comps(i).ckey || '|' || comps(i).hash || '|' || comps(i).txt);
+        end if;
+      end loop;
+      if instr(',' || l_diffk || ',', ',SIG,') > 0 then
+        for i in 1 .. comps.count loop
+          if comps(i).page_id = p.page_id and comps(i).kind in ('REG', 'PROC') and instr(',' || l_diffk || ',', ',' || comps(i).kind || ',') = 0 then
+            say('COMP|' || p.page_id || '|' || comps(i).kind || '|' || comps(i).ckey || '|' || comps(i).hash || '|' || comps(i).txt);
+          end if;
+        end loop;
+      end if;
+    else
+      l_new := l_new + 1;
+      say('PAGE|' || p.page_id || '|NOT IN THE REPOSITORY BUILD|' || p.page_name || '|' || l_act);
+    end if;
+    if c_list_all then
+      for i in 1 .. comps.count loop
+        if comps(i).page_id = p.page_id then
+          say('COMP|' || p.page_id || '|' || comps(i).kind || '|' || comps(i).ckey || '|' || comps(i).hash);
+        end if;
+      end loop;
+    end if;
+  end loop;
+  -- Expected pages that are absent: Sales pages before the import are expected to be absent.
+  declare i pls_integer := e.first; n number;
+  begin
+    while i is not null loop
+      select count(*) into n from apex_application_pages where application_id = c_app and page_id = i;
+      if n = 0 then
+        if i between 20000 and 29999 then l_pending := l_pending + 1;
+        else l_miss := l_miss + 1; say('PAGE|' || i || '|MISSING|' || el(i)); end if;
+      end if;
+      i := e.next(i);
+    end loop;
+  end;
+  say('SUMMARY|pages ' || l_pages || '|match ' || l_ok || '|match an earlier build ' || l_var || '|differ ' || l_diff
+      || '|missing ' || l_miss || '|not in the repository build ' || l_new || '|Sales pages not installed yet ' || l_pending
+      || '|edited in App Builder (LAST_UPDATED_ON set) ' || l_upd);
+  say(case when l_diff + l_miss + l_new = 0
+           then 'RESULT: every page matches the repository build or a documented earlier build.'
+           else 'RESULT: ' || (l_diff + l_miss + l_new) || ' page(s) need attention' || case when l_list is not null then ' (differ: ' || l_list || ')' end
+                || '. Send this output.' end);
+  say('END|');
+end;
+/

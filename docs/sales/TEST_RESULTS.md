@@ -58,11 +58,11 @@ The hosted instance runs APEX 26.2.2, the local one 26.2.0. The component file u
 | `t_sales_crawl.js`: every Sales page reachable from the menu and links; error regions, ORA/PLS text, JS errors, stylesheet with the Sales rules | 106 of 118 opened, 0 with problems, 12 not reached | 106 of 118 opened, 0 with problems, 12 not reached; stylesheet with the Sales and Inventory rules on every load |
 | `t_sales_isolation.js`: two synthetic users in two companies, one a restricted representative; 40 checks: no other company's data on any list, report or setup page; representative restriction; company select lists; another company's records refused by link and print URL; tampered select-list value refused; no setup, pricing or credit access for a representative; no self-approval | 40 passed, 0 failed (QA copy 965858) | not run (it needs the QA multi-user copy) |
 | `t_inventory_crawl.js` | 94 Inventory pages opened, 0 with problems | 93 opened, 0 with problems. Page 40003 (approval decision dialog) opens only from a pending Inventory approval; the replica had 0 pending Inventory approvals (local: 2) |
-| `t_purchase_crawl.js` | 95 Purchase pages opened, 0 with problems | REPLICA_PURCHASE_CRAWL |
-| `t_purchase_flow.js` | 24 passed, 0 failed; 0 JS errors | REPLICA_PURCHASE_FLOW |
-| `t_inventory_flow.js` | 10 passed, 0 failed | REPLICA_INVENTORY_FLOW |
+| `t_purchase_crawl.js` | 95 Purchase pages opened, 0 with problems | 97 Purchase pages opened, 0 with problems (2 more than locally: dialogs 30047 and 30049, linked from evaluation data present only on the replica) |
+| `t_purchase_flow.js` | 24 passed, 0 failed; 0 JS errors | 24 passed, 0 failed; 0 JS errors |
+| `t_inventory_flow.js` | 10 passed, 0 failed | 10 passed, 0 failed |
 | `t_purchase_isolation.js` / `t_inventory_isolation.js` | 17 passed, 0 failed / 28 passed, 0 failed (QA copy 965858) | not run |
-| `t_config_crawl.js`: every non-modal Configuration and platform page below 20000 | 87 pages opened, 0 with problems, 0 JS errors | REPLICA_CONFIG_CRAWL |
+| `t_config_crawl.js`: every non-modal Configuration and platform page below 20000 | 87 pages opened, 0 with problems, 0 JS errors | 87 pages opened, 0 with problems, 0 JS errors |
 
 **The 12 Sales pages the crawl cannot reach** are dialogs and pages opened only from a document in a particular
 state: 20105, 20305, 20315, 20503, 20513–20517, 20612, 20702, 20705. `t_sales_flow.js` opens 20305, 20315, 20503,
