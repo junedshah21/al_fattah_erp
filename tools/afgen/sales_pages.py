@@ -749,8 +749,9 @@ begin
   end loop;
   return nvl(l, '<p class="af-muted">This request is not available to you.</p>');
 end;"""
-    decidable = (f"exists (select 1 from AFD_SAL_CREDIT_REQUESTS_V r where r.request_id = :{K} and r.req_status = 'PENDING' "
-                 f"and AFD_SAL.has_cap_y(r.company_id, 'CREDIT_CONTROLLER') = 'Y' and r.requested_by <> :APP_USER)")
+    # Loaded before rendering from the guarded view; the API checks the capability and the requester again.
+    decidable = (f":{P}_REQ_STATUS = 'PENDING' and AFD_SAL.has_cap_y(:{P}_COMPANY_ID, 'CREDIT_CONTROLLER') = 'Y' "
+                 f"and :{P}_REQUESTED_BY <> :APP_USER")
     page(20405, "Credit request", [
         head("Credit request", "Decide on a credit override or limit change. Approving an override lets that order be confirmed once; "
              "a limit change updates the customer's credit terms.", (20406, "Credit control"), "fa-credit-card"),
@@ -764,8 +765,14 @@ end;"""
         A.button("reject", "REJECT", "Reject", 20, "decide", slot="next", condition=A.cond_expr(decidable),
                  confirm="Reject this credit request?", confirm_style="danger"),
         A.button("cancel-req", "CANCEL_REQ", "Withdraw request", 30, "decide", slot="next",
-                 condition=A.cond_expr(f"exists (select 1 from AFD_SAL_CREDIT_REQUESTS_V r where r.request_id = :{K} and r.req_status = 'PENDING' "
-                                       "and r.requested_by = :APP_USER)"), confirm="Withdraw this request?", confirm_style="danger"),
+                 condition=A.cond_expr(f":{P}_REQ_STATUS = 'PENDING' and :{P}_REQUESTED_BY = :APP_USER"),
+                 confirm="Withdraw this request?", confirm_style="danger"),
+        PUR.plain_hidden(f"{P}_COMPANY_ID", 2, "decide"),
+        PUR.plain_hidden(f"{P}_REQ_STATUS", 3, "decide"),
+        PUR.plain_hidden(f"{P}_REQUESTED_BY", 4, "decide"),
+        A.process_code("load", "Load request", 5,
+                       f"select max(company_id), max(req_status), max(requested_by) into :{P}_COMPANY_ID, :{P}_REQ_STATUS, :{P}_REQUESTED_BY\n"
+                       f"  from AFD_SAL_CREDIT_REQUESTS_V where request_id = :{K};", point="beforeHeader"),
         A.process_code("do-approve", "Approve", 10, guarded(f"AFD_SAL.credit_decide(:{K}, 'APPROVE', :{P}_NOTE, to_date(:{P}_VALID_TO, 'YYYY-MM-DD'));"),
                        when_button="approve", success="Request approved."),
         A.process_code("do-reject", "Reject", 20, guarded(f"AFD_SAL.credit_decide(:{K}, 'REJECT', :{P}_NOTE);"),
@@ -1455,7 +1462,8 @@ def contracts():
                    ("TYPE", "Type", "select", True, static_sel([("Blanket order", "BLANKET"), ("Rate contract", "CONTRACT")])),
                    ("VALID_FROM", "Valid from", "date", True, None), ("VALID_TO", "Valid to", "date", True, None),
                    ("REFERENCE", "Customer reference", "text", False, None)],
-                  f"for c in (select * from AFD_SAL_CUSTOMERS_V where customer_id = :{P}_CUSTOMER_ID and company_id = :{P}_COMPANY_ID) loop\n"
+                  f"for c in (select * from AFD_SAL_CUSTOMERS where customer_id = :{P}_CUSTOMER_ID and company_id = :{P}_COMPANY_ID\n"
+                  "           and AFD_SAL.customer_visible(customer_id) = 'Y') loop\n"
                   f"  insert into AFD_SAL_CONTRACTS (company_id, contract_type, customer_id, customer_reference, rep_id, currency_code, valid_from,\n"
                   f"                                 valid_to, payment_term_id, incoterm_code)\n"
                   f"  values (c.company_id, :{P}_TYPE, c.customer_id, :{P}_REFERENCE, c.rep_id, c.currency_code, to_date(:{P}_VALID_FROM, 'YYYY-MM-DD'),\n"
@@ -1719,12 +1727,12 @@ def fulfilment():
     PUR.action_modal(20502, "Pick line",
                      f"""declare l clob;
 begin
-  for x in (select p.qty_to_pick, p.picked_qty, i.item_code, i.item_name, i.batch_tracked, i.serial_tracked
+  for x in (select p.qty_to_pick, p.picked_qty, i.item_code, i.item_name, i.lot_controlled, i.serial_tracked
               from AFD_SAL_PICK_LINES p join AFD_SAL_ORDER_LINES ol on ol.order_line_id = p.order_line_id join AFD_ITEMS i on i.item_id = ol.item_id
              where p.pick_line_id = :{P}_PICK_LINE_ID and exists (select 1 from AFD_SAL_PICK_LISTS_V v where v.pick_list_id = p.pick_list_id)) loop
     l := '<div class="af-doc-summary"><div><span>Item</span><strong>' || apex_escape.html(x.item_code || ' ' || x.item_name) || '</strong></div>'
       || '<div><span>To pick</span><strong>' || x.qty_to_pick || '</strong></div><div><span>Picked</span><strong>' || x.picked_qty || '</strong></div>'
-      || '<div><span>Tracking</span><strong>' || case when x.serial_tracked = 'Y' then 'Serials required' when x.batch_tracked = 'Y' then 'Batches required' else 'None' end
+      || '<div><span>Tracking</span><strong>' || case when x.serial_tracked = 'Y' then 'Serials required' when x.lot_controlled = 'Y' then 'Batches required' else 'None' end
       || '</strong></div></div>';
   end loop;
   return l;
@@ -1857,3 +1865,507 @@ end;""",
                      [("EWB_NO", "E-way bill number (12 digits)", "text", True, None), ("EWB_DATE", "E-way bill date", "date", True, None)],
                      [("record", "Record", f"AFD_SAL_BILL.ewaybill_record(:{P}_DELIVERY_ID, :{P}_EWB_NO, to_date(:{P}_EWB_DATE, 'YYYY-MM-DD'));",
                        None, "Record this e-way bill number against the delivery?", True)])
+
+
+# ----------------------------------------------------------------------------------------- billing
+def billing():
+    PUR.list_page(20600, "Sales invoices", "Tax invoices with CGST, SGST, IGST and cess by line, export invoices under LUT or with tax, and "
+                  "their posting. Posting sends events to the Finance outbox; no ledger, receivable or payment is recorded here.",
+                  f"select x.*, {CO} from AFD_SAL_INVOICES_V x",
+                  "invoice_id::hidden|invoice_ref:Number|invoice_date:Date:date|invoice_type:Type:status|customer_label:Customer|customer_gstin:GSTIN|"
+                  "order_no:Order|currency_code:Currency|supply_type:Supply|place_of_supply:Place of supply|taxable_amount:Taxable:money|"
+                  "cgst_amount:CGST:money|sgst_amount:SGST:money|igst_amount:IGST:money|cess_amount:Cess:money|tax_amount:Tax:money|"
+                  "round_off:Round-off:money|total_amount:Total:money|total_amount_base:Total (base):money|credited_amount:Credited:money|"
+                  "debited_amount:Debited:money|open_invoiced_amount:Net invoiced:money|due_date:Due:date|doc_status:Status:status|"
+                  "einv_status:E-invoice:status|irn:IRN|company_name:Company",
+                  "invoice_id", open_page=20601, open_item="P20601_INVOICE_ID", icon="fa-file-text", sort="invoice_id",
+                  default=["invoice_ref", "invoice_date", "customer_label", "supply_type", "taxable_amount", "tax_amount", "total_amount",
+                           "doc_status", "einv_status"])
+    nav("sales-invoices", "Invoices", 60, 20600)
+    pid, P = 20601, "P20601"
+    K = f"{P}_INVOICE_ID"
+    cn = can("SALES_INVOICE", K)
+    sm = summary("AFD_SAL_INVOICES_V", "invoice_id", K, [
+        ("Number", f"{H}(d.invoice_ref)"), ("Status", "AFD_SAL_UI.status_badge(d.doc_status)"), ("Customer", f"{H}(d.customer_label)"),
+        ("GSTIN", f"{H}(nvl(d.customer_gstin, 'unregistered'))"),
+        ("Supply", f"{H}(d.supply_type || nvl2(d.place_of_supply, ' / ' || d.place_of_supply, null))"),
+        ("Taxable", money("d.taxable_amount", "d.currency_code")),
+        ("CGST / SGST / IGST", f"{H}(d.cgst_amount || ' / ' || d.sgst_amount || ' / ' || d.igst_amount)"),
+        ("Cess", money("d.cess_amount", "d.currency_code")), ("Round-off", money("d.round_off", "d.currency_code")),
+        ("Total", money("d.total_amount", "d.currency_code")), ("E-invoice", "AFD_SAL_UI.status_badge(d.einv_status)"),
+        ("IRN", f"{H}(nvl(d.irn, '-'))")],
+        "    if d.einv_status in ('PENDING_PREPARATION','PREPARED','VALIDATION_FAILED') then\n"
+        "      l := l || '<div class=\"af-callout af-callout--info\"><div>E-invoice readiness only: the payload is prepared for review; the IRN is '"
+        "|| 'entered after registration on the government portal. This system never generates or registers an IRN.</div></div>';\n"
+        "    end if;\n")
+    document(pid, "Sales invoice", "Draft invoices take their lines, prices and tax from the order and delivery; only quantities can be reduced "
+             "and charges added. Posting fixes the number and sends the revenue, tax and cost events to the Finance outbox.",
+             (20600, "Sales invoices"), "fa-file-text", "AFD_SAL_INVOICES", "invoice_id", "SALES_INVOICE", "AFD_SAL_INVOICES_V",
+             [("invoice_no", {"kind": "display", "label": "Number"}), ("invoice_type", {"kind": "display"}), ("invoice_date", {"kind": "display"}),
+              ("currency_code", {"kind": "display"}), "payment_term_id", "due_date", ("export_port", {"label": "Port of export"}),
+              ("shipping_bill_no", {"label": "Shipping bill number"}), ("shipping_bill_date", {"label": "Shipping bill date"}), "terms", "remarks"],
+             sm,
+             [("recalc", "Recalculate", f"AFD_SAL_BILL.invoice_recalc(:{K});", cn("EDIT"), None, None),
+              ("submit", "Submit", f"AFD_SAL_BILL.invoice_submit(:{K}, null, {rk(P, 'INV-SUBMIT', K)});", cn("SUBMIT"),
+               "Submit this invoice? It is approved automatically unless the company approves invoices.", None, True),
+              ("post", "Post invoice", f"AFD_SAL_BILL.invoice_post(:{K}, {rk(P, 'INV-POST', K)});", cn("POST"),
+               "Post this invoice? The number is fixed and Finance events are created; a posted invoice is corrected by notes or cancellation.",
+               None, True),
+              ("einvoice", "Prepare e-invoice payload", f":{P}_NEW_ID := AFD_SAL_BILL.einvoice_prepare(:{K});", cn("EINVOICE"),
+               "Prepare the e-invoice payload for review? Nothing is sent to the government portal.", None),
+              ("cancel", "Cancel invoice", f"AFD_SAL_BILL.invoice_cancel(:{K}, :{P}_ACTION_NOTE);", cn("CANCEL"),
+               "Cancel this invoice? A posted invoice is reversed in the Finance outbox and its quantities become invoiceable again.",
+               None, False, True)],
+             links=[("irn", "Record IRN", 20604, {"P20604_INVOICE_ID": f"&{K}."}, cn("IRN"), "fa-pencil"),
+                    ("credit-note", "Create credit note", 20614, {"P20614_INVOICE_ID": f"&{K}.", "P20614_KIND": "CREDIT"}, cn("CREDIT_NOTE"), "fa-minus-circle"),
+                    ("debit-note", "Create debit note", 20614, {"P20614_INVOICE_ID": f"&{K}.", "P20614_KIND": "DEBIT"}, cn("DEBIT_NOTE"), "fa-plus-circle"),
+                    ("return", "Create return", 20704, {"P20704_INVOICE_ID": f"&{K}."}, cn("RETURN"), "fa-undo")],
+             print_type="SALES_INVOICE", after=f"AFD_SAL_BILL.invoice_recalc(:{K});",
+             regions=[lines_ir("lines", "Invoice lines", 40,
+                               lines_sql("AFD_SAL_INVOICE_LINES", "invoice_line_id", "invoice_id", K, "AFD_SAL_INVOICES_V"),
+                               "line_id::hidden|line_no:Line:num|line_kind:Kind:status|charge_kind:Charge|item_code:Item|description:Description|"
+                               "hsn_sac_code:HSN/SAC|unit_code:Unit|quantity:Quantity:num|unit_price:Price:money|discount_pct:Discount %:num|"
+                               "taxable_amount:Taxable:money|tax_rate:Tax %:num|cgst_amount:CGST:money|sgst_amount:SGST:money|igst_amount:IGST:money|"
+                               "cess_amount:Cess:money|tax_amount:Tax:money|line_total:Total:money|credited_qty:Credited:num|returned_qty:Returned:num",
+                               "line_id", K, pid, link=(20602, {"P20602_INVOICE_LINE_ID": "\\#LINE_ID#\\", "P20602_INVOICE_ID": f"&{K}."}),
+                               default=["line_no", "item_code", "description", "hsn_sac_code", "quantity", "unit_price", "taxable_amount", "tax_rate",
+                                        "cgst_amount", "sgst_amount", "igst_amount", "line_total"]),
+                      add_button("add-charge", "Add charge", "lines", 20602, {"P20602_INVOICE_ID": f"&{K}."}, cn("EDIT")),
+                      PUR.refresh_on_close("lines", ident="closed-lines", reload=True),
+                      lines_ir("gst", "E-invoice preparation", 60,
+                               f"select r.request_id, r.attempt_no, r.req_status, r.error_count, r.errors, r.reference_no, r.reference_date, r.recorded_by, r.created_at "
+                               f"from AFD_SAL_GST_REQUESTS_V r where r.doc_type = 'SALES_INVOICE' and r.doc_id = :{K}",
+                               "request_id::hidden|attempt_no:Attempt:num|req_status:Status:status|error_count:Errors:num|errors:Validation messages|"
+                               "reference_no:IRN|reference_date:Ack date:date|recorded_by:Recorded by|created_at:Prepared:ts",
+                               "request_id", K, pid, link=(20621, {"P20621_REQUEST_ID": "\\#REQUEST_ID#\\"}), no_data="Not prepared.")])
+    PUR.modal_form(20602, "Invoice line", "AFD_SAL_INVOICE_LINES", "invoice_line_id",
+                   [("line_kind", {"kind": "hidden"}), ("charge_kind", {"label": "Charge (charge lines)"}), "description",
+                    ("quantity", {"label": "Quantity (goods lines can only be reduced)"}), ("unit_price", {"label": "Amount per unit (charge lines)"}),
+                    ("tax_id", {"label": "Tax code (charge lines)"}), ("hsn_sac_code", {"label": "SAC (charge lines)"}),
+                    ("line_no", {"kind": "hidden"})],
+                   parent=("invoice_id", "AFD_SAL_INVOICES", "invoice_id"),
+                   defaults={"line_no": line_no_default("AFD_SAL_INVOICE_LINES", "invoice_id", "P20602_INVOICE_ID"), "line_kind": "'CHARGE'",
+                             "charge_kind": "'FREIGHT'", "quantity": "1"},
+                   after="AFD_SAL_BILL.invoice_recalc(:P20602_INVOICE_ID);",
+                   can_edit="AFD_SAL_UI.can('EDIT', 'SALES_INVOICE', :P20602_INVOICE_ID) = 'Y'",
+                   can_create="AFD_SAL_UI.can('EDIT', 'SALES_INVOICE', :P20602_INVOICE_ID) = 'Y'", delete=True, width="720",
+                   note="Freight, packing, insurance and handling are added as charge lines with their own tax code. Goods lines keep the "
+                        "price, discount and tax of the order; reduce their quantity when less is to be billed.")
+    P = "P20604"
+    PUR.action_modal(20604, "Record IRN",
+                     "return '<div class=\"af-callout af-callout--info\"><div>Enter the IRN and acknowledgement returned by the government "
+                     "e-invoice portal after you registered the prepared payload there. This system never generates an IRN.</div></div>';",
+                     ["INVOICE_ID"],
+                     [("IRN", "IRN (64 characters)", "text", True, None), ("ACK_NO", "Acknowledgement number", "text", True, None),
+                      ("ACK_DATE", "Acknowledgement date", "date", True, None)],
+                     [("record", "Record", f"AFD_SAL_BILL.einvoice_record(:{P}_INVOICE_ID, trim(:{P}_IRN), trim(:{P}_ACK_NO), to_date(:{P}_ACK_DATE, 'YYYY-MM-DD'));",
+                       None, "Record this IRN against the invoice? It cannot be changed afterwards.", True)])
+
+    note_type = f"case when :P20611_NOTE_KIND = 'DEBIT' then 'SALES_DEBIT_NOTE' else 'CREDIT_NOTE' end"
+    PUR.list_page(20610, "Credit and debit notes", "Corrections to posted invoices: returns, price differences, tax adjustments, discounts and shortages. "
+                  "A note can never credit more than was invoiced.",
+                  f"select x.*, {CO} from AFD_SAL_NOTES_V x",
+                  "note_id::hidden|note_ref:Number|note_kind:Kind:status|note_date:Date:date|reason_code:Reason:status|customer_label:Customer|"
+                  "invoice_no:Invoice|currency_code:Currency|supply_type:Supply|taxable_amount:Taxable:money|tax_amount:Tax:money|"
+                  "total_amount:Total:money|doc_status:Status:status|posted_at:Posted:ts|company_name:Company",
+                  "note_id", open_page=20611, open_item="P20611_NOTE_ID", icon="fa-exchange", sort="note_id")
+    nav("sales-notes", "Credit and debit notes", 62, 20610)
+    pid, P = 20611, "P20611"
+    K = f"{P}_NOTE_ID"
+    cn = can("CREDIT_NOTE", K)
+    sm = summary("AFD_SAL_NOTES_V", "note_id", K, [
+        ("Number", f"{H}(d.note_ref)"), ("Kind", f"{H}(initcap(d.note_kind) || ' note')"), ("Status", "AFD_SAL_UI.status_badge(d.doc_status)"),
+        ("Customer", f"{H}(d.customer_label)"), ("Invoice", f"{H}(d.invoice_no)"), ("Taxable", money("d.taxable_amount", "d.currency_code")),
+        ("Tax", money("d.tax_amount", "d.currency_code")), ("Total", money("d.total_amount", "d.currency_code"))])
+    document(pid, "Credit or debit note", "Lines refer to the invoice lines they correct. Tax follows the original invoice's supply type.",
+             (20610, "Credit and debit notes"), "fa-exchange", "AFD_SAL_NOTES", "note_id", "CREDIT_NOTE", "AFD_SAL_NOTES_V",
+             [("note_no", {"kind": "display", "label": "Number"}), ("note_date", {"kind": "display"}), ("currency_code", {"kind": "display"}),
+              "reason_code", "remarks"],
+             sm,
+             [("submit", "Submit", f"AFD_SAL_BILL.note_submit(:{K}, {rk(P, 'NOTE-SUBMIT', K)});", cn("SUBMIT"), "Submit this note?", None, True),
+              ("post", "Post note", f"AFD_SAL_BILL.note_post(:{K}, {rk(P, 'NOTE-POST', K)});", cn("POST"),
+               "Post this note? Finance events are created and the invoice's credited amounts change.", None, True),
+              ("cancel", "Cancel note", f"AFD_SAL_BILL.note_cancel(:{K}, :{P}_ACTION_NOTE);", cn("CANCEL"), "Cancel this note?", None, False, True)],
+             print_type=f"&{P}_PRINT_TYPE.", keep_items=["note_kind"], timeline_type=note_type,
+             regions=[PUR.plain_hidden(f"{P}_PRINT_TYPE", 95, "header", protect=False),
+                      A.process_code("print-type", "Print type", 30, f":{P}_PRINT_TYPE := {note_type};", point="beforeHeader"),
+                      lines_ir("lines", "Note lines", 40,
+                               f"select nl.note_line_id, nl.line_no, il.line_no invoice_line_no, nl.description, nl.quantity, nl.unit_price, nl.taxable_amount, "
+                               f"nl.tax_rate, nl.tax_only, nl.cgst_amount, nl.sgst_amount, nl.igst_amount, nl.cess_amount, nl.tax_amount, nl.line_total "
+                               f"from AFD_SAL_NOTE_LINES nl join AFD_SAL_INVOICE_LINES il on il.invoice_line_id = nl.invoice_line_id where nl.note_id = :{K} "
+                               f"and exists (select 1 from AFD_SAL_NOTES_V v where v.note_id = nl.note_id)",
+                               "note_line_id::hidden|line_no:Line:num|invoice_line_no:Invoice line:num|description:Description|quantity:Quantity:num|"
+                               "unit_price:Price:money|taxable_amount:Taxable:money|tax_rate:Tax %:num|tax_only:Tax only|cgst_amount:CGST:money|"
+                               "sgst_amount:SGST:money|igst_amount:IGST:money|cess_amount:Cess:money|tax_amount:Tax:money|line_total:Total:money",
+                               "note_line_id", K, pid, link=(20613, {"P20613_NOTE_LINE_ID": "\\#NOTE_LINE_ID#\\", "P20613_NOTE_ID": f"&{K}."})),
+                      add_button("add-line", "Add line", "lines", 20612, {"P20612_NOTE_ID": f"&{K}."}, cn("EDIT")),
+                      PUR.refresh_on_close("lines", ident="closed-lines", reload=True)])
+    P = "P20612"
+    PUR.action_modal(20612, "Add note line", None, ["NOTE_ID"],
+                     [("INVOICE_LINE_ID", "Invoice line", "select", True,
+                       sel(f"select il.line_no || ' - ' || il.description || ' (qty ' || il.quantity || ', credited ' || il.credited_qty || ', '"
+                           " || il.line_total || ')' d, il.invoice_line_id r from AFD_SAL_INVOICE_LINES il join AFD_SAL_NOTES n on n.invoice_id = il.invoice_id "
+                           f"where n.note_id = :{P}_NOTE_ID and exists (select 1 from AFD_SAL_NOTES_V v where v.note_id = n.note_id) order by il.line_no")),
+                      ("QTY", "Quantity (for quantity corrections)", "number", False, None),
+                      ("AMOUNT", "Taxable amount (for value corrections)", "number", False, None),
+                      ("TAX_ONLY", "Tax only correction", "select", True, static_sel([("No", "N"), ("Yes", "Y")])),
+                      ("DESCRIPTION", "Description", "text", False, None)],
+                     [("add", "Add line", f"AFD_SAL_BILL.note_add_line(:{P}_NOTE_ID, :{P}_INVOICE_LINE_ID, to_number(:{P}_QTY), to_number(:{P}_AMOUNT), "
+                       f":{P}_TAX_ONLY, :{P}_DESCRIPTION);", f"AFD_SAL_UI.can('EDIT', 'CREDIT_NOTE', :{P}_NOTE_ID) = 'Y'", None, True)],
+                     init=f"if :{P}_TAX_ONLY is null then :{P}_TAX_ONLY := 'N'; end if;", width="720")
+    P = "P20613"
+    PUR.action_modal(20613, "Note line",
+                     f"""declare l clob;
+begin
+  for x in (select nl.* from AFD_SAL_NOTE_LINES nl where nl.note_line_id = :{P}_NOTE_LINE_ID
+             and exists (select 1 from AFD_SAL_NOTES_V v where v.note_id = nl.note_id)) loop
+    l := '<div class="af-doc-summary"><div><span>Description</span><strong>' || apex_escape.html(x.description) || '</strong></div>'
+      || '<div><span>Quantity</span><strong>' || nvl(to_char(x.quantity), '-') || '</strong></div>'
+      || '<div><span>Taxable</span><strong>' || x.taxable_amount || '</strong></div>'
+      || '<div><span>Tax</span><strong>' || x.tax_amount || '</strong></div></div>';
+  end loop;
+  return l;
+end;""", ["NOTE_LINE_ID", "NOTE_ID"], [],
+                     [("remove", "Remove line", f"AFD_SAL_BILL.note_remove_line(:{P}_NOTE_LINE_ID);",
+                       f"AFD_SAL_UI.can('EDIT', 'CREDIT_NOTE', :{P}_NOTE_ID) = 'Y'", "Remove this line?", False)])
+    P = "P20614"
+    PUR.action_modal(20614, "New credit or debit note",
+                     f"return AFD_SAL_UI.related_html('SALES_INVOICE', :{P}_INVOICE_ID);", ["INVOICE_ID", "KIND", "REQUEST_KEY"],
+                     [("REASON", "Reason", "select", True, static_sel([(v.replace("_", " ").title(), v) for v in
+                                                                      SAL_DDL["AFD_SAL_NOTES"]["reason_code"]["values"] if v != "RETURN"])),
+                      ("REMARKS", "Remarks", "textarea", False, None)],
+                     [("create", "Create note", f":{P}_NEW_ID := AFD_SAL_BILL.note_create(:{P}_INVOICE_ID, :{P}_KIND, :{P}_REASON, :{P}_REMARKS, :{P}_REQUEST_KEY);",
+                       None, None, True)],
+                     init=f":{P}_REQUEST_KEY := 'SAL-NOTE:' || :{P}_INVOICE_ID || ':' || rawtohex(sys_guid());",
+                     goto=(20611, "P20611_NOTE_ID"))
+
+    PUR.list_page(20620, "E-invoice and e-way bill readiness", "Payloads prepared for review and the references entered by users after "
+                  "registration on the government portals. No portal is called and no IRN or e-way bill number is generated here.",
+                  f"select x.*, {CO} from AFD_SAL_GST_REQUESTS_V x",
+                  "request_id::hidden|request_kind:Kind:status|doc_type:Document type|doc_no:Document|attempt_no:Attempt:num|schema_version:Schema|"
+                  "req_status:Status:status|error_count:Errors:num|errors:Validation messages|reference_no:Reference|reference_date:Reference date:date|"
+                  "recorded_by:Recorded by|created_at:Prepared:ts|company_name:Company",
+                  "request_id", open_page=20621, open_item="P20621_REQUEST_ID", modal_open=True, icon="fa-qrcode", sort="request_id")
+    nav("sales-gst", "E-invoice and e-way bill", 64, 20620)
+    P = "P20621"
+    page(20621, "Prepared GST payload", [
+        A.region_plsql("payload", "Payload", 10,
+                       f"""declare l clob;
+begin
+  for r in (select q.*, v.errors from AFD_SAL_GST_REQUESTS q join AFD_SAL_GST_REQUESTS_V v on v.request_id = q.request_id where q.request_id = :{P}_REQUEST_ID) loop
+    l := '<div class="af-callout af-callout--warning"><div>Development payload for review only. It is not registered with any government portal.</div></div>'
+      || '<div class="af-doc-summary"><div><span>Kind</span><strong>' || apex_escape.html(r.request_kind) || '</strong></div>'
+      || '<div><span>Document</span><strong>' || apex_escape.html(r.doc_no) || '</strong></div>'
+      || '<div><span>Status</span><strong>' || AFD_SAL_UI.status_badge(r.req_status) || '</strong></div>'
+      || '<div><span>Schema</span><strong>' || apex_escape.html(r.schema_version) || '</strong></div></div>';
+    for e in (select log_kind, field_path, message from AFD_SAL_GST_LOG where request_id = r.request_id order by log_id) loop
+      l := l || '<p><strong>' || apex_escape.html(e.log_kind) || '</strong> ' || apex_escape.html(e.field_path) || ': ' || apex_escape.html(e.message) || '</p>';
+    end loop;
+    l := l || '<pre class="af-json">' || apex_escape.html(dbms_lob.substr(r.payload, 30000, 1)) || '</pre>';
+  end loop;
+  return nvl(l, '<p class="af-muted">This payload is not available to you.</p>');
+end;""", slot="contentBody"),
+        A.region_static("hold", "Hidden", 20, None, slot="contentBody"),
+        PUR.plain_hidden(f"{P}_REQUEST_ID", 1, "hold")], modal=True, width="900")
+
+
+# ----------------------------------------------------------------------------------------- returns
+def returns():
+    PUR.list_page(20700, "Sales returns", "Customer returns against dispatched deliveries and posted invoices: receipt into quarantine, "
+                  "inspection, restocking, credit notes and replacements. A return can never exceed what was dispatched and not yet returned.",
+                  f"select x.*, {CO} from AFD_SAL_RETURNS_V x",
+                  "return_id::hidden|return_no:Number|return_date:Date:date|customer_label:Customer|invoice_no:Invoice|delivery_no:Delivery|"
+                  "warehouse_code:Warehouse|reason_code:Reason:status|reason_text:Details|return_qty:Quantity:num|received_qty:Received:num|"
+                  "doc_status:Status:status|credit_note_no:Credit note|replacement_order_no:Replacement order|company_name:Company",
+                  "return_id", open_page=20701, open_item="P20701_RETURN_ID", create_page=20704, create_label="New return",
+                  icon="fa-undo", sort="return_id")
+    nav("sales-returns", "Returns", 70, 20700)
+    P = "P20704"
+    PUR.action_modal(20704, "New sales return", None, ["REQUEST_KEY"],
+                     [co_field(P), cust_field(P),
+                      ("INVOICE_ID", "Posted invoice", "select", False,
+                       sel(f"select invoice_ref || ' - ' || to_char(invoice_date, 'YYYY-MM-DD') d, invoice_id r from AFD_SAL_INVOICES_V "
+                           f"where customer_id = :{P}_CUSTOMER_ID and doc_status = 'POSTED' order by invoice_id desc", cascade=f"{P}_CUSTOMER_ID")),
+                      ("DELIVERY_ID", "Dispatched delivery", "select", False,
+                       sel(f"select delivery_no || ' - ' || to_char(delivery_date, 'YYYY-MM-DD') d, delivery_id r from AFD_SAL_DELIVERIES_V "
+                           f"where customer_id = :{P}_CUSTOMER_ID and doc_status in ('DISPATCHED','DELIVERED') order by delivery_id desc",
+                           cascade=f"{P}_CUSTOMER_ID")),
+                      ("WAREHOUSE_ID", "Receiving warehouse", "select", True,
+                       sel(f"select warehouse_name || ' (' || warehouse_code || ')' d, warehouse_id r from AFD_WAREHOUSES where company_id = :{P}_COMPANY_ID "
+                           "and status = 'ACTIVE' order by 1", cascade=f"{P}_COMPANY_ID")),
+                      ("REASON", "Reason", "select", True, static_sel([(v.replace("_", " ").title(), v) for v in
+                                                                      SAL_DDL["AFD_SAL_RETURNS"]["reason_code"]["values"]])),
+                      ("REASON_TEXT", "Details", "textarea", False, None)],
+                     [("create", "Create return",
+                       f":{P}_NEW_ID := AFD_SAL_RET.return_create(:{P}_CUSTOMER_ID, :{P}_INVOICE_ID, :{P}_DELIVERY_ID, :{P}_WAREHOUSE_ID, :{P}_REASON, "
+                       f":{P}_REASON_TEXT, :{P}_REQUEST_KEY);", None, None, True)],
+                     init=company_default(f"{P}_COMPANY_ID") + "\n"
+                          f"if :{P}_INVOICE_ID is not null then select company_id, customer_id into :{P}_COMPANY_ID, :{P}_CUSTOMER_ID from AFD_SAL_INVOICES_V where invoice_id = :{P}_INVOICE_ID; end if;\n"
+                          f"if :{P}_DELIVERY_ID is not null then select company_id, customer_id, warehouse_id into :{P}_COMPANY_ID, :{P}_CUSTOMER_ID, :{P}_WAREHOUSE_ID "
+                          f"from AFD_SAL_DELIVERIES_V where delivery_id = :{P}_DELIVERY_ID; end if;\n"
+                          f":{P}_REQUEST_KEY := 'SAL-RET:' || rawtohex(sys_guid());",
+                     goto=(20701, "P20701_RETURN_ID"))
+    pid, P = 20701, "P20701"
+    K = f"{P}_RETURN_ID"
+    cn = can("SALES_RETURN", K)
+    sm = summary("AFD_SAL_RETURNS_V", "return_id", K, [
+        ("Number", f"{H}(d.return_no)"), ("Status", "AFD_SAL_UI.status_badge(d.doc_status)"), ("Customer", f"{H}(d.customer_label)"),
+        ("Invoice", f"{H}(nvl(d.invoice_no, '-'))"), ("Delivery", f"{H}(nvl(d.delivery_no, '-'))"), ("Warehouse", f"{H}(d.warehouse_code)"),
+        ("Received", "d.received_qty || ' of ' || d.return_qty"), ("Credit note", f"{H}(nvl(d.credit_note_no, '-'))"),
+        ("Replacement", f"{H}(nvl(d.replacement_order_no, '-'))")])
+    document(pid, "Sales return", "Returned goods are received into quarantine through Inventory, then inspected: accepted stock is restocked, "
+             "damaged and rejected stock stays out of available stock. Credit notes and replacement orders follow from the inspection.",
+             (20700, "Sales returns"), "fa-undo", "AFD_SAL_RETURNS", "return_id", "SALES_RETURN", "AFD_SAL_RETURNS_V",
+             [("return_no", {"kind": "display", "label": "Number"}), ("return_date", {"kind": "display"}), ("warehouse_id", {"label": "Receiving warehouse"}),
+              "reason_code", "reason_text", ("close_remarks", {"kind": "display", "label": "Closing remarks"})],
+             sm,
+             [("submit", "Submit", f"AFD_SAL_RET.return_submit(:{K}, {rk(P, 'SRN-SUBMIT', K)});", cn("SUBMIT"), "Submit this return?", None, True),
+              ("receive", "Receive all", f"AFD_SAL_RET.return_receive(:{K}, null, {rk(P, 'SRN-RECEIVE', K)});", cn("RECEIVE"),
+               "Receive every open quantity of this return into quarantine?", None, True),
+              ("refresh", "Check receipt", f"AFD_SAL_RET.return_refresh(:{K});", cn("REFRESH"), None, None),
+              ("credit", "Create credit note", f":{P}_NEW_ID := AFD_SAL_BILL.note_from_return(:{K}, {rk(P, 'SRN-CREDIT', K)});", cn("CREDIT"),
+               "Create a draft credit note for the received lines marked for credit?", (20611, "P20611_NOTE_ID")),
+              ("replace", "Create replacement order", f":{P}_NEW_ID := AFD_SAL_RET.return_replace(:{K}, {rk(P, 'SRN-REPLACE', K)});", cn("REPLACE"),
+               "Create a replacement order for the received lines marked for replacement?", (20401, "P20401_ORDER_ID")),
+              ("close", "Close return", f"AFD_SAL_RET.return_close(:{K}, :{P}_ACTION_NOTE);", cn("CLOSE"), "Close this return?", None, False, True),
+              ("cancel", "Cancel return", f"AFD_SAL_RET.return_cancel(:{K}, :{P}_ACTION_NOTE);", cn("CANCEL"), "Cancel this return?", None, False, True)],
+             links=[("receive-part", "Receive part", 20705, {"P20705_RETURN_ID": f"&{K}."}, cn("RECEIVE"), "fa-sign-in")],
+             print_type="SALES_RETURN",
+             regions=[lines_ir("lines", "Return lines", 40,
+                               lines_sql("AFD_SAL_RETURN_LINES", "return_line_id", "return_id", K, "AFD_SAL_RETURNS_V"),
+                               "line_id::hidden|line_no:Line:num|item_code:Item|unit_code:Unit|quantity:Quantity:num|batch_no:Batch|serial_numbers:Serials|"
+                               "disposition:Disposition:status|received_qty:Received:num|accepted_qty:Accepted:num|damaged_qty:Damaged:num|"
+                               "rejected_qty:Rejected:num|credited_qty:Credited:num|replaced_qty:Replaced:num|inspection_note:Inspection note",
+                               "line_id", K, pid, link=(20703, {"P20703_RETURN_LINE_ID": "\\#LINE_ID#\\", "P20703_RETURN_ID": f"&{K}."})),
+                      add_button("add-line", "Add line", "lines", 20702, {"P20702_RETURN_ID": f"&{K}."}, cn("EDIT")),
+                      PUR.refresh_on_close("lines", ident="closed-lines", reload=True)])
+    P = "P20702"
+    PUR.action_modal(20702, "Add return line", None, ["RETURN_ID"],
+                     [("DELIVERY_LINE_ID", "Delivered line", "select", True,
+                       sel(f"select d.delivery_no || ' line ' || dl.line_no || ' - ' || i.item_code || ' (returnable ' "
+                           f"|| AFD_SAL_RET.returnable_qty(dl.delivery_line_id) || ')' d, dl.delivery_line_id r "
+                           f"from AFD_SAL_DELIVERY_LINES dl join AFD_SAL_DELIVERIES d on d.delivery_id = dl.delivery_id join AFD_ITEMS i on i.item_id = dl.item_id "
+                           f"join AFD_SAL_RETURNS_V r on r.return_id = :{P}_RETURN_ID and r.customer_id = d.customer_id "
+                           "where dl.line_status = 'DISPATCHED' and (d.delivery_id = r.delivery_id or (r.delivery_id is null and (r.invoice_id is null "
+                           "or exists (select 1 from AFD_SAL_INVOICE_LINES il where il.invoice_id = r.invoice_id and il.delivery_line_id = dl.delivery_line_id)))) "
+                           "order by d.delivery_id desc, dl.line_no")),
+                      ("QTY", "Quantity returned", "number", True, None),
+                      ("DISPOSITION", "Settle by", "select", True, static_sel([("Credit note", "CREDIT"), ("Replacement", "REPLACE"), ("Nothing", "NONE")])),
+                      ("BATCH", "Batch", "text", False, None), ("SERIALS", "Serial numbers (comma separated)", "textarea", False, None)],
+                     [("add", "Add line", f"AFD_SAL_RET.return_add_line(:{P}_RETURN_ID, :{P}_DELIVERY_LINE_ID, to_number(:{P}_QTY), :{P}_DISPOSITION, "
+                       f":{P}_BATCH, :{P}_SERIALS);", f"AFD_SAL_UI.can('EDIT', 'SALES_RETURN', :{P}_RETURN_ID) = 'Y'", None, True)],
+                     init=f"if :{P}_DISPOSITION is null then :{P}_DISPOSITION := 'CREDIT'; end if;", width="720")
+    P = "P20703"
+    PUR.action_modal(20703, "Return line",
+                     f"""declare l clob;
+begin
+  for x in (select rl.*, i.item_code, i.item_name from AFD_SAL_RETURN_LINES rl join AFD_ITEMS i on i.item_id = rl.item_id
+             where rl.return_line_id = :{P}_RETURN_LINE_ID and exists (select 1 from AFD_SAL_RETURNS_V v where v.return_id = rl.return_id)) loop
+    l := '<div class="af-doc-summary"><div><span>Item</span><strong>' || apex_escape.html(x.item_code || ' ' || x.item_name) || '</strong></div>'
+      || '<div><span>Returned</span><strong>' || x.quantity || '</strong></div><div><span>Received</span><strong>' || x.received_qty || '</strong></div>'
+      || '<div><span>Accepted / damaged / rejected</span><strong>' || x.accepted_qty || ' / ' || x.damaged_qty || ' / ' || x.rejected_qty || '</strong></div></div>';
+  end loop;
+  return l;
+end;""", ["RETURN_LINE_ID", "RETURN_ID", "REQUEST_KEY"],
+                     [("ACCEPTED", "Accepted (restock)", "number", False, None), ("DAMAGED", "Damaged", "number", False, None),
+                      ("REJECTED", "Rejected", "number", False, None), ("NOTE", "Inspection note", "textarea", False, None)],
+                     [("inspect", "Record inspection",
+                       f"AFD_SAL_RET.return_inspect(:{P}_RETURN_LINE_ID, to_number(:{P}_ACCEPTED), to_number(:{P}_DAMAGED), to_number(:{P}_REJECTED), "
+                       f":{P}_NOTE, :{P}_REQUEST_KEY);", f"AFD_SAL_UI.can('INSPECT', 'SALES_RETURN', :{P}_RETURN_ID) = 'Y'",
+                       "Record this inspection? Accepted stock becomes available; damaged and rejected stock is moved out of quarantine as such.", True),
+                      ("remove", "Remove line", f"AFD_SAL_RET.return_remove_line(:{P}_RETURN_LINE_ID);",
+                       f"AFD_SAL_UI.can('EDIT', 'SALES_RETURN', :{P}_RETURN_ID) = 'Y'", "Remove this line?", False)],
+                     init=f":{P}_REQUEST_KEY := 'SAL-INSPECT:' || :{P}_RETURN_LINE_ID || ':' || rawtohex(sys_guid());", width="720")
+    P = "P20705"
+    PUR.action_modal(20705, "Receive part of a return", None, ["RETURN_ID", "REQUEST_KEY"],
+                     [("LINES", "Lines received as line:quantity (for example 1:2, 2:1)", "text", True, None)],
+                     [("receive", "Receive", "declare l_lines varchar2(4000);\nbegin\n" +
+                       "\n".join("  " + x for x in translate_lines("AFD_SAL_RETURN_LINES", "return_id", "return_line_id", f"{P}_RETURN_ID", f"{P}_LINES").splitlines()) +
+                       f"\n  AFD_SAL_RET.return_receive(:{P}_RETURN_ID, l_lines, :{P}_REQUEST_KEY);\nend;",
+                       f"AFD_SAL_UI.can('RECEIVE', 'SALES_RETURN', :{P}_RETURN_ID) = 'Y'", None, True)],
+                     init=f":{P}_REQUEST_KEY := 'SAL-RCV:' || :{P}_RETURN_ID || ':' || rawtohex(sys_guid());")
+
+
+# ----------------------------------------------------------------------------------------- commission, targets, forecast
+def incentives():
+    page(20800, "Commission and targets", [
+        head("Commission and targets", "Commission accruals from posted invoices, approval by period, targets against actual revenue, and a "
+             "forecast that separates confirmed revenue from backlog and pipeline.", None, "fa-trophy"),
+        A.region_static("cards", "Areas", 8, cards([
+            (20802, "Commission accruals", "Accrued, approved and reversed commission by representative.", "fa-percent"),
+            (20810, "Targets", "Targets by representative, team, territory or item with achievement.", "fa-bullseye"),
+            (20820, "Forecast", "Confirmed revenue, committed backlog and unconfirmed pipeline for a month.", "fa-line-chart")]))])
+    nav("sales-incentives", "Commission and targets", 75, 20800)
+    PUR.list_page(20802, "Commission accruals", "Commission is a liability sent to Finance as an event when approved; nothing is paid here.",
+                  f"select x.*, {CO} from AFD_SAL_COMMISSIONS_V x",
+                  "commission_id::hidden|period_month:Month:date|rep_code:Rep|rep_name:Representative|rep_type:Type|rule_code:Rule|source_type:Source:status|"
+                  "invoice_no:Invoice|basis_amount_base:Basis:money|quantity:Quantity:num|commission_base:Commission:money|entry_kind:Entry|"
+                  "entry_status:Status:status|approved_by:Approved by|approved_at:Approved:ts|company_name:Company",
+                  "commission_id", crumb=(20800, "Commission and targets"), icon="fa-percent", sort="commission_id",
+                  extra=[PUR.link_button("approve", "Approve a period", 20, "report", 20801, icon="fa-check", slot="rightOfInteractiveReportSearchBar",
+                                         condition=A.cond_expr("AFD_SAL.company_ids_csv('APPROVER') is not null")),
+                         PUR.refresh_on_close("report", "closed-approve", reload=True)])
+    P = "P20801"
+    PUR.action_modal(20801, "Approve commission", None, [],
+                     [co_field(P),
+                      ("REP_ID", "Representative", "select", True, sel(SAL_LOVS["rep_id"][0].replace("{co}", f"{P}_COMPANY_ID"), cascade=f"{P}_COMPANY_ID")),
+                      ("MONTH", "Month (any day in it)", "date", True, None)],
+                     [("approve", "Approve", f"AFD_SAL_COM.approve_period(:{P}_COMPANY_ID, :{P}_REP_ID, to_date(:{P}_MONTH, 'YYYY-MM-DD'));", None,
+                       "Approve the calculated commission of this representative for the month? A liability event is sent to Finance.", True)],
+                     init=company_default(f"{P}_COMPANY_ID") + f"\nif :{P}_MONTH is null then :{P}_MONTH := to_char(add_months(trunc(sysdate, 'MM'), -1), 'YYYY-MM-DD'); end if;")
+    PUR.list_page(20810, "Sales targets", "Targets in the company currency; actuals come from posted invoices net of credit notes.",
+                  f"select x.*, {CO} from AFD_SAL_TARGETS_V x",
+                  "target_id::hidden|period_type:Period|period_start:From:date|dimension:Dimension:status|dimension_label:For|target_amount_base:Target:money|"
+                  "actual_amount_base:Actual:money|achievement_pct:Achievement %:num|target_qty:Target quantity:num|actual_qty:Actual quantity:num|"
+                  "remarks:Remarks|company_name:Company",
+                  "target_id", open_page=20811, open_item="P20811_TARGET_ID", create_page=20811, create_label="Add target", modal_open=True,
+                  crumb=(20800, "Commission and targets"), icon="fa-bullseye")
+    PUR.modal_form(20811, "Sales target", "AFD_SAL_TARGETS", "target_id",
+                   ["company_id", "period_type", ("period_start", {"label": "Period start (first day)"}), "dimension", ("rep_id", {"label": "Representative"}),
+                    "team_id", "territory_id", "item_id", ("target_amount_base", {"label": "Target amount (base currency)"}), "target_qty", "remarks"],
+                   defaults={"period_type": "'MONTH'"},
+                   can_create="AFD_SAL.company_ids_csv('APPROVER') is not null",
+                   can_edit="AFD_SAL.has_cap_y(:P20811_COMPANY_ID, 'APPROVER') = 'Y'", delete=True)
+    P = "P20820"
+    page(20820, "Sales forecast", [
+        head("Sales forecast", "Only confirmed revenue is revenue. Backlog is ordered but not yet invoiced; pipeline is open quotations and is "
+             "never counted as revenue.", (20800, "Commission and targets"), "fa-line-chart"),
+        form_region("inputs", "Month", 10),
+        A.item(f"{P}_COMPANY_ID", "selectList", 10, "inputs", "Company", **REQ, **sel(MY_COMPANIES)),
+        date_item(f"{P}_MONTH", 20, "inputs", "Month (any day in it)", req=True),
+        A.button("show", "SHOW", "Show", 10, "inputs", slot="next", hot=True),
+        A.process_code("init-values", "Initial values", 5, company_default(f"{P}_COMPANY_ID") +
+                       f"\nif :{P}_MONTH is null then :{P}_MONTH := to_char(trunc(sysdate, 'MM'), 'YYYY-MM-DD'); end if;", point="beforeHeader"),
+        A.region_plsql("result", "Forecast", 20,
+                       f"""declare l clob; j clob;
+begin
+  j := AFD_SAL_COM.forecast_json(:{P}_COMPANY_ID, to_date(:{P}_MONTH, 'YYYY-MM-DD'));
+  for r in (select * from json_table(j, '$' columns (m varchar2(7) path '$.month', cur varchar2(3) path '$.currency',
+              rev number path '$.confirmed_revenue', backlog number path '$.committed_backlog', pipe number path '$.unconfirmed_pipeline',
+              note varchar2(400) path '$.note'))) loop
+    l := '<div class="af-doc-summary"><div><span>Month</span><strong>' || apex_escape.html(r.m) || '</strong></div>'
+      || '<div><span>Confirmed revenue</span><strong>' || apex_escape.html(AFD_SAL_UI.money(r.rev, r.cur)) || '</strong></div>'
+      || '<div><span>Committed backlog (not revenue)</span><strong>' || apex_escape.html(AFD_SAL_UI.money(r.backlog, r.cur)) || '</strong></div>'
+      || '<div><span>Unconfirmed pipeline (not revenue)</span><strong>' || apex_escape.html(AFD_SAL_UI.money(r.pipe, r.cur)) || '</strong></div></div>'
+      || '<p class="af-muted">' || apex_escape.html(r.note) || '</p>';
+  end loop;
+  return l;
+exception when others then
+  return '<div class="af-callout af-callout--warning"><div>' || apex_escape.html(regexp_replace(sqlerrm, '^ORA-[0-9]+: ', '')) || '</div></div>';
+end;""", template="@/standard", items_to_submit=f"{P}_COMPANY_ID,{P}_MONTH"),
+        A.branch_page("again", "Show", 10, 20820, items={f"{P}_COMPANY_ID": f"&{P}_COMPANY_ID.", f"{P}_MONTH": f"&{P}_MONTH."}),
+    ])
+
+
+# ----------------------------------------------------------------------------------------- reports
+REPORT_CARDS = [(20901, "Revenue", "Posted invoices net of credit notes by customer, representative, territory and item.", "fa-bar-chart"),
+                (20904, "Sales register", "Every invoice and note with GST break-up.", "fa-book"),
+                (20902, "GST summary", "Taxable value and tax by month, supply type, HSN/SAC and rate.", "fa-balance-scale"),
+                (20905, "Margin by item", "Revenue against cost of goods issued.", "fa-line-chart"),
+                (20903, "Exposure ageing", "Invoices not yet credited by days past due (provisional: payments are not recorded here).", "fa-hourglass-half"),
+                (20906, "Dispatch register", "Deliveries with transport and e-way bill details.", "fa-truck"),
+                (20907, "Returns analysis", "Returned, accepted, damaged and rejected quantities by reason.", "fa-undo"),
+                (20403, "Backorders", "Confirmed quantities waiting for stock.", "fa-hourglass-half"),
+                (20407, "Credit exposure", "Limit, exposure and available credit per customer.", "fa-tachometer"),
+                (20060, "Document history", "Every action on Sales documents.", "fa-history")]
+
+
+def reports():
+    page(20900, "Sales reports", [
+        head("Sales reports", "Every report reads posted documents of your companies and customers and can be downloaded as CSV or Excel. "
+             "Receivables, collections and bank balances belong to Finance and are not shown as settled here.", None, "fa-bar-chart"),
+        A.region_static("cards", "Reports", 10, cards(REPORT_CARDS))])
+    nav("sales-reports", "Reports", 85, 20900)
+    crumb = (20900, "Sales reports")
+    PUR.list_page(20901, "Revenue", "Revenue in the company currency from posted invoices, less posted credit notes, plus debit notes.",
+                  "select rownum rid, x.source_type, x.doc_no, x.doc_date, c.customer_label, r.rep_name, "
+                  "(select territory_name from AFD_SAL_TERRITORIES t where t.territory_id = x.territory_id) territory_name, "
+                  "(select item_code || ' ' || item_name from AFD_ITEMS i where i.item_id = x.item_id) item_label, x.quantity, x.amount_base, x.cogs_value_base, "
+                  "x.amount_base - nvl(x.cogs_value_base, 0) margin_base, " + CO +
+                  " from AFD_SAL_REVENUE_V x left join AFD_SAL_CUSTOMERS_V c on c.customer_id = x.customer_id left join AFD_SAL_REPS r on r.rep_id = x.rep_id",
+                  "rid::hidden|source_type:Source:status|doc_no:Document|doc_date:Date:date|customer_label:Customer|rep_name:Representative|"
+                  "territory_name:Territory|item_label:Item|quantity:Quantity:num|amount_base:Revenue:money|cogs_value_base:Cost:money|"
+                  "margin_base:Margin:money|company_name:Company", "rid", crumb=crumb, icon="fa-bar-chart")
+    PUR.list_page(20902, "GST summary", "Outward supplies by month, supply type, HSN/SAC and rate, from posted invoices and notes.",
+                  f"select rownum rid, x.*, {CO} from AFD_SAL_GST_SUMMARY_V x where x.{MINE}",
+                  "rid::hidden|period_month:Month:date|doc_kind:Document:status|supply_type:Supply|hsn_sac_code:HSN/SAC|tax_rate:Rate %:num|"
+                  "quantity:Quantity:num|taxable_amount:Taxable:money|cgst_amount:CGST:money|sgst_amount:SGST:money|igst_amount:IGST:money|"
+                  "cess_amount:Cess:money|vat_amount:VAT:money|documents:Documents:num|company_name:Company", "rid", crumb=crumb, icon="fa-balance-scale")
+    PUR.list_page(20903, "Exposure ageing", "Posted invoices not yet credited, by days past due. Payments are recorded in Finance, which is not "
+                  "connected in this edition, so these amounts are provisional exposure, not settled receivables.",
+                  f"select rownum rid, x.*, {CO} from AFD_SAL_EXPOSURE_AGEING_V x where x.{MINE}",
+                  "rid::hidden|customer_label:Customer|invoice_no:Invoice|invoice_date:Date:date|due_date:Due:date|currency_code:Currency|"
+                  "open_invoiced_amount:Net invoiced:money|open_invoiced_base:Net invoiced (base):money|days_past_due:Days past due:num|"
+                  "ageing_bucket:Bucket:status|company_name:Company", "rid", crumb=crumb, icon="fa-hourglass-half")
+    PUR.list_page(20904, "Sales register", "Posted and cancelled invoices and notes with the GST break-up.",
+                  "select 'I' || x.invoice_id rid, 'Invoice' doc_kind, x.invoice_no doc_no, x.invoice_date doc_date, x.customer_label, x.customer_gstin, "
+                  "x.supply_type, x.place_of_supply, x.taxable_amount, x.cgst_amount, x.sgst_amount, x.igst_amount, x.cess_amount, x.total_amount, "
+                  "x.currency_code, x.doc_status, " + CO + " from AFD_SAL_INVOICES_V x where x.doc_status in ('POSTED','CANCELLED') union all "
+                  "select 'N' || x.note_id, initcap(x.note_kind) || ' note', x.note_no, x.note_date, x.customer_label, null, x.supply_type, null, "
+                  "x.taxable_amount, null, null, null, null, x.total_amount, x.currency_code, x.doc_status, " + CO +
+                  " from AFD_SAL_NOTES_V x where x.doc_status in ('POSTED','CANCELLED')",
+                  "rid::hidden|doc_kind:Document|doc_no:Number|doc_date:Date:date|customer_label:Customer|customer_gstin:GSTIN|supply_type:Supply|"
+                  "place_of_supply:Place of supply|taxable_amount:Taxable:money|cgst_amount:CGST:money|sgst_amount:SGST:money|igst_amount:IGST:money|"
+                  "cess_amount:Cess:money|total_amount:Total:money|currency_code:Currency|doc_status:Status:status|company_name:Company",
+                  "rid", crumb=crumb, icon="fa-book")
+    PUR.list_page(20905, "Margin by item", "Revenue against the cost of goods issued for the same documents, in the company currency.",
+                  "select x.item_id, i.item_code, i.item_name, sum(x.quantity) quantity, sum(x.amount_base) revenue, sum(nvl(x.cogs_value_base, 0)) cost, "
+                  "sum(x.amount_base) - sum(nvl(x.cogs_value_base, 0)) margin, case when sum(x.amount_base) <> 0 then "
+                  "round(100 * (sum(x.amount_base) - sum(nvl(x.cogs_value_base, 0))) / sum(x.amount_base), 2) end margin_pct, "
+                  "(select company_name from AFD_SAL_MY_COMPANIES_V m where m.company_id = x.company_id) company_name "
+                  "from AFD_SAL_REVENUE_V x join AFD_ITEMS i on i.item_id = x.item_id group by x.company_id, x.item_id, i.item_code, i.item_name",
+                  "item_id::hidden|item_code:Item|item_name:Item name|quantity:Quantity:num|revenue:Revenue:money|cost:Cost:money|margin:Margin:money|"
+                  "margin_pct:Margin %:num|company_name:Company", "item_id", crumb=crumb, icon="fa-line-chart")
+    PUR.list_page(20906, "Dispatch register", "Dispatched deliveries with transport, proof of delivery and e-way bill details.",
+                  f"select x.*, {CO} from AFD_SAL_DELIVERIES_V x where x.doc_status in ('DISPATCHED','DELIVERED','REVERSAL_PENDING','REVERSED')",
+                  "delivery_id::hidden|delivery_no:Delivery|dispatched_at:Dispatched:ts|order_no:Order|customer_label:Customer|warehouse_code:Warehouse|"
+                  "transporter_name:Transporter|transport_mode:Mode|vehicle_no:Vehicle|lr_no:LR no.|distance_km:Km:num|total_qty:Quantity:num|"
+                  "total_value:Value:money|cogs_value:Cost:money|pod_received_by:Received by|pod_date:POD date:date|eway_bill_no:E-way bill|"
+                  "eway_status:E-way status:status|doc_status:Status:status|company_name:Company",
+                  "delivery_id", open_page=20511, open_item="P20511_DELIVERY_ID", crumb=crumb, icon="fa-truck")
+    PUR.list_page(20907, "Returns analysis", "Returned quantities by reason, item and outcome of inspection.",
+                  "select rl.return_line_id, r.return_no, r.return_date, r.customer_label, r.reason_code, i.item_code, i.item_name, rl.quantity, "
+                  "rl.received_qty, rl.accepted_qty, rl.damaged_qty, rl.rejected_qty, rl.disposition, rl.credited_qty, rl.replaced_qty, r.doc_status, "
+                  "(select company_name from AFD_SAL_MY_COMPANIES_V m where m.company_id = r.company_id) company_name "
+                  "from AFD_SAL_RETURN_LINES rl join AFD_SAL_RETURNS_V r on r.return_id = rl.return_id join AFD_ITEMS i on i.item_id = rl.item_id",
+                  "return_line_id::hidden|return_no:Return|return_date:Date:date|customer_label:Customer|reason_code:Reason:status|item_code:Item|"
+                  "item_name:Item name|quantity:Returned:num|received_qty:Received:num|accepted_qty:Accepted:num|damaged_qty:Damaged:num|"
+                  "rejected_qty:Rejected:num|disposition:Disposition:status|credited_qty:Credited:num|replaced_qty:Replaced:num|doc_status:Status:status|"
+                  "company_name:Company", "return_line_id", crumb=crumb, icon="fa-undo")
+
+
+# ----------------------------------------------------------------------------------------- print
+PRINT_BACK = {"SALES_QUOTATION": (20311, "P20311_QUOTE_ID"), "SALES_ORDER": (20401, "P20401_ORDER_ID"),
+              "PICK_LIST": (20501, "P20501_PICK_LIST_ID"), "DELIVERY_NOTE": (20511, "P20511_DELIVERY_ID"),
+              "PACKING_LIST": (20511, "P20511_DELIVERY_ID"), "SALES_INVOICE": (20601, "P20601_INVOICE_ID"),
+              "CREDIT_NOTE": (20611, "P20611_NOTE_ID"), "SALES_DEBIT_NOTE": (20611, "P20611_NOTE_ID"), "SALES_RETURN": (20701, "P20701_RETURN_ID")}
+
+
+def print_page():
+    P = "P20950"
+    lang_lov = ("select distinct t.language_code d, t.language_code r from AFD_CFG_DOCUMENT_TEMPLATES t "
+                f"where t.status = 'ACTIVE' and t.template_type = :{P}_DOC_TYPE "
+                "and t.company_id in (select company_id from AFD_SAL_MY_COMPANIES_V) order by 1")
+    back = "case :P20950_DOC_TYPE " + " ".join(
+        f"when '{k}' then apex_page.get_url(p_page => {v[0]}, p_items => '{v[1]}', p_values => :P20950_DOC_ID)" for k, v in PRINT_BACK.items()) + \
+        " else apex_page.get_url(p_page => 20000) end"
+    page(20950, "Sales print", [
+        A.region_static("buttons", "Buttons", 5, None, template="@/buttons-container", css="af-no-print"),
+        PUR.plain_hidden(f"{P}_DOC_TYPE", 1, "buttons"),
+        PUR.plain_hidden(f"{P}_DOC_ID", 2, "buttons"),
+        A.item(f"{P}_LANG", "selectList", 3, "buttons", "Template language", **FLD, **sel(lang_lov, "Session language")),
+        A.region_plsql("back", "Back", 6,
+                       f"declare u varchar2(4000);\nbegin\n  u := {back};\n"
+                       "  return '<a class=\"t-Button t-Button--noUI af-no-print\" href=\"' || apex_escape.html_attribute(u) || '\">Back</a>';\nend;",
+                       css="af-no-print"),
+        A.region_plsql("doc", "Document", 10, f"return AFD_SAL_PRINT.page_html(:{P}_DOC_TYPE, :{P}_DOC_ID, :{P}_LANG);", items_to_submit=f"{P}_LANG"),
+        A.button("print", "PRINT", "Print or save as PDF", 10, "buttons", slot="next", hot=True, icon="fa-print", action="definedByDynamicAction"),
+        c("dynamicAction", "print-page", name="Print").add(
+            g("execution", sequence=10), g("when", event="click", selectionType="button", button="@print"),
+            c("action", "print", action="executeJsCode").add(g("settings", jsCode=A.js("window.print();")),
+                                                             g("execution", sequence=10, fireOnInit=False))),
+        c("dynamicAction", "language", name="Template language").add(
+            g("execution", sequence=20), g("when", event="change", selectionType="items", items=f"{P}_LANG"),
+            c("action", "refresh", g("affectedElements", selectionType="region", region="@doc"),
+              g("execution", sequence=10, fireOnInit=False), action="refresh"))],
+        template="@/minimal-no-navigation")

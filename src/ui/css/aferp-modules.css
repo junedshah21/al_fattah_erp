@@ -121,3 +121,21 @@ html.af-dark .af-doc-summary div { background: #16263a; border-color: #33465a; }
   .af-defs { grid-template-columns: 1fr; gap: 2px 0; }
   .af-defs dd { margin-bottom: 8px; }
 }
+
+/* Sales: credit position, availability and readiness tables rendered by the database (AFD_SAL_UI). */
+.af-credit { display: grid; grid-template-columns: minmax(140px, 220px) 1fr; gap: 6px 16px; margin: 0 0 var(--af-s3, 12px); }
+.af-credit dt { font-size: .8rem; color: var(--af-text-3); }
+.af-credit dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.af-mini-table, .af-print-table { width: 100%; border-collapse: collapse; margin: 0 0 var(--af-s3, 12px); font-variant-numeric: tabular-nums; }
+.af-mini-table th, .af-mini-table td, .af-print-table th, .af-print-table td { padding: 6px 8px; border-bottom: 1px solid var(--af-border, #dce4e7); text-align: start; vertical-align: top; }
+.af-mini-table th, .af-print-table th { font-size: .78rem; font-weight: 600; color: var(--af-text-3); text-transform: uppercase; letter-spacing: .03em; }
+.af-small { font-size: .82rem; }
+.af-json { white-space: pre-wrap; word-break: break-word; max-height: 60vh; overflow: auto; padding: 12px; border-radius: 8px;
+  background: var(--af-surface-2, #f4f7fa); border: 1px solid var(--af-border, #dce4e7); font-size: .8rem; }
+.t-Region-body:has(> .af-mini-table), .t-Region-body:has(> .af-print-table) { overflow-x: auto; }
+
+@media (max-width: 767px) {
+  .af-credit { grid-template-columns: 1fr; gap: 2px 0; }
+  .af-credit dd { margin-bottom: 8px; }
+  .af-mini-table, .af-print-table { display: block; overflow-x: auto; }
+}
