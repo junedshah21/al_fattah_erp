@@ -432,6 +432,19 @@ begin
       and str('select credit_status from AFD_SAL_ORDERS where order_id = ' || o3) = 'OVERRIDDEN', ostat(o3));
   chk('the override request is consumed', str('select req_status from AFD_SAL_CREDIT_REQUESTS where request_id = ' || req) = 'USED');
   chk('exposure counts open orders and invoices (no payments recorded)', AFD_SAL.exposure(c_intra) = 12980, AFD_SAL.exposure(c_intra));
+  -- A customer whose currency has no exchange rate: the credit list still lists it, with a note; credit checks still refuse.
+  select min(k.currency_code) into v from AFD_CFG_CURRENCIES k
+   where k.currency_code <> AFD_CORE.base_currency(co)
+     and not exists (select 1 from AFD_CFG_EXCHANGE_RATES r where r.company_id = co and k.currency_code in (r.from_currency, r.to_currency));
+  if v is null then
+    chk('the credit list shows a customer whose currency has no exchange rate', false, 'no currency without a rate to test with');
+  else
+    x := customer('No rate customer', 'EXPORT', 'OVERSEAS', 'US', null, null, v, 5000);
+    select count(*), max(rate_note) into n, v from AFD_SAL_CREDIT_V where customer_id = x and credit_limit_base is null and available_base is null;
+    chk('the credit list shows a customer whose currency has no exchange rate, with a note', n = 1 and v like 'No exchange rate from %', v);
+    begin n := AFD_SAL.credit_limit_base(x); chk('the credit limit check still refuses a customer without an exchange rate', false, n);
+    exception when others then chk('the credit limit check still refuses a customer without an exchange rate', sqlcode = -20000, sqlerrm); end;
+  end if;
 
   ---------------------------------------------------------------- W4
   section('W4 inter-state partial dispatch, backorder and overselling');

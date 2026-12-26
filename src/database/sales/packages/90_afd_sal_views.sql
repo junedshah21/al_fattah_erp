@@ -47,11 +47,16 @@ select c.customer_id, c.company_id, c.customer_code, c.legal_name, c.trading_nam
 -- Credit position per customer (function calls: use on filtered lists, not for bulk exports of every customer).
 create or replace view AFD_SAL_CREDIT_V as
 select c.customer_id, c.company_id, c.customer_label, c.lifecycle_status, c.risk_class, c.currency_code, c.credit_limit, c.credit_days,
-       AFD_SAL.credit_limit_base(c.customer_id) credit_limit_base,
+       x.credit_limit_base,
        AFD_SAL.exposure(c.customer_id) exposure_base,
-       AFD_SAL.credit_limit_base(c.customer_id) - AFD_SAL.exposure(c.customer_id) available_base,
-       (select co.base_currency from AFD_SAAS_COMPANIES co where co.company_id = c.company_id) base_currency
+       x.credit_limit_base - AFD_SAL.exposure(c.customer_id) available_base,
+       x.base_currency,
+       case when x.credit_limit_base is null and c.currency_code <> x.base_currency
+            then 'No exchange rate from ' || c.currency_code || ' to ' || x.base_currency || ': add it under Configuration > Exchange Rates' end rate_note
   from AFD_SAL_CUSTOMERS_V c
+  cross apply (select AFD_SAL.credit_limit_base_or_null(c.customer_id) credit_limit_base,
+                      (select co.base_currency from AFD_SAAS_COMPANIES co where co.company_id = c.company_id) base_currency
+                 from dual) x
 /
 create or replace view AFD_SAL_PRICE_LINES_V as
 select l.price_line_id, l.company_id, l.price_list_id, h.list_code, h.list_name, h.list_scope, h.currency_code, h.tax_inclusive,

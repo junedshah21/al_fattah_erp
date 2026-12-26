@@ -367,6 +367,12 @@ begin
     raise_application_error(-20003, 'Rollback refused: these tables hold data: ' || used ||
       '. Keep the objects (they are inert without the Sales pages) or export the data and contact the owner.');
   end if;
+  -- A table outside Sales that references a Sales table (added later by someone else) keeps everything as it is.
+  select count(*), max(c.table_name) into n, used from user_constraints c join user_constraints p on p.constraint_name = c.r_constraint_name
+   where c.constraint_type = 'R' and p.table_name in ({pl(names)}) and c.table_name not in ({pl(names)});
+  if n > 0 then
+    raise_application_error(-20003, 'Rollback refused: table ' || used || ' (not a Sales table) references Sales tables. Nothing was changed.');
+  end if;
   for r in (select trigger_name from user_triggers where trigger_name in ({pl(trigs)})) loop
     execute immediate 'drop trigger ' || r.trigger_name;
   end loop;
@@ -380,7 +386,14 @@ begin
   for p in (select object_name from user_objects where object_type = 'PACKAGE' and object_name in ({pl(pkgs)})) loop
     execute immediate 'drop package ' || p.object_name;
   end loop;
-  delete from AFD_SAL_SETTINGS;
+  -- Dynamic, so that the script can be run again after an interrupted run (the table may already be gone).
+  for t in (select table_name from user_tables where table_name = 'AFD_SAL_SETTINGS') loop
+    execute immediate 'delete from AFD_SAL_SETTINGS';
+  end loop;
+  -- Foreign keys between Sales tables first: customers and price lists reference each other, so no drop order exists.
+  for c in (select table_name, constraint_name from user_constraints where constraint_type = 'R' and table_name in ({pl(names)})) loop
+    execute immediate 'alter table ' || c.table_name || ' drop constraint ' || c.constraint_name;
+  end loop;
   for pass in 1 .. 10 loop
     n := 0;
     for t in (select table_name from user_tables where table_name in ({pl(names)})) loop

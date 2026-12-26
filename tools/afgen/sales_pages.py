@@ -848,7 +848,7 @@ end;"""
                   "select x.*, " + CO + " from AFD_SAL_CREDIT_V x",
                   "customer_id::hidden|customer_label:Customer|lifecycle_status:Status:status|risk_class:Risk:status|currency_code:Currency|"
                   "credit_limit:Limit:money|credit_days:Days:num|credit_limit_base:Limit (base):money|exposure_base:Exposure (base):money|"
-                  "available_base:Available (base):money|base_currency:Base currency|company_name:Company",
+                  "available_base:Available (base):money|base_currency:Base currency|rate_note:Note|company_name:Company",
                   "customer_id", open_page=20101, open_item="P20101_CUSTOMER_ID", crumb=(20406, "Credit control"), icon="fa-tachometer")
 
 

@@ -60,6 +60,9 @@ create or replace package AFD_SAL authid definer as
   function  exposure_json(p_customer_id in number) return clob;
   -- Limit in base currency (customer limit is kept in the customer currency).
   function  credit_limit_base(p_customer_id in number) return number;
+  -- The same for reports and lists: null when the customer currency has no exchange rate to the base currency
+  -- (credit checks use credit_limit_base, which refuses in that case).
+  function  credit_limit_base_or_null(p_customer_id in number) return number;
   -- WITHIN / WARNING / HOLD / NOT_REQUIRED for an amount (base currency) added to the exposure.
   function  credit_status(p_customer_id in number, p_amount_base in number, p_exclude_order_id in number default null) return varchar2;
   function  credit_request(p_customer_id in number, p_kind in varchar2, p_order_id in number, p_requested_limit in number,
@@ -449,6 +452,14 @@ create or replace package body AFD_SAL as
     select * into c from AFD_SAL_CUSTOMERS where customer_id = p_customer_id;
     l_base := AFD_CORE.base_currency(c.company_id);
     return round(c.credit_limit * AFD_CORE.fx_rate(c.company_id, c.currency_code, l_base, trunc(sysdate)), 4);
+  end;
+
+  function credit_limit_base_or_null(p_customer_id in number) return number is
+  begin
+    return credit_limit_base(p_customer_id);
+  exception when others then
+    if sqlcode between -20999 and -20000 then return null; end if;
+    raise;
   end;
 
   function exposure_json(p_customer_id in number) return clob is
