@@ -260,8 +260,9 @@ create or replace package body AFD_SAL_FUL as
     AFD_CORE.claim_request(p_request_key, 'SAL_PICK_CREATE');
     enter;
     begin
-      insert into AFD_SAL_PICK_LISTS (company_id, order_id, warehouse_id, assigned_to)
-      values (o.company_id, o.order_id, p_warehouse_id, AFD_CORE.app_user) returning pick_list_id into l_id;
+      insert into AFD_SAL_PICK_LISTS (company_id, pick_no, order_id, warehouse_id, assigned_to)
+      values (o.company_id, AFD_CORE.next_doc_no(o.company_id, 'PICK_LIST', trunc(sysdate), o.branch_id), o.order_id, p_warehouse_id,
+              AFD_CORE.app_user) returning pick_list_id into l_id;
       for l in (select * from AFD_SAL_ORDER_LINES where order_id = o.order_id and is_stock = 'Y' and warehouse_id = p_warehouse_id
                    and line_status in ('OPEN','PARTIAL') order by line_no) loop
         -- reserved and not yet picked, less what other open pick lists already cover

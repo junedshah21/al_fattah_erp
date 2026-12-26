@@ -362,6 +362,8 @@ begin
   chk('Inventory free quantity falls by the reservation', AFD_INV.free_qty(i_pump, wh) = 40, AFD_INV.free_qty(i_pump, wh));
   as_user('TS_DISP');
   pk := AFD_SAL_FUL.create_pick_list(o, wh);
+  select pick_no into v from AFD_SAL_PICK_LISTS where pick_list_id = pk;
+  chk('a pick list is numbered from the PICK_LIST series', v like 'PCK-%', v);
   select pick_line_id into x from AFD_SAL_PICK_LINES where pick_list_id = pk;
   begin savepoint t; AFD_SAL_FUL.pick_confirm(x, 11); chk('picking more than ordered is refused', false);
   exception when others then rollback to t; chk('picking more than ordered is refused', sqlcode = -20000, sqlerrm); end;
@@ -583,6 +585,32 @@ begin
           || ' and valid_to > quote_date and customer_reference = ''RFQ-PAGE''') = 1);
   begin savepoint t; as_user('TS_VIEW'); n := AFD_SAL_DOC.quote_create(co, c_intra); chk('a viewer cannot create quotations', false);
   exception when others then rollback to t; chk('a viewer cannot create quotations', sqlcode = -20100, sqlerrm); end;
+
+  section('Enquiry to quotation');
+  as_user('AFERP_DEV_OWNER');
+  insert into AFD_ITEMS (company_id, item_code, item_name, item_type, base_unit_id, default_tax_id, tariff_code)
+  values (co, 'TS-NOPRICE', 'Test item without a price list', 'STOCK', u_ea, t18, '8413') returning item_id into m;
+  as_user('TS_REP1');
+  insert into AFD_SAL_ENQUIRIES (company_id, branch_id, prospect_name, source, currency_code, requirement)
+  values (co, br, 'Test prospect', 'EXHIBITION', 'INR', 'Pumps and a special item') returning enquiry_id into n;
+  insert into AFD_SAL_ENQUIRY_LINES (company_id, enquiry_id, line_no, item_id, description, unit_id, quantity)
+  values (co, n, 1, i_pump, 'Pump', u_ea, 4);
+  insert into AFD_SAL_ENQUIRY_LINES (company_id, enquiry_id, line_no, item_id, description, unit_id, quantity)
+  values (co, n, 2, m, 'Special item', u_ea, 2) returning enquiry_line_id into x;
+  begin savepoint t; d := AFD_SAL_DOC.enquiry_to_quote(n, c_intra); chk('an enquiry item without a price list or target price cannot be quoted', false);
+  exception when others then rollback to t;
+    chk('an enquiry item without a price list or target price cannot be quoted', sqlcode = -20000 and sqlerrm like '%target price%', sqlerrm); end;
+  -- direct updates of open enquiry lines are allowed (the enquiry is still OPEN)
+  update AFD_SAL_ENQUIRY_LINES set target_price = 750 where enquiry_line_id = x;
+  d := AFD_SAL_DOC.enquiry_to_quote(n, c_intra);
+  chk('the quotation from an enquiry prices listed items from the price list',
+      num('select count(*) from AFD_SAL_QUOTE_LINES where quote_id = ' || d || ' and item_id = ' || i_pump
+          || ' and unit_price = 1200 and price_source = ''LIST''') = 1);
+  chk('an unlisted item is quoted at the enquiry''s target price as a manual price',
+      num('select count(*) from AFD_SAL_QUOTE_LINES where quote_id = ' || d || ' and item_id = ' || m
+          || ' and unit_price = 750 and price_source = ''MANUAL''') = 1);
+  chk('the enquiry is marked quoted for the customer',
+      num('select count(*) from AFD_SAL_ENQUIRIES where enquiry_id = ' || n || ' and doc_status = ''QUOTED'' and customer_id = ' || c_intra) = 1);
 
   ---------------------------------------------------------------- W9
   section('W9 invoice cancellation');

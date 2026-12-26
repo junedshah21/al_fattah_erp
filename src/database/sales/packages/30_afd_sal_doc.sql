@@ -325,8 +325,16 @@ create or replace package body AFD_SAL_DOC as
               l.price_source := 'MANUAL';
             end if;
           end if;
-          if l.unit_price is null then AFD_CORE.fail('Line ' || l.line_no || ': no price list covers ' || AFD_SAL.label_item(l.item_id)
-                                                       || '; enter the price.'); end if;
+          if l.unit_price is null and l.enquiry_line_id is not null then
+            -- Quoted from an enquiry and no price list covers the item: the customer's target price is the manual price.
+            select max(target_price) into l.unit_price from AFD_SAL_ENQUIRY_LINES where enquiry_line_id = l.enquiry_line_id;
+            if l.unit_price is not null then l.price_source := 'MANUAL'; end if;
+          end if;
+          if l.unit_price is null then
+            AFD_CORE.fail('Line ' || l.line_no || ': no price list covers ' || AFD_SAL.label_item(l.item_id)
+                          || case when l.enquiry_line_id is not null then '; enter a target price on the enquiry line or add the item to a price list.'
+                                  else '; enter the price.' end);
+          end if;
           AFD_SAL_PRICE.rule_discount(q.company_id, q.customer_id, l.item_id, l.quantity, l.quantity * l.unit_price, q.quote_date, l_rule, l_pct);
           l.rule_id := l_rule; l.rule_discount_pct := l_pct;
           AFD_SAL_PRICE.item_tax(q.company_id, l.item_id, l_tax, l_hsn, l_cess);

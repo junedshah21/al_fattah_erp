@@ -126,14 +126,34 @@ def guarded(code, success=None):
             + "\nexception when others then\n  rollback to af_action;\n  AFD_SAL_UI.handle_error(sqlcode, sqlerrm);\nend;")
 
 
+# Columns a report always shows when no explicit default is given: the first eight, then every status column and the
+# document totals that follow them (a reader should not have to open Actions > Columns to see a status or a total).
+ALWAYS_SHOW = ("total_amount", "line_total", "open_invoiced_amount")
+
+
+def default_columns(spec):
+    vis = [a for a, d in PUR.cols(spec) if d.get("type", "plainText") != "hidden"]
+    shown = vis[:8]
+    shown += [a for a in vis[8:] if (a.endswith("status") or a in ALWAYS_SHOW) and a not in shown]
+    return shown
+
+
+def sales_ir(orig):
+    def ir(ident, title, seq, sql, spec, pk, link=None, export=True, default=None, sort=None, no_data=None, pid=0, static_id=None):
+        return orig(ident, title, seq, sql, spec, pk, link=link, export=export, default=default or default_columns(spec), sort=sort,
+                    no_data=no_data, pid=pid, static_id=static_id)
+    return ir
+
+
 @contextlib.contextmanager
 def sales_helpers():
     """Use the Purchase page helpers with the Sales header, alias, error handler, lookups and table model."""
-    saved = {k: getattr(PUR, k) for k in ("head", "page", "guarded", "DDL", "LOVS", "ALIASES", "MY_COMPANIES")}
+    saved = {k: getattr(PUR, k) for k in ("head", "page", "guarded", "DDL", "LOVS", "ALIASES", "MY_COMPANIES", "ir")}
     ddl = dict(PUR.DDL)
     ddl.update(SAL_DDL)
     try:
         PUR.head, PUR.page, PUR.guarded = head, page, guarded
+        PUR.ir = sales_ir(saved["ir"])
         PUR.DDL = ddl
         PUR.LOVS = dict(PUR.LOVS, **SAL_LOVS)
         PUR.ALIASES = dict(PUR.ALIASES, **SAL_ALIASES)
@@ -672,19 +692,17 @@ def new_customer():
                **static_sel([(v.replace("_", " ").title(), v) for v in SAL_DDL["AFD_SAL_CUSTOMERS"]["gst_reg_type"]["values"]])),
         text_item(f"{P}_GSTIN", 70, "inputs", "GSTIN (registered customers)", maxlen=15),
         text_item(f"{P}_PAN", 80, "inputs", "PAN", maxlen=10),
-        A.item(f"{P}_CURRENCY_CODE", "selectList", 90, "inputs", "Currency", **REQ, **sel(PUR.LOVS["currency_code"][0])),
+        A.item(f"{P}_CURRENCY_CODE", "selectList", 90, "inputs", "Currency", **sel(PUR.LOVS["currency_code"][0], null="Company base currency")),
         PUR.plain_hidden(f"{P}_NEW_ID", 99, "inputs", protect=False),
         A.button("create", "CREATE", "Create customer", 10, "inputs", slot="next", hot=True, icon="fa-plus"),
         A.process_code("init-values", "Initial values", 5,
                        company_default(f"{P}_COMPANY_ID") + f"\nif :{P}_COUNTRY_CODE is null then :{P}_COUNTRY_CODE := 'IN'; end if;\n"
                        f"if :{P}_CUSTOMER_TYPE is null then :{P}_CUSTOMER_TYPE := 'DOMESTIC'; end if;\n"
-                       f"if :{P}_GST_REG_TYPE is null then :{P}_GST_REG_TYPE := 'REGULAR'; end if;\n"
-                       f"if :{P}_CURRENCY_CODE is null then select max(base_currency) into :{P}_CURRENCY_CODE from AFD_SAL_MY_COMPANIES_V "
-                       f"where company_id = :{P}_COMPANY_ID; end if;", point="beforeHeader"),
+                       f"if :{P}_GST_REG_TYPE is null then :{P}_GST_REG_TYPE := 'REGULAR'; end if;", point="beforeHeader"),
         A.process_code("do-create", "Create customer", 10, guarded(
             f"insert into AFD_SAL_CUSTOMERS (company_id, legal_name, customer_type, country_code, state_code, gst_reg_type, gstin, pan, currency_code)\n"
             f"values (:{P}_COMPANY_ID, trim(:{P}_LEGAL_NAME), :{P}_CUSTOMER_TYPE, :{P}_COUNTRY_CODE, :{P}_STATE_CODE, :{P}_GST_REG_TYPE,\n"
-            f"        :{P}_GSTIN, :{P}_PAN, :{P}_CURRENCY_CODE)\n"
+            f"        :{P}_GSTIN, :{P}_PAN, coalesce(:{P}_CURRENCY_CODE, AFD_CORE.base_currency(:{P}_COMPANY_ID)))\n"
             f"returning customer_id into :{P}_NEW_ID;"), when_button="create", success="Customer created as a draft."),
         A.branch_page("goto", "Open created customer", 5, 20101, when_button="create", items={"P20101_CUSTOMER_ID": f"&{P}_NEW_ID."}, clear="20101"),
     ])
@@ -1267,13 +1285,13 @@ def enquiries():
                    ("PROSPECT", "Prospect name", "text", False, None), ("CONTACT", "Contact name", "text", False, None),
                    ("SOURCE", "Source", "select", True, static_sel([(v.title(), v) for v in SAL_DDL["AFD_SAL_ENQUIRIES"]["source"]["values"]])),
                    ("REQUIREMENT", "Requirement", "textarea", True, None),
-                   ("CURRENCY", "Currency", "select", True, sel(PUR.LOVS["currency_code"][0]))],
+                   ("CURRENCY", "Currency", "select", False, sel(PUR.LOVS["currency_code"][0], null="Company base currency"))],
                   f"insert into AFD_SAL_ENQUIRIES (company_id, customer_id, prospect_name, contact_name, source, requirement, currency_code)\n"
-                  f"values (:{P}_COMPANY_ID, :{P}_CUSTOMER_ID, :{P}_PROSPECT, :{P}_CONTACT, :{P}_SOURCE, :{P}_REQUIREMENT, :{P}_CURRENCY)\n"
+                  f"values (:{P}_COMPANY_ID, :{P}_CUSTOMER_ID, :{P}_PROSPECT, :{P}_CONTACT, :{P}_SOURCE, :{P}_REQUIREMENT,\n"
+                  f"        coalesce(:{P}_CURRENCY, AFD_CORE.base_currency(:{P}_COMPANY_ID)))\n"
                   f"returning enquiry_id into :{P}_NEW_ID;",
                   (20301, "P20301_ENQUIRY_ID"),
-                  init=f"if :{P}_SOURCE is null then :{P}_SOURCE := 'DIRECT'; end if;\n"
-                       f"if :{P}_CURRENCY is null then select max(base_currency) into :{P}_CURRENCY from AFD_SAL_MY_COMPANIES_V where company_id = :{P}_COMPANY_ID; end if;")
+                  init=f"if :{P}_SOURCE is null then :{P}_SOURCE := 'DIRECT'; end if;")
     pid, P = 20301, "P20301"
     K = f"{P}_ENQUIRY_ID"
     cn = can("SALES_ENQUIRY", K)
@@ -2136,7 +2154,9 @@ def returns():
                                "line_id::hidden|line_no:Line:num|item_code:Item|unit_code:Unit|quantity:Quantity:num|batch_no:Batch|serial_numbers:Serials|"
                                "disposition:Disposition:status|received_qty:Received:num|accepted_qty:Accepted:num|damaged_qty:Damaged:num|"
                                "rejected_qty:Rejected:num|credited_qty:Credited:num|replaced_qty:Replaced:num|inspection_note:Inspection note",
-                               "line_id", K, pid, link=(20703, {"P20703_RETURN_LINE_ID": "\\#LINE_ID#\\", "P20703_RETURN_ID": f"&{K}."})),
+                               "line_id", K, pid, link=(20703, {"P20703_RETURN_LINE_ID": "\\#LINE_ID#\\", "P20703_RETURN_ID": f"&{K}."}),
+                               default=["line_no", "item_code", "unit_code", "quantity", "disposition", "received_qty", "accepted_qty",
+                                        "damaged_qty", "rejected_qty", "credited_qty", "replaced_qty"]),
                       add_button("add-line", "Add line", "lines", 20702, {"P20702_RETURN_ID": f"&{K}."}, cn("EDIT")),
                       PUR.refresh_on_close("lines", ident="closed-lines", reload=True)])
     P = "P20702"

@@ -1,6 +1,7 @@
 // End-to-end Sales workflows through the browser, on the synthetic AFSDEMO company only (load the S60 demo data
 // first). Every step uses the real pages and dialogs; the records created are persistent synthetic development data
 // (customer names end with "(synthetic E2E)"; tax numbers are synthetic and only satisfy the format checks).
+//   A0. Stock for the walkthrough through an Inventory stock adjustment when repeated runs have used the demo stock
 //   A. Customer onboarding: create -> address, contact, document upload -> credit terms -> submit -> approve
 //   B. Pricing: price check for the new customer
 //   C. Quotation -> approval when needed -> customer acceptance -> partial conversion to an order -> excess refused
@@ -39,7 +40,12 @@ async function step(name, fn) {
     throw e;
   }
 }
-async function chain(name, fn) { try { await fn(); } catch (e) { console.log(`     (chain ${name} stopped)`); } }
+// AF_SAL_CHAINS=F,G runs only those chains (for diagnosis); by default every chain runs.
+const ONLY = (process.env.AF_SAL_CHAINS || '').split(',').filter(Boolean);
+async function chain(name, fn) {
+  if (ONLY.length && !ONLY.some(x => name.split('-').includes(x) || name === x)) return;
+  try { await fn(); } catch (e) { console.log(`     (chain ${name} stopped)`); }
+}
 
 async function summary(page) {
   return page.evaluate(() => (document.querySelector('.af-doc-summary') || {}).innerText || '');
@@ -66,28 +72,98 @@ function gstin(state, pan) {
   return body + cs[(36 - (sum % 36)) % 36];
 }
 
-async function openFromList(page, listPid, text) {
+async function openFromList(page, listPid, text, also) {
+  // also: a second text the row must contain (numbers repeat across companies)
   await L.go(page, listPid);
   await L.searchReport(page, text);
-  const link = await L.openRow(page, text);
+  const link = also ? page.locator('table.a-IRR-table tr').filter({ hasText: text }).filter({ hasText: also }).first().locator('a').first()
+                    : await L.openRow(page, text);
   await Promise.all([page.waitForEvent('load'), link.click()]);
   await L.settle(page);
   await L.assertNoError(page, `open ${text}`);
 }
 
-async function approveAll(page, docNo, backPid, backText) {
+async function approveAll(page, docNo) {
   // Approve every pending step of the document in the Sales approval inbox (self-approval is allowed in the
-  // single-user demo company only), then reopen the document.
+  // single-user demo company only), then return to the document page (its URL carries the session checksum).
+  const back = page.url();
   for (let i = 0; i < 4; i++) {
     await L.go(page, 20050);
     await L.searchReport(page, docNo);
-    const row = page.locator('table.a-IRR-table tr').filter({ hasText: docNo }).filter({ hasText: /PENDING/i });
+    const row = page.locator('table.a-IRR-table tr').filter({ hasText: docNo });
     if (!(await row.count())) break;
     const frame = await L.openDialog(page, row.first().locator('a').first());
     await L.fill(frame, 'P20051_COMMENTS', 'Browser test approval');
     await L.dialogAction(page, frame, 'Approve', { reload: false });
   }
-  await openFromList(page, backPid, backText || docNo);
+  await page.goto(back, { waitUntil: 'domcontentloaded' });
+  await L.settle(page);
+  await L.assertNoError(page, 'back to ' + docNo);
+}
+
+// Submit an order, approve it if approval is required, and confirm it unless the submission already confirmed it
+// (a release against an active contract within its quantities is confirmed on submission).
+async function submitAndConfirm(page) {
+  await L.submit(page, page, 'Submit', { confirm: true });
+  let s = await summary(page);
+  const no = field(s, 'Number');
+  if (/Submitted/i.test(s)) { await approveAll(page, no); s = await summary(page); }
+  if (!/Confirmed/i.test(s)) await L.submit(page, page, 'Confirm order', { confirm: true });
+  return { no, s: await expectStatus(page, /Confirmed/i) };
+}
+
+// Free quantity of an item in a warehouse, from the Inventory stock availability report.
+async function freeQty(page, itemCode, whCode) {
+  await L.go(page, 40200);
+  await L.searchReport(page, itemCode);
+  return page.evaluate(([item, wh]) => {
+    const row = [...document.querySelectorAll('table.a-IRR-table tr')].find(r => r.querySelector('td') && r.innerText.includes(item) && r.innerText.includes(wh));
+    const th = [...document.querySelectorAll('table.a-IRR-table th')].find(h => h.innerText.trim() === 'Free');
+    const cell = row && th && row.querySelector(`td[headers="${th.id}"]`);
+    return cell ? Number(cell.innerText.trim().replace(/,/g, '')) : 0;
+  }, [itemCode, whCode]);
+}
+
+// Bring synthetic stock up through the Inventory pages (stock adjustment: create, line, submit, approve, post), so that
+// repeated runs do not exhaust the demo stock. Sales never writes stock itself.
+async function topUpStock(page, itemCode, itemRe, qty) {
+  await L.go(page, 40303);
+  await L.sel(page, 'P40303_COMPANY_ID', CO);
+  await L.sel(page, 'P40303_DOC_TYPE', /^Stock adjustment/);
+  await L.sel(page, 'P40303_WAREHOUSE_ID', /^WH-MUM/);
+  await L.fill(page, 'P40303_REASON_CODE', 'FOUND');
+  await L.fill(page, 'P40303_REFERENCE', 'E2E-SAL-TOPUP-' + stamp);
+  await L.submit(page, page, 'Create document');
+  const no = await L.display(page, 'P40301_DOC_NO');
+  const f = await L.openDialog(page, L.button(page, 'Add line'));
+  await L.sel(f, 'P40302_ITEM_ID', itemRe);
+  await f.waitForTimeout(800);
+  await L.fill(f, 'P40302_QUANTITY', qty);
+  await L.sel(f, 'P40302_TO_LOCATION_ID', /A-01/);
+  await L.fill(f, 'P40302_UNIT_COST', 6500);
+  await L.dialogAction(page, f, 'Create');
+  await L.submit(page, page, 'Submit', { confirm: true });
+  if (/Submitted/i.test(await summary(page))) {
+    await L.go(page, 40002);
+    await L.searchReport(page, no);
+    const row = page.locator('tr').filter({ hasText: no });
+    const fr = await L.openDialog(page, row.first().locator('a').first());
+    await L.fill(fr, 'P40003_COMMENTS', 'Browser test stock top-up');
+    await L.dialogAction(page, fr, 'Approve', { reload: false });
+  }
+  await openFromList(page, 40300, no, 'WH-MUM');
+  await L.submit(page, page, 'Post', { confirm: true });
+  await expectStatus(page, /Posted/i);
+  return no;
+}
+
+// Notes are numbered when posted; the approval inbox shows a draft note as "Draft note <id>".
+async function submitApprovePostNote(page) {
+  const id = await L.val(page, 'P20611_NOTE_ID');
+  await L.submit(page, page, 'Submit', { confirm: true });
+  let s = await summary(page);
+  if (/Submitted/i.test(s)) { await approveAll(page, 'Draft note ' + id); s = await summary(page); }
+  if (!/Posted/i.test(s)) await L.submit(page, page, 'Post note', { confirm: true });
 }
 
 async function linkDialog(page, label) {
@@ -96,13 +172,18 @@ async function linkDialog(page, label) {
   return L.openDialog(page, b);
 }
 
+// The text of the cell under a column heading in the report row that contains rowText; the heading and the row are
+// matched inside the same interactive report (pages show several reports).
 async function readReportCell(page, region, rowText, heading) {
   return page.evaluate(([reg, txt, head]) => {
     const scope = document.querySelector(`#${reg}`) || document;
-    const th = [...scope.querySelectorAll('table.a-IRR-table th')].find(h => h.innerText.trim() === head);
-    const row = [...scope.querySelectorAll('table.a-IRR-table tr')].find(r => r.querySelector('td') && r.innerText.includes(txt));
-    const cell = row && th && row.querySelector(`td[headers="${th.id}"]`);
-    return cell ? cell.innerText.trim() : null;
+    for (const ir of scope.querySelectorAll('.a-IRR')) {
+      const th = [...ir.querySelectorAll('table.a-IRR-table th')].find(h => h.innerText.trim() === head);
+      const row = [...ir.querySelectorAll('table.a-IRR-table tr')].find(r => r.querySelector('td') && r.innerText.includes(txt));
+      const cell = row && th && row.querySelector(`td[headers="${th.id}"]`);
+      if (cell) return cell.innerText.trim();
+    }
+    return null;
   }, [region, rowText, heading]);
 }
 
@@ -116,6 +197,14 @@ async function readReportCell(page, region, rowText, heading) {
   await step('sign in', () => L.signIn(page).then(() => ''));
 
   await chain('A-E', async () => {
+    await step('A0 stock for the walkthrough (Inventory adjustment when the demo stock is low)', async () => {
+      const free = await freeQty(page, 'FG-PUMP-1HP', 'WH-MUM');
+      if (free >= 3) return `FG-PUMP-1HP free in WH-MUM: ${free}`;
+      const no = await topUpStock(page, 'FG-PUMP-1HP', /^FG-PUMP-1HP/, 10);
+      const after = await freeQty(page, 'FG-PUMP-1HP', 'WH-MUM');
+      if (after < free + 10) throw Error(`free quantity ${after} after posting ${no}`);
+      return `free was ${free}; ${no} posted 10 through Inventory; free now ${after}`;
+    });
     await step('A1 new customer as a draft', async () => {
       await L.go(page, 20107);
       await L.sel(page, 'P20107_COMPANY_ID', CO);
@@ -167,7 +256,7 @@ async function readReportCell(page, region, rowText, heading) {
       await L.submit(page, page, 'Submit for approval', { confirm: true });
       ctx.custCode = await L.display(page, 'P20101_CUSTOMER_CODE');
       if (!/^CUS-/.test(ctx.custCode)) throw Error('customer code not assigned: ' + ctx.custCode);
-      if (/Pending/i.test(await summary(page))) await approveAll(page, ctx.custCode, 20100);
+      if (/Pending/i.test(await summary(page))) await approveAll(page, ctx.custCode);
       await expectStatus(page, /Active/i);
       return `${ctx.custCode} active`;
     });
@@ -208,7 +297,7 @@ async function readReportCell(page, region, rowText, heading) {
     await step('C2 submit, approve, customer acceptance', async () => {
       await L.submit(page, page, 'Submit', { confirm: true });
       ctx.quoteNo = field(await summary(page), 'Number');
-      if (/Submitted/i.test(await summary(page))) await approveAll(page, ctx.quoteNo, 20310);
+      if (/Submitted/i.test(await summary(page))) await approveAll(page, ctx.quoteNo);
       await expectStatus(page, /Approved/i);
       const f = await linkDialog(page, 'Customer accepted');
       await L.fill(f, 'P20315_REFERENCE', 'PO-E2E-' + stamp);
@@ -234,26 +323,21 @@ async function readReportCell(page, region, rowText, heading) {
       return `order ${ctx.orderId} for 2 of 3; excess refused: ${err[0].slice(0, 90)}`;
     });
     await step('D1 order submit and confirm with reservation', async () => {
-      await L.submit(page, page, 'Submit', { confirm: true });
-      let s = await summary(page);
-      ctx.orderNo = field(s, 'Number');
-      if (/Submitted/i.test(s)) await approveAll(page, ctx.orderNo, 20400);
-      await L.submit(page, page, 'Confirm order', { confirm: true });
-      s = await expectStatus(page, /Confirmed/i);
+      const r = await submitAndConfirm(page);
+      ctx.orderNo = r.no;
+      const s = r.s;
       const reserved = await readReportCell(page, 'lines', 'FG-PUMP-1HP', 'Reserved');
       if (Number(reserved) !== 2) throw Error('reserved ' + reserved + ', expected 2');
       return `${ctx.orderNo} confirmed, credit ${field(s, 'Credit')}, 2 reserved`;
     });
     await step('D2 delivery, package, dispatch, proof of delivery', async () => {
-      let f = await linkDialog(page, 'Create delivery');
-      await L.sel(f, 'P20517_WAREHOUSE_ID', WH);
-      const b = L.button(f, 'Create delivery');
-      await Promise.all([page.waitForEvent('load'), b.click()]).catch(() => {});
+      const cb = L.button(page, 'Create delivery');
+      await Promise.all([page.waitForEvent('load'), cb.click()]);
       await L.settle(page);
-      if (!(await L.val(page, 'P20511_DELIVERY_ID'))) {
-        // the create page opens as a full page (not a dialog)
-        throw Error('delivery page did not open');
-      }
+      await L.sel(page, 'P20517_WAREHOUSE_ID', WH);
+      await L.submit(page, page, 'Create delivery');
+      if (!(await L.val(page, 'P20511_DELIVERY_ID'))) throw Error('delivery page did not open');
+      let f;
       ctx.deliveryId = await L.val(page, 'P20511_DELIVERY_ID');
       await L.fill(page, 'P20511_TRANSPORTER_NAME', 'Synthetic Roadways');
       await L.sel(page, 'P20511_TRANSPORT_MODE', /Road/);
@@ -307,8 +391,9 @@ async function readReportCell(page, region, rowText, heading) {
       await L.submit(page, page, 'Submit', { confirm: true });
       s = await summary(page);
       const no = field(s, 'Number');
-      if (/Submitted/i.test(s)) await approveAll(page, no, 20600);
-      await L.submit(page, page, 'Post invoice', { confirm: true });
+      if (/Submitted/i.test(s)) { await approveAll(page, no); s = await summary(page); }
+      // Without an approval step the submission posts the invoice; after an approval it is posted here.
+      if (!/Posted/i.test(s)) await L.submit(page, page, 'Post invoice', { confirm: true });
       s = await expectStatus(page, /Posted/i);
       ctx.invoiceNo = field(s, 'Number');
       const cgst = field(s, 'CGST / SGST / IGST');
@@ -358,7 +443,7 @@ async function readReportCell(page, region, rowText, heading) {
       await L.submit(page, page, 'Submit', { confirm: true });
       let s = await summary(page);
       ctx.returnNo = field(s, 'Number');
-      if (/Submitted/i.test(s)) await approveAll(page, ctx.returnNo, 20700);
+      if (/Submitted/i.test(s)) await approveAll(page, ctx.returnNo);
       await L.submit(page, page, 'Receive all', { confirm: true });
       await expectStatus(page, /Received/i);
       const row = page.locator('table.a-IRR-table tr').filter({ hasText: 'FG-PUMP-1HP' }).first();
@@ -376,12 +461,8 @@ async function readReportCell(page, region, rowText, heading) {
       await L.submit(page, page, 'Create credit note', { confirm: true });
       ctx.noteId = await L.val(page, 'P20611_NOTE_ID');
       if (!ctx.noteId) throw Error('credit note did not open');
-      await L.submit(page, page, 'Submit', { confirm: true });
-      let s = await summary(page);
-      const no = field(s, 'Number');
-      if (/Submitted/i.test(s)) await approveAll(page, no, 20610);
-      await L.submit(page, page, 'Post note', { confirm: true });
-      s = await expectStatus(page, /Posted/i);
+      await submitApprovePostNote(page);
+      const s = await expectStatus(page, /Posted/i);
       return `${field(s, 'Number')} posted for ${field(s, 'Total')}`;
     });
   });
@@ -395,24 +476,27 @@ async function readReportCell(page, region, rowText, heading) {
       await L.fill(page, 'P20304_REQUIREMENT', 'Ten gate valves for a synthetic project');
       await L.submit(page, page, 'Create');
       const id = await L.val(page, 'P20301_ENQUIRY_ID');
+      const enqNo = field(await summary(page), 'Number');
       const f = await L.openDialog(page, L.button(page, 'Add line'));
       await L.sel(f, 'P20302_ITEM_ID', VALVE);
       await f.waitForTimeout(800);
       await L.fill(f, 'P20302_QUANTITY', '10');
+      await L.fill(f, 'P20302_TARGET_PRICE', '950');   // used when no price list of the customer covers the item
       await L.dialogAction(page, f, 'Create');
       const b = L.button(page, 'Create quotation');
-      const qf = await L.openDialog(page, b);
-      await L.sel(qf, 'P20305_CUSTOMER_ID', /CUS-2026-00001/);
-      const nav = page.waitForEvent('load');
-      await L.button(qf, 'Create quotation').click();
-      await nav;
+      await Promise.all([page.waitForEvent('load'), b.click()]);
       await L.settle(page);
-      // the dialog branches to the quotation page inside the dialog frame or the page: find the quote in the list
+      await L.sel(page, 'P20305_CUSTOMER_ID', /CUS-2026-00001/);
+      await L.submit(page, page, 'Create quotation');
+      const qid = await L.val(page, 'P20311_QUOTE_ID');
+      if (!qid) throw Error('quotation did not open');
+      const qlines = await page.locator('table.a-IRR-table tr').filter({ hasText: 'FG-VALVE-50' }).count();
+      if (!qlines) throw Error('enquiry line not copied to the quotation');
       await L.go(page, 20300);
-      await L.searchReport(page, 'Synthetic Prospect ' + stamp);
-      const quoted = await page.locator('table.a-IRR-table tr').filter({ hasText: /QUOTED/ }).count();
+      await L.searchReport(page, enqNo);   // once quoted, the list shows the customer instead of the prospect
+      const quoted = await page.locator('table.a-IRR-table tr').filter({ hasText: /quoted/i }).count();
       if (!quoted) throw Error('enquiry not marked quoted');
-      return `enquiry ${id} quoted`;
+      return `${enqNo} quoted as quotation ${qid} with its line`;
     });
   });
 
@@ -433,7 +517,7 @@ async function readReportCell(page, region, rowText, heading) {
       await L.submit(page, page, 'Submit', { confirm: true });
       let s = await summary(page);
       ctx.contractNo = field(s, 'Number');
-      if (/Submitted/i.test(s)) await approveAll(page, ctx.contractNo, 20320);
+      if (/Submitted/i.test(s)) await approveAll(page, ctx.contractNo);
       await expectStatus(page, /Active/i);
       return `${ctx.contractNo} active`;
     });
@@ -448,12 +532,7 @@ async function readReportCell(page, region, rowText, heading) {
       await L.submit(page, page, 'Create release order');
       ctx.relOrderId = await L.val(page, 'P20401_ORDER_ID');
       if (!ctx.relOrderId) throw Error('release order did not open');
-      await L.submit(page, page, 'Submit', { confirm: true });
-      let s = await summary(page);
-      const no = field(s, 'Number');
-      if (/Submitted/i.test(s)) await approveAll(page, no, 20400);
-      await L.submit(page, page, 'Confirm order', { confirm: true });
-      await expectStatus(page, /Confirmed/i);
+      const { no } = await submitAndConfirm(page);
       ctx.relOrderNo = no;
       return `${no} released at the contract price and confirmed; excess refused (${err[0].slice(0, 70)})`;
     });
@@ -504,15 +583,11 @@ async function readReportCell(page, region, rowText, heading) {
       await L.sel(page, 'P20614_REASON', /Price Diff/);
       await L.submit(page, page, 'Create note');
       const f = await L.openDialog(page, L.button(page, 'Add line'));
-      await L.sel(f, 'P20612_INVOICE_LINE_ID', /^1 -/);
+      await L.sel(f, 'P20612_INVOICE_LINE_ID', /Monoblock pump/);
       await L.fill(f, 'P20612_AMOUNT', '100');
       await L.dialogAction(page, f, 'Add line');
-      await L.submit(page, page, 'Submit', { confirm: true });
-      let s = await summary(page);
-      const no = field(s, 'Number');
-      if (/Submitted/i.test(s)) await approveAll(page, no, 20610);
-      await L.submit(page, page, 'Post note', { confirm: true });
-      s = await expectStatus(page, /Posted/i);
+      await submitApprovePostNote(page);
+      const s = await expectStatus(page, /Posted/i);
       return `${field(s, 'Number')}: taxable 100 plus tax ${field(s, 'Tax')}`;
     });
     await step('I2 forecast keeps pipeline apart from revenue', async () => {

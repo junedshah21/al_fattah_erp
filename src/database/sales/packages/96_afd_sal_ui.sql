@@ -472,7 +472,16 @@ create or replace package body AFD_SAL_UI as
         || '<dt>Credit check</dt><dd>' || status_badge(l_st) || '</dd></dl>'
         || '<p class="af-muted af-small">Provisional: open orders, uninvoiced dispatches and posted invoices less credit notes. '
         || 'Customer payments are not recorded in Sales.</p>';
-  exception when no_data_found then return null;
+  exception
+    when no_data_found then return null;
+    when others then
+      -- A business error (for example no exchange rate from the customer currency to the base currency) is shown in place,
+      -- so the rest of the page stays usable; anything else is raised.
+      if sqlcode between -20999 and -20000 then
+        return '<div class="af-callout af-callout--warning"><div><strong>Credit position unavailable:</strong> '
+            || apex_escape.html(regexp_replace(substr(sqlerrm, 1, 400), '^ORA-[0-9]+: ', '')) || '</div></div>';
+      end if;
+      raise;
   end;
 
   function customer_360_html(p_customer_id in number) return clob is
