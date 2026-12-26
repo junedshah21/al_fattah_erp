@@ -43,6 +43,8 @@ def parse_fin_ddl():
         for info in cols.values():
             if info["type"] in ("varchar2", "char") and info["len"] == 1 and not info["values"]:
                 info["values"] = ["Y", "N"]
+    # A check that combines the list with another condition is not parsed as a list of values.
+    tables["AFD_FIN_ASSET_CATEGORIES"]["dep_method"]["values"] = ["SLM", "WDV"]
     # Chart of accounts: the Configuration table with the columns Finance adds (10_master_extensions.sql).
     acc = copy.deepcopy(PUR.DDL["AFD_ACCOUNT_REFS"])   # never change the Purchase model (its pages keep their lists)
 
@@ -145,7 +147,17 @@ def fin_helpers():
     ddl.update(FIN_DDL)
     try:
         PUR.head, PUR.page, PUR.guarded = head, page, guarded
-        PUR.ir = SAL.sales_ir(saved["ir"])
+        sales_ir = SAL.sales_ir(saved["ir"])
+
+        def fin_ir(ident, title, seq, sql, spec, pk, *args, **kw):
+            # Users with several companies need the company: keep it among the default columns.
+            if not kw.get("default"):
+                shown = SAL.default_columns(spec)
+                if "company_name" in [x for x, _ in PUR.cols(spec)] and "company_name" not in shown:
+                    shown = shown + ["company_name"]
+                kw["default"] = shown
+            return sales_ir(ident, title, seq, sql, spec, pk, *args, **kw)
+        PUR.ir = fin_ir
         PUR.DDL = ddl
         PUR.LOVS = dict(PUR.LOVS, **FIN_LOVS)
         PUR.ALIASES = dict(PUR.ALIASES, **FIN_ALIASES)
@@ -203,7 +215,9 @@ def action_buttons(P, K, actions, start=30, region="actions"):
         out.append(A.button(ident, ident.upper().replace("-", "_"), lbl, seq, region, slot="next", hot=hot,
                             condition=A.cond_expr(f":{K} is not null and {cond}"), confirm=confirm,
                             confirm_style=PUR.confirm_style(ident), validate=False))
-        out.append(A.process_code("do-" + ident, lbl, seq, guarded(code), when_button=ident, success=lbl + " completed."))
+        # an action that reports its own result (g_print_success_message) shows only that
+        own = "g_print_success_message" in code
+        out.append(A.process_code("do-" + ident, lbl, seq, guarded(code), when_button=ident, success=None if own else lbl + " completed."))
         seq += 10
     return out
 
@@ -212,13 +226,15 @@ def modal_link(ident, label, seq, region, target, items, cond, icon=None):
     return PUR.link_button(ident, label, seq, region, target, items=items, icon=icon, condition=A.cond_expr(cond))
 
 
-def item(name, typ, seq, region, label, span=None, **groups):
-    """A.item with an optional column span (merged into the item's own layout group)."""
+def item(name, typ, seq, region, label, span=None, new_row=True, **groups):
+    """A.item with an optional column span and same-row placement (merged into the item's own layout group)."""
     it = A.item(name, typ, seq, region, label, **groups)
-    if span:
-        for x in it.members:
-            if getattr(x, "name", None) == "layout":
+    for x in it.members:
+        if getattr(x, "name", None) == "layout":
+            if span:
                 x.props["columnSpan"] = span
+            if not new_row:
+                x.props["startNewRow"] = False
     return it
 
 
@@ -233,7 +249,7 @@ def filter_region(P, fields, seq=10, title="Filter", button="Show"):
             groups["appearance"]["formatMask"] = "YYYY-MM-DD"
             groups["settings"] = {"showTime": False, "displayAs": "popup"}
         groups.update(extra or {})
-        it = item(f"{P}_{name}", typ, s, "filter", lbl, span=3, **groups)
+        it = item(f"{P}_{name}", typ, s, "filter", lbl, span=3, new_row=(s == 10), **groups)
         out.append(it)
         s += 10
     out.append(A.button("show", "SHOW", button, 10, "filter", slot="next", hot=True, icon="fa-refresh"))
@@ -328,7 +344,7 @@ def workspace():
                   "requested_by:Requested by|created_at:Requested|due_at:Due|status:Status:status|can_act:You can act|overdue:Overdue|"
                   "open_doc:Open:html|company_name:Company",
                   "task_id", open_page=50051, open_item="P50051_TASK_ID", modal_open=True, icon="fa-check-square-o",
-                  default=["doc_label", "doc_no", "level_name", "amount", "currency_code", "requested_by", "status", "can_act", "open_doc"])
+                  default=["doc_label", "doc_no", "level_name", "amount", "currency_code", "requested_by", "status", "can_act", "open_doc", "company_name"])
     PUR.action_modal(50051, "Finance approval decision",
                      """declare l clob;
 begin
@@ -537,6 +553,18 @@ end loop;""")
                "asset_category_id::hidden|category_code:Code|category_name:Name|dep_method:Method:status|useful_life_months:Life (months):num|"
                "residual_pct:Residual %:num|wdv_rate_pct:WDV %:num|asset_account:Asset account|" + st,
                "Each category sets the accounts and the default depreciation of its assets.", "fa-building-o")
+    # readable labels for coded values
+    relabel(50021, "NORMAL_BALANCE", [("Debit", "D"), ("Credit", "C")])
+    relabel(50021, "CONTROL_TYPE", [("None", "NONE"), ("Receivables (AR)", "AR"), ("Payables (AP)", "AP"), ("Bank", "BANK"), ("Cash", "CASH"),
+                                    ("Inventory", "INVENTORY"), ("Goods received not invoiced (GRNI)", "GRNI"), ("Tax", "TAX"),
+                                    ("Advances", "ADVANCE"), ("Retained earnings", "RETAINED")])
+    relabel(50021, "ACCOUNT_TYPE", [("Asset", "ASSET"), ("Liability", "LIABILITY"), ("Equity", "EQUITY"), ("Revenue", "REVENUE"),
+                                    ("Cost of sales", "COGS"), ("Expense", "EXPENSE"), ("Other income", "OTHER_INCOME"), ("Other expense", "OTHER_EXPENSE")])
+    relabel(50021, "ACCOUNT_CLASS", [(lbl, code) for code, lbl in ACCOUNT_CLASSES])
+    relabel(50056, "TAX_COMPONENT", [("CGST", "CGST"), ("SGST", "SGST"), ("UTGST", "UTGST"), ("IGST", "IGST"), ("Cess", "CESS"), ("GST", "GST"),
+                                     ("VAT", "VAT"), ("TDS", "TDS"), ("TCS", "TCS"), ("Other", "OTHER")])
+    relabel(50058, "WHT_KIND", [("TDS (deducted from payments)", "TDS"), ("TCS (collected on receipts)", "TCS")])
+    relabel(50061, "DEP_METHOD", [("Straight line (SLM)", "SLM"), ("Written down value (WDV)", "WDV")])
     # recurring journals
     recurring()
     # Finance access
@@ -559,6 +587,26 @@ end loop;""")
     A.write_page(LAST[50081])
 
 
+ACCOUNT_CLASSES = [("GENERAL", "General"), ("ASSET", "Asset"), ("BANK", "Bank"), ("CASH", "Cash"), ("RECEIVABLE", "Receivable"),
+                   ("INVENTORY", "Inventory"), ("ADVANCE", "Advance"), ("TAX_INPUT", "Input tax"), ("ACCUM_DEP", "Accumulated depreciation"),
+                   ("PROVISION", "Provision"), ("LIABILITY", "Liability"), ("AP", "Payables"), ("GRNI", "Goods received not invoiced"),
+                   ("TAX_OUTPUT", "Output tax"), ("EQUITY", "Equity"), ("REVENUE", "Revenue"), ("OTHER_INCOME", "Other income"),
+                   ("COGS", "Cost of sales"), ("PRICE_VARIANCE", "Price variance"), ("FREIGHT", "Freight"), ("CUSTOMS", "Customs"),
+                   ("EXPENSE", "Expense"), ("OTHER_EXPENSE", "Other expense")]
+
+
+def relabel(pid, name, pairs):
+    """Static list with readable labels; the stored codes must be exactly the table's allowed values."""
+    item = f"P{pid}_{name}"
+    p = LAST[pid]
+    found = [m for m in p.members if getattr(m, "kind", None) == "pageItem" and m.ident == item]
+    for r in p.members:
+        found += [m for m in getattr(r, "members", []) if getattr(m, "kind", None) == "pageItem" and m.ident == item]
+    assert found, item
+    SAL.set_lov_static(p, item, pairs)
+    A.write_page(p)
+
+
 def recurring():
     P = "P50070"
     co = f"{P}_COMPANY_ID"
@@ -573,7 +621,7 @@ def recurring():
                   crumb=(50010, "Finance setup"), icon="fa-repeat",
                   extra=[SAL.form_region("run", "Run due journals", 20),
                          item(co, "selectList", 10, "run", "Company", span=4, **REQ, **sel(MY_COMPANIES)),
-                         item(f"{P}_AS_OF", "datePicker", 20, "run", "Run up to", span=3,
+                         item(f"{P}_AS_OF", "datePicker", 20, "run", "Run up to", span=3, new_row=False,
                               appearance={"template": "@/required-floating", "templateOptions": "#DEFAULT#", "formatMask": "YYYY-MM-DD"},
                               settings={"showTime": False, "displayAs": "popup"}),
                          A.process_code("run-defaults", "Defaults", 5, company_default(co) + f"\nif :{P}_AS_OF is null then :{P}_AS_OF := to_char(trunc(sysdate), 'YYYY-MM-DD'); end if;",
@@ -766,7 +814,7 @@ def vouchers():
                   "reference_no:Reference|doc_status:Status:status|source_module:Source|narration:Narration|company_name:Company",
                   "voucher_id", open_page=50201, open_item="P50201_VOUCHER_ID", create_page=50202, create_label="New voucher",
                   icon="fa-money", sort="voucher_id",
-                  default=["voucher_no", "voucher_date", "voucher_type", "purpose", "party_label", "bank_name", "currency_code", "amount", "doc_status"])
+                  default=["voucher_no", "voucher_date", "voucher_type", "purpose", "party_label", "bank_name", "currency_code", "amount", "doc_status", "company_name"])
     nav("fin-vouchers", "Payments and receipts", 30, 50200)
     P = "P50202"
     co = f"{P}_COMPANY_ID"
@@ -862,7 +910,7 @@ def receivables_payables():
                   "doc_date:Date:date|due_date:Due:date|currency_code:Currency|amount:Amount:money|open_amount:Open:money|open_amount_base:Open (base):money|"
                   "days_overdue:Days overdue:num|ageing_bucket:Ageing:status|item_status:Status:status|company_name:Company",
                   "open_item_id", open_page=50211, open_item="P50211_OPEN_ITEM_ID", icon="fa-exchange", modal_open=True,
-                  default=["party_type", "party_name", "doc_no", "doc_date", "due_date", "currency_code", "amount", "open_amount", "ageing_bucket", "item_status"])
+                  default=["party_type", "party_name", "doc_no", "doc_date", "due_date", "currency_code", "amount", "open_amount", "ageing_bucket", "item_status", "company_name"])
     nav("fin-open-items", "Receivables and payables", 40, 50210)
     P = "P50211"
     K = f"{P}_OPEN_ITEM_ID"
@@ -908,7 +956,9 @@ end;""", f"(select item_status from AFD_FIN_OPEN_ITEMS_V where open_item_id = :{
                   "allocation_id::hidden|allocation_date:Date:date|party_type:Party type:status|settled_doc_no:Settled document|settling_doc_no:Settled by|"
                   "currency_code:Currency|amount:Amount:money|fx_difference_base:Exchange difference (base):money|alloc_status:Status:status|company_name:Company",
                   "allocation_id", open_page=50221, open_item="P50221_ALLOCATION_ID", crumb=(50210, "Receivables and payables"), icon="fa-link",
-                  modal_open=True, sort="allocation_id")
+                  modal_open=True, sort="allocation_id",
+                  default=["allocation_date", "party_type", "settled_doc_no", "settling_doc_no", "currency_code", "amount", "fx_difference_base",
+                           "alloc_status", "company_name"])
     P = "P50221"
     PUR.action_modal(50221, "Undo allocation", "return '<p>Undoing an allocation reopens both items and reverses its exchange difference.</p>';",
                      ["ALLOCATION_ID"], [("UNDO_DATE", "Date", "date", True, None), ("REASON", "Reason", "textarea", True, None)],

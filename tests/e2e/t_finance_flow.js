@@ -242,6 +242,189 @@ async function showReport(page, pid, extra) {
       const t = await text(page, 'table.a-IRR-table');
       if (!/INVENTORY_VALUE_CHANGE|SALES_INVOICE_POSTED|AP_INVOICE_APPROVED/.test(t)) throw Error('no events listed');
     });
+
+    // ---------------------------------------------------------------- further documents (after the statement checks)
+    async function openIn(listPid, text) {
+      await L.go(page, listPid);
+      await L.searchReport(page, text);
+      const link = await L.openRow(page, text);
+      await Promise.all([page.waitForEvent('load'), link.click()]);
+      await L.settle(page);
+      await L.assertNoError(page, 'open ' + text);
+    }
+    function rowWith(...parts) {
+      let r = page.locator('table.a-IRR-table tr');
+      for (const x of parts) r = r.filter({ hasText: x });
+      return r.first();
+    }
+
+    await step('recurring journal template with two lines, run once', async () => {
+      await L.go(page, 50071);
+      await L.sel(page, 'P50071_COMPANY_ID', CO);
+      await L.fill(page, 'P50071_TEMPLATE_NAME', 'E2E office rent ' + CODE.slice(5));
+      await L.sel(page, 'P50071_FREQUENCY', /monthly/i);
+      await L.fill(page, 'P50071_NEXT_RUN_DATE', today);
+      await L.sel(page, 'P50071_CURRENCY_CODE', /^INR/);
+      await L.submit(page, page, 'Create');
+      for (const [acc, dr, cr] of [[/^6300 Rent/, '500', '0'], [/^3100 Share capital/, '0', '500']]) {
+        const f = await L.openDialog(page, L.button(page, 'Add line'));
+        await L.sel(f, 'P50072_ACCOUNT_REF_ID', acc);
+        await L.fill(f, 'P50072_DEBIT', dr);
+        await L.fill(f, 'P50072_CREDIT', cr);
+        await L.dialogAction(page, f, 'Create', { reload: false });
+      }
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await L.settle(page);
+      const lines = (await text(page, 'table.a-IRR-table')).match(/500\.00/g) || [];
+      if (lines.length < 2) throw Error('template lines not listed');
+      await L.go(page, 50070);
+      await L.sel(page, 'P50070_COMPANY_ID', CO);
+      await L.submit(page, page, 'Post due recurring journals');
+      const m1 = await L.success(page);
+      if (!/^.*\b1 journal\(s\) posted/.test(m1)) throw Error('first run: ' + m1);
+      await L.sel(page, 'P50070_COMPANY_ID', CO);
+      await L.submit(page, page, 'Post due recurring journals');
+      const m2 = await L.success(page);
+      if (!/\b0 journal\(s\) posted/.test(m2)) throw Error('second run must post nothing: ' + m2);
+      return m1 + ' then ' + m2;
+    });
+
+    await step('draft journal: add a line and remove it again', async () => {
+      await L.go(page, 50102);
+      await L.sel(page, 'P50102_COMPANY_ID', CO);
+      await L.fill(page, 'P50102_DESCRIPTION', 'E2E draft ' + stamp);
+      await L.submit(page, page, 'Create');
+      let f = await L.openDialog(page, L.button(page, 'Add line'));
+      await L.sel(f, 'P50103_ACCOUNT_ID', /^6300 Rent/);
+      await L.fill(f, 'P50103_DEBIT', '75');
+      await L.dialogAction(page, f, 'Add line');
+      const s = await summary(page);
+      if (!/Debits and credits differ by 75\.00/.test(await text(page, '.af-callout'))) throw Error('unbalanced warning missing: ' + s);
+      if (await L.button(page, 'Submit and post').count()) {
+        const e = await L.submit(page, page, 'Submit and post', { confirm: true, frame: true });
+        if (!e || !e.length) throw Error('an unbalanced journal was accepted');
+      }
+      f = await L.openDialog(page, page.locator('table.a-IRR-table tr').filter({ hasText: '6300 Rent' }).first().locator('a').first());
+      await L.dialogAction(page, f, 'Remove line', { confirm: true });
+      if ((await text(page, 'table.a-IRR-table')).includes('6300 Rent')) throw Error('line not removed');
+      return 'unbalanced submit refused; line removed';
+    });
+
+    await step('customer refund, settlement against the receipt and undo', async () => {
+      const no = await voucher(/^Payment$/, /^Refund$/, /^Customer$/, /QA Retail Customer/, '1000', 'E2E-F-' + stamp);
+      await L.go(page, 50210);
+      await L.searchReport(page, 'Finance QA Trading ' + CODE.slice(5));
+      const row = rowWith('RV-2026-00001');
+      let f = await L.openDialog(page, row.locator('a').first());
+      await L.sel(f, 'P50211_COUNTER_ID', new RegExp('^' + no));
+      await L.dialogAction(page, f, 'Settle', { reload: false });
+      await L.go(page, 50210);
+      await L.searchReport(page, 'Finance QA Trading ' + CODE.slice(5));
+      const r = (await rowWith('RV-2026-00001').innerText()).replace(/\s+/g, ' ');
+      if (!/-4,000\.00/.test(r) || !/Partial/i.test(r)) throw Error('receipt not partly settled: ' + r);
+      await L.go(page, 50220);
+      await L.searchReport(page, 'Finance QA Trading ' + CODE.slice(5));
+      f = await L.openDialog(page, rowWith(no, /ACTIVE/).locator('a').first());
+      await L.fill(f, 'P50221_REASON', 'Browser test undo');
+      await L.dialogAction(page, f, 'Undo allocation', { reload: false, confirm: true });
+      await L.go(page, 50210);
+      await L.searchReport(page, 'Finance QA Trading ' + CODE.slice(5));
+      const r2 = (await rowWith('RV-2026-00001').innerText()).replace(/\s+/g, ' ');
+      if (!/-5,000\.00 -5,000\.00|-5,000\.00\s.*-5,000\.00/.test(r2)) throw Error('receipt not reopened: ' + r2);
+      return no + ' allocated 1,000 and undone';
+    });
+
+    await step('fixed asset: category, asset, capitalise, dispose', async () => {
+      await L.go(page, 50060);
+      let f = await L.openDialog(page, L.button(page, 'Add'));
+      await L.sel(f, 'P50061_COMPANY_ID', CO);
+      await L.fill(f, 'P50061_CATEGORY_CODE', 'PLANT');
+      await L.fill(f, 'P50061_CATEGORY_NAME', 'Plant and machinery');
+      await L.sel(f, 'P50061_ASSET_ACCOUNT_ID', /^1710 /);
+      await L.sel(f, 'P50061_ACCUM_DEP_ACCOUNT_ID', /^1790 /);
+      await L.sel(f, 'P50061_DEP_EXPENSE_ACCOUNT_ID', /^6500 /);
+      await L.sel(f, 'P50061_DEP_METHOD', /Straight line/);
+      await L.fill(f, 'P50061_USEFUL_LIFE_MONTHS', '60');
+      await L.fill(f, 'P50061_RESIDUAL_PCT', '0');
+      await L.dialogAction(page, f, 'Create', { reload: false });
+      await L.go(page, 50602);
+      await L.sel(page, 'P50602_COMPANY_ID', CO);
+      await L.fill(page, 'P50602_NAME', 'E2E press ' + stamp);
+      await L.sel(page, 'P50602_CATEGORY_ID', /PLANT/);
+      await L.fill(page, 'P50602_COST', '60000');
+      await L.submit(page, page, 'Create');
+      if (!/Status Draft/i.test(await summary(page))) throw Error('asset not draft: ' + await summary(page));
+      f = await L.openDialog(page, L.button(page, 'Capitalise'));
+      await L.sel(f, 'P50603_SOURCE_ACCOUNT_ID', /^3100 /);
+      await L.dialogAction(page, f, 'Capitalise');
+      let s = await summary(page);
+      if (!/Status Capitalised/i.test(s) || !/Monthly depreciation 1,000\.00/.test(s)) throw Error('capitalisation: ' + s);
+      f = await L.openDialog(page, L.button(page, 'Dispose'));
+      await L.fill(f, 'P50604_PROCEEDS', '60000');
+      await L.sel(f, 'P50604_PROCEEDS_ACCOUNT_ID', /^1150 /);
+      await L.dialogAction(page, f, 'Dispose', { confirm: true });
+      s = await summary(page);
+      if (!/Status Disposed/i.test(s)) throw Error('disposal: ' + s);
+      return 'capitalised (1,000 a month) and disposed at cost';
+    });
+
+    await step('approval: a journal needing approval waits; its preparer cannot approve it', async () => {
+      await L.go(page, 50010);
+      await pickCompany(page, 'P50010_COMPANY_ID');
+      let f = await L.openDialog(page, L.button(page, 'Settings'));
+      await L.sel(f, 'P50011_JOURNAL_APPROVAL', /^Always$/);
+      await L.dialogAction(page, f, 'Save settings');
+      await L.go(page, 50102);
+      await L.sel(page, 'P50102_COMPANY_ID', CO);
+      await L.fill(page, 'P50102_DESCRIPTION', 'E2E approval ' + stamp);
+      await L.submit(page, page, 'Create');
+      for (const [acc, dr, cr] of [[/^6300 Rent/, '300', ''], [/^3100 Share capital/, '', '300']]) {
+        f = await L.openDialog(page, L.button(page, 'Add line'));
+        await L.sel(f, 'P50103_ACCOUNT_ID', acc);
+        if (dr) await L.fill(f, 'P50103_DEBIT', dr);
+        if (cr) await L.fill(f, 'P50103_CREDIT', cr);
+        await L.dialogAction(page, f, 'Add line');
+      }
+      await L.submit(page, page, 'Submit and post', { confirm: true });
+      const s = await summary(page);
+      if (!/Status Submitted/i.test(s)) throw Error('journal not waiting: ' + s);
+      const jn = (s.match(/Journal (\S+)/) || [])[1];
+      await L.go(page, 50050);
+      await L.searchReport(page, 'Finance QA Trading ' + CODE.slice(5));
+      const row = page.locator('table.a-IRR-table tr').filter({ hasText: jn }).first();
+      f = await L.openDialog(page, row.locator('a').first());
+      const body = await f.evaluate(() => document.body.innerText);
+      if (!/You cannot act on this step/.test(body)) throw Error('self-approval warning missing');
+      if (await L.button(f, 'Approve').count()) throw Error('the preparer is offered Approve');
+      return (jn || '') + ' waits; Approve not offered to its preparer';
+    });
+
+    await step('closing finding dialog: an OK check cannot be waived', async () => {
+      await L.go(page, 50500);
+      await L.searchReport(page, CODE + '-FY');
+      const ymd = today.slice(0, 7) + '-01';
+      const target = page.locator('table.a-IRR-table tr').filter({ hasText: ymd }).first();
+      await Promise.all([page.waitForEvent('load'), target.locator('a').first().click()]);
+      await L.settle(page);
+      const r = page.locator('#checks table.a-IRR-table tr, table.a-IRR-table tr').filter({ hasText: 'TRIAL_BALANCE' }).first();
+      const f = await L.openDialog(page, r.locator('a').first());
+      if (await L.button(f, 'Waive').count()) throw Error('Waive offered for a passing check');
+      return 'Waive not offered';
+    });
+
+    await step('suspend Finance with a reason, then activate again', async () => {
+      await L.go(page, 50010);
+      await pickCompany(page, 'P50010_COMPANY_ID');
+      const f = await L.openDialog(page, L.button(page, 'Suspend'));
+      await L.fill(f, 'P50012_REASON', 'Browser test suspension');
+      await L.dialogAction(page, f, 'Suspend', { confirm: true });
+      let s = await summary(page);
+      if (!/Finance status Suspended/i.test(s)) throw Error('not suspended: ' + s);
+      await L.submit(page, page, 'Activate Finance', { confirm: true });
+      s = await summary(page);
+      if (!/Finance status Active/i.test(s)) throw Error('not active again: ' + s);
+      return 'suspended and reactivated';
+    });
   } catch (e) {
     // reported by step()
   }

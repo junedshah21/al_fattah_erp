@@ -168,10 +168,20 @@ create or replace package body AFD_FIN_UI as
   end;
 
   function dashboard_html return clob is
-    l clob; n pls_integer := 0;
+    l clob; o clob; n pls_integer := 0;
     l_pending number; l_failed number; l_hist number; l_jnl number; l_vch number; l_ar number; l_ap number; l_cash number; l_appr number;
   begin
-    for c in (select * from AFD_FIN_MY_COMPANIES_V order by company_code) loop
+    -- Companies that do not post yet: one compact row each (status and the events waiting for go-live).
+    for c in (select m.*, (select count(*) from AFD_FIN_EVENT_MONITOR_V e where e.company_id = m.company_id
+                                and e.fin_status in ('PENDING','NOT_SYNCED','HISTORICAL')) waiting
+                from AFD_FIN_MY_COMPANIES_V m where nvl(m.finance_status, 'SETUP') <> 'ACTIVE' order by m.legal_name) loop
+      n := n + 1;
+      o := o || '<tr><td>' || apex_escape.html(c.legal_name || ' (' || c.company_code || ')') || '</td><td>'
+             || status_badge(nvl(c.finance_status, 'SETUP')) || '</td><td class="af-num">' || c.waiting || '</td><td>'
+             || case when AFD_FIN.has_cap_y(c.company_id, 'FIN_CONTROLLER') = 'Y' then '<a href="' || apex_escape.html_attribute(apex_page.get_url(p_page => 50010,
+                     p_items => 'P50010_COMPANY_ID', p_values => c.company_id)) || '">Set up</a>' end || '</td></tr>';
+    end loop;
+    for c in (select * from AFD_FIN_MY_COMPANIES_V where finance_status = 'ACTIVE' order by legal_name) loop
       n := n + 1;
       select count(case when fin_status in ('PENDING','NOT_SYNCED') then 1 end), count(case when fin_status = 'FAILED' then 1 end),
              count(case when fin_status = 'HISTORICAL' then 1 end)
@@ -199,6 +209,11 @@ create or replace package body AFD_FIN_UI as
     end loop;
     if n = 0 then
       return '<p class="af-muted">You have no Finance access in any company. A Finance administrator grants it on the Finance access page.</p>';
+    end if;
+    if o is not null then
+      l := l || '<section class="af-fin-company"><h2>Companies not posting yet</h2><table class="af-fin-table"><thead><tr><th>Company</th>'
+             || '<th>Finance status</th><th class="af-num">Business events waiting</th><th></th></tr></thead><tbody>' || o || '</tbody></table>'
+             || '<p class="af-muted">Business events are kept until Finance is active; events before the go-live date stay historical.</p></section>';
     end if;
     return l;
   end;
