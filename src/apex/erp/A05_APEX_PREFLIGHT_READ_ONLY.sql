@@ -919,8 +919,8 @@ begin
     end if;
   end loop;
   verdict(l_css_ok, 'module stylesheet: the application CSS File URLs load aferp-modules with the rules of every module',
-          case when l_found = 0 then 'module stylesheet: the application CSS File URLs do not load aferp-modules (see INSTALLATION.md, stylesheet step)'
-               else 'module stylesheet: the aferp-modules file loaded by the application CSS File URLs lacks the rules of this release: upload static-files/aferp-modules.css and aferp-modules.min.css of this release, which keep every Inventory and Sales rule (see INSTALLATION.md, stylesheet step)' end);
+          case when l_found = 0 then 'module stylesheet: the application CSS File URLs do not load aferp-modules (see INSTALLATION.md, step 7)'
+               else 'module stylesheet: the aferp-modules file loaded by the application CSS File URLs lacks the rules of this release: replace aferp-modules.css in Static Application Files with static-files/aferp-modules.css of this release, which keeps every Inventory and Sales rule; APEX creates the .min file (see INSTALLATION.md, step 7)' end);
 
   say(case when l_stop = 0 then 'RESULT: ready for the ERP-DEV-2.0 APEX import.'
            else 'RESULT: ' || l_stop || ' blocking difference(s). Do not import; send this output.' end);

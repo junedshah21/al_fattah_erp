@@ -108,8 +108,12 @@ def check_components(path: pathlib.Path, want):
     if pages != sorted(want):
         raise SystemExit(f"{path.name}: manifest pages differ from the generated application "
                          f"(missing {sorted(set(want) - set(pages))}, extra {sorted(set(pages) - set(want))})")
-    if "p_css_file_urls" in text:
-        raise SystemExit(f"{path.name}: a page has a page-level stylesheet link")
+    # New pages use the application-level stylesheet link only. Existing pages keep their own attributes unchanged
+    # (A08 fingerprints them, the page-level CSS link included).
+    for block in text.split("\nprompt --application/pages/page_")[1:]:
+        page = int(block[:5])
+        if NEW[0] <= page <= NEW[1] and "p_css_file_urls" in block:
+            raise SystemExit(f"{path.name}: new page {page} has a page-level stylesheet link")
     return len(pages)
 
 
