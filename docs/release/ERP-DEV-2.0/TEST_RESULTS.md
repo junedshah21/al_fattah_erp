@@ -101,5 +101,66 @@ Replica rows were run after the upgrade, as the replica schema. Development rows
 | Test | Result |
 |---|---|
 | Finance flow (`t_finance_flow.js`, new fixture company) | `SUMMARY: 25 passed, 0 failed`, including page 50502 (a warning waived with a reason; an empty reason refused) |
-| Finance crawl | `62 of 67 Finance pages opened, 0 with problems, 5 not reached`. All 5 are opened by the flow: 50012, 50103, 50502, 50603 and 50604. |
-| _remaining rows are filled in from the regression run_ | |
+| Finance crawl | `62 of 67 Finance pages opened, 0 with problems, 5 not reached`. All 5 are record and dialog pages that the flow opens: 50012, 50103, 50502, 50603 and 50604. |
+| Finance flow again, after the test-helper correction below (new fixture company) | `SUMMARY: 25 passed, 0 failed` |
+| Business Intelligence (`t_bi.js`: Sales and Executive for AFSDEMO, Purchase/Inventory/Configuration for AFPDEMO, Finance and Executive for the Finance fixture) | `SUMMARY: 13 passed, 0 failed`. Every monthly table has 12 rows, and every table total equals the database figure (expected values from `bi_expect.sql` taken just before the run). Drill-downs open Customer 360 and the Profit and loss of the chosen month. Dark-theme chart colours. |
+| Help Centre and assistant (`t_help.js`) | `SUMMARY: 18 passed, 0 failed` |
+| Global interface (`t_ui.js`) | `SUMMARY: 20 passed, 0 failed`:<br>• functional menu groups, active entry, breadcrumbs<br>• compact page and dialog forms<br>• page-entry motion, report skeleton, navigation progress bar (hidden until the browser leaves the page)<br>• dark theme<br>• 390 px phone layout of 30021, 50801, 20400, 40200, 60000 and 70100<br>• page timings<br>• no JavaScript errors |
+| Configuration crawl | `87 Configuration pages opened, 0 with problems, 0 JavaScript errors` |
+| Purchase crawl | `97 Purchase pages opened, 0 with problems` |
+| Inventory crawl | `93 Inventory pages opened, 0 with problems` |
+| Sales crawl | `106 of 118 Sales pages opened, 0 with problems, 12 not reached` (the same 12 record pages as at SALES-DEV-1.0; the Sales flow opens them) |
+| Sales flow | first run 16/2, see below; after the correction `SUMMARY: 25 passed, 0 failed` |
+| Purchase flow | first run 1/1, see below; after the correction `SUMMARY: 24 passed, 0 failed; JS errors 0` |
+| Inventory flow | first run 8/1 (step 9 skipped: it needs the goods receipt of the Purchase flow); after the correction `SUMMARY: 10 passed, 0 failed` |
+
+**Found by the first flow runs: a calendar covering dialog buttons.** Fixed in the tests.
+- What failed: the Sales step "Record proof of delivery" and the Purchase step "Add line" stopped because the dialog's
+  button did nothing.
+- Cause:
+  - the test helper presses Tab after typing a value;
+  - in the new compact dialog layouts, Tab can land in a date field whose calendar opens on focus (standard APEX
+    date picker);
+  - APEX draws that calendar in the top window, over the dialog's button bar, so the mouse click went to the calendar.
+
+  This was found by locating the element under the click point: a calendar cell of the dialog's own date field.
+- Not a server or data defect. A programmatic click submitted the dialog normally, and pages 20515 and 30032 behave
+  as before.
+- Fix: the shared helper now closes an open calendar with Escape, as a person does, before going on. The Finance
+  flow already did this.
+- What a user sees: someone who tabs into such a date field sees the calendar and closes it or picks a date. This is
+  the same APEX behaviour as before; the compact layout only changes where the calendar appears.
+
+## 6. Company isolation (two users, two companies; local QA copy 965858 built from this release)
+The two-user tests need a QA copy that admits two synthetic accounts (`make_qa_multiuser_copy.py`). It was rebuilt
+from the ERP-DEV-2.0 build (506 pages) and imported locally as 965858.
+
+| Test | Result |
+|---|---|
+| `t_purchase_isolation.js` | `SUMMARY: 17 passed, 0 failed` |
+| `t_inventory_isolation.js` | `SUMMARY: 28 passed, 0 failed` |
+| `t_sales_isolation.js` | `SUMMARY: 40 passed, 0 failed` |
+| Finance isolation (F80 section 10, replica and development) | another company's user gets no statement figures, no journals, no ledger lines and no bank reconciliation (ORA-20100) |
+
+## 7. Finance concurrency on the upgraded replica (real parallel sessions)
+`tests/db/fin_concurrency.sh affdb WKSP_HOSTSIM <password file>`: `SUMMARY: 9 passed, 0 failed`. It left the
+fixture company T_FINCONC_* in the replica, which is a test schema.
+- 20 events processed by two sessions: each posted once.
+- A failing handler leaves no journal.
+- The same voucher, allocation, recurring journal and depreciation run by two sessions take effect once.
+- Afterwards every journal balances, the trial balance is zero, and the subledgers equal their control accounts.
+
+## 8. Restricted pages and help
+H82 checks that Help documents every page except pages protected by their own authorization scheme. A protected
+page gets no guide, no A to Z entry and no search link. This build has no such page (`INFO pages protected by their
+own authorization scheme: 0`, H82 101/0 on development).
+
+## 9. Not tested / limits
+- **apex.oracle.com:** nothing was run there. The owner's run of INSTALLATION.md is the hosted verification.
+- **Browsers:** other browsers than Chromium, and screen readers.
+- **Statutory content:** tax and statutory outputs have had no professional review. Nothing is filed and no
+  e-invoice or e-way bill number is generated (payloads only).
+- **Real payments and banking:** none. Bank statements are imported from synthetic files.
+- **Replica fidelity:** the replica is built from the SALES-DEV-1.0 package and the demo data, not from a copy of the
+  hosted data. The owner's A08 and A05 before the upgrade show whether the hosted pages match (step 3 of
+  INSTALLATION.md).

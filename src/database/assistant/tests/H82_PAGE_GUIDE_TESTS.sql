@@ -21,8 +21,9 @@ declare
     return regexp_substr(p_facts, '(^|;)' || p_key || '=([^;]*)', 1, 1, null, 2);
   end;
 begin
-  -- every page
-  for p in (select page_id from apex_application_pages where application_id = c_app and page_id <> 0 order by page_id) loop
+  -- every page that help documents (a page protected by its own authorization scheme is restricted: checked below)
+  for p in (select page_id from apex_application_pages where application_id = c_app and page_id <> 0 and authorization_scheme is null
+             order by page_id) loop
     t0 := dbms_utility.get_time;
     begin
       f := AFD_HELP.facts(p.page_id, c_app);
@@ -40,8 +41,19 @@ begin
     end if;
   end loop;
   dbms_output.put_line('INFO ' || pages || ' guides built; average ' || round(total_ms / greatest(pages, 1)) || ' ms; slowest ' || worst || ' ms (page ' || worst_page || ')');
-  select count(*) into n from apex_application_pages where application_id = c_app and page_id <> 0;
+  select count(*) into n from apex_application_pages where application_id = c_app and page_id <> 0 and authorization_scheme is null;
   ok('a guide for every page (' || n || ')', pages = n, pages);
+  -- restricted pages: help never describes, lists or links them
+  k := 0;
+  for p in (select page_id, page_name from apex_application_pages where application_id = c_app and authorization_scheme is not null) loop
+    k := k + 1;
+    g := AFD_HELP.page_guide_html(p.page_id, c_app);
+    ok('restricted page ' || p.page_id || ': no guide, only the prompt', g like '%Choose a page%' and g not like '%<h3>%');
+    g := lower(AFD_HELP.search_pages_html(p.page_name, c_app));
+    ok('restricted page ' || p.page_id || ': the guide search does not link it',
+       nvl(dbms_lob.instr(g, 'p70002_page=' || p.page_id), 0) = 0 and nvl(dbms_lob.instr(g, 'p70002_page:' || p.page_id), 0) = 0);
+  end loop;
+  dbms_output.put_line('INFO pages protected by their own authorization scheme: ' || k);
   ok('every visible field has a row in its guide', bad_fields = 0, bad_fields || ' pages differ');
   ok('every required field is marked required', bad_req = 0, bad_req || ' pages differ');
   ok('every button is described', bad_act = 0, bad_act || ' pages differ');
@@ -79,7 +91,7 @@ begin
     g := AFD_HELP.az_html(c.x, c_app);
     k := k + regexp_count(g, '<li><a [^>]*P70002_PAGE|<li><a href="[^"]*70002[^"]*">');
   end loop;
-  select count(*) into n from apex_application_pages where application_id = c_app and page_id not in (0, 9999);
+  select count(*) into n from apex_application_pages where application_id = c_app and page_id not in (0, 9999) and authorization_scheme is null;
   ok('the A-Z index lists every page once', k = n, k || ' entries for ' || n || ' pages');
   g := AFD_HELP.az_html('Q', c_app);
   ok('A-Z: letter bar on every letter', regexp_count(g, '<a href=') >= 26);

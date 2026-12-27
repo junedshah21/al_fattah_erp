@@ -295,6 +295,22 @@ how/where/why questions now go to help.
    a blocked supplier keeps its Unblock button. Found by comparing the guide's "applies to" text with the package
    message.
 
+## Replica upgraded with release ERP-DEV-2.0 (2026-12-27)
+The replica HOSTSIM 865858 at the SALES-DEV-1.0 state (426 pages) was upgraded with the release, by the owner's
+route. Full evidence: `docs/release/ERP-DEV-2.0/TEST_RESULTS.md`.
+
+| Suite | Result |
+|---|---|
+| F80 | 138 passed, 0 failed, 3 skipped. The skipped checks need document kinds this replica's companies do not have. |
+| B80 | 70/0 |
+| H80 | 59/0 |
+| H82 | 101/0 |
+| P80 / I80 / S80 | 173/0, 187/0, 161/0 |
+| Concurrency | 9/0 |
+| Finance flow | 25/0, twice, with new fixture companies |
+| Finance crawl | 62 of 67, 0 problems; the 5 others are opened by the flow |
+| BI | 13/0 |
+
 ## Defects found and fixed during these tests
 1. Default bank account lookup raised no-data-found when a company had no bank account (`having count(*) = 1` returns
    no row): payment requests failed. Fixed.

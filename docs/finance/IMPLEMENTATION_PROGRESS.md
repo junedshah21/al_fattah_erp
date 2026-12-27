@@ -14,7 +14,7 @@ apex.oracle.com), **owner accepted**. Nothing below is hosted verified.
 | G | dashboards, BI | implemented (7 pages 60000–60999, package AFD_BI; line, funnel, ranking and ageing charts with drill-down); tested locally (B80 reconciliation, t_bi) |
 | H | Help Centre, deterministic assistant | implemented (6 pages 70000–70999; packages AFD_ASSIST and AFD_HELP: 35 articles, a guide for each of 505 pages, 6 workflows, 55 glossary terms, A to Z); tested locally (H80, H82, t_help) |
 | I | Private Signature 99 | implemented and tested locally in the separate private repository; disabled; every item pending the owner's review; nothing of it is in this repository |
-| J | regression, rehearsal, release | not started |
+| J | regression, rehearsal, release | done: release ERP-DEV-2.0 built for the SALES-DEV-1.0 baseline (426 pages → 506); rehearsed twice on the replica through SQL Workshop and App Builder; full regression on the replica (see `docs/release/ERP-DEV-2.0/TEST_RESULTS.md`). Not hosted verified, not owner accepted. |
 
 ## Baseline facts recorded in Phase A
 - All module branches are ancestors of `4f003a5`; no merge needed.
@@ -117,3 +117,28 @@ apex.oracle.com), **owner accepted**. Nothing below is hosted verified.
 - Next: Phase J (open items: Finance page 50502 browser coverage, Inventory replica discrepancies; full regression;
   integrated incremental release ZIP; installation rehearsal; handover).
 
+
+## Phase J checkpoint (2026-12-27): release ERP-DEV-2.0
+- Baseline corrected to the hosted state reported by the owner: SALES-DEV-1.0 installed, **426 pages**
+  (Configuration/platform 113, Purchase 101, Inventory 94, Sales 118). The replica HOSTSIM 865858 holds exactly this
+  state. The Sales release's own A08 confirms it: 425 match, 1 documented earlier build (page 9000), 0 differ.
+- The release is incremental. It adds 80 pages (Finance 67, Analytics 7, Help 6). It replaces 210 existing pages that
+  gained the compact layout or breadcrumbs; every region, item and button is kept by name, checked by the offline
+  generator page by page. It adds 48 Navigation Menu entries and 1 Navigation Bar entry, and removes none. Sales is
+  not reinstalled.
+- Diagnostics for this baseline (read only):
+  - A05 checks the 426 pages page by page against SALES-DEV-1.0, this build or a documented earlier build;
+  - A06 snapshots everything outside the new page ranges;
+  - A07 gives the target ids;
+  - A08 explains every page (including the App Builder page-0 template variant).
+- Found and fixed during the rehearsals:
+  1. F10 filled the new ledger columns of existing accounts with two updates (stamped and audited twice): now one
+     update.
+  2. SQL*Plus wrapped the long A07 detail line: printed in 20-page parts; the generator joins them (unit test).
+  3. The generator's block replacement was greedy.
+  4. The browser tests' fill helper left a date picker calendar open over compact dialogs: now closed like a user does.
+  5. H82 counted pages that help deliberately leaves out (protected by their own authorization scheme): now it checks
+     that such pages get no guide.
+- Evidence: `docs/release/ERP-DEV-2.0/TEST_RESULTS.md`. Guide: `docs/release/ERP-DEV-2.0/INSTALLATION.md`.
+- Open (owner): the hosted run of INSTALLATION.md and acceptance. The earlier hosted acceptance items of
+  INVENTORY-DEV-1.2 and SALES-DEV-1.0 are still the owner's to record.
