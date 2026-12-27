@@ -15,9 +15,14 @@ create or replace package AFD_BI authid definer as
   function kpis_html(p_company_id in number, p_modules in varchar2 default 'SALES,PURCHASE,INVENTORY,FINANCE') return clob;
   function catalog_html return clob;
   function overview_html(p_company_id in number) return clob;   -- Configuration overview (master data counts)
-  -- SQL of one chart dataset (columns LABEL and VALUE); the company is the bind variable :<p_item>, used once. The chart
+  -- SQL of one chart dataset (columns LABEL, VALUE and LINK, the drill-down URL); the company is the bind variable :<p_item>, used once. The chart
   -- series and the table view under the chart run the same text, so the two always agree.
   function dataset_sql(p_dataset in varchar2, p_item in varchar2) return varchar2;
+  -- Drill-down URL of a chart point or table row (with the session checksum the target page requires); null
+  -- outside an APEX session.
+  function link(p_page in number, p_items in varchar2 default null, p_values in varchar2 default null) return varchar2;
+  -- 'Y' for datasets that count documents (formatted as whole numbers, without a currency).
+  function is_count(p_dataset in varchar2) return varchar2;
   -- Table view of one or more datasets with the same labels (e.g. income and expenses per month), in base currency.
   function table_html(p_datasets in varchar2, p_headers in varchar2, p_company_id in number, p_label_header in varchar2) return clob;
 end AFD_BI;
@@ -66,11 +71,40 @@ select o.company_id, s.supplier_id, s.legal_name supplier_name, sum(o.total_amou
  group by o.company_id, s.supplier_id, s.legal_name
 /
 create or replace view AFD_BI_STOCK_V as
-select v.company_id, v.warehouse_code, v.category_name, sum(v.stock_value) stock_value, sum(v.on_hand_qty) on_hand_qty,
+select v.company_id, v.warehouse_id, v.warehouse_code, v.category_name, sum(v.stock_value) stock_value, sum(v.on_hand_qty) on_hand_qty,
        count(distinct case when v.on_hand_qty > 0 then v.item_id end) items_in_stock
   from AFD_INV_VALUATION_V v
  where v.company_id in (select company_id from AFD_INV_MY_COMPANIES_V)
- group by v.company_id, v.warehouse_code, v.category_name
+ group by v.company_id, v.warehouse_id, v.warehouse_code, v.category_name
+/
+-- Stock received and issued per month at the Inventory costing (base currency). Movements inside the company
+-- (moves, transfers, transit, status changes) and opening stock are left out; reversals count in their direction.
+create or replace view AFD_BI_STOCK_MONTHLY_V as
+select l.company_id, trunc(l.posting_date, 'MM') month_start,
+       sum(case when l.value_base > 0 then l.value_base else 0 end) in_base,
+       sum(case when l.value_base < 0 then -l.value_base else 0 end) out_base
+  from AFD_INV_LEDGER l
+ where l.movement_type not in ('OPENING','MOVE_IN','MOVE_OUT','TRANSFER_IN','TRANSFER_OUT','TRANSIT_IN','TRANSIT_OUT','STATUS_IN','STATUS_OUT')
+   and l.company_id in (select company_id from AFD_INV_MY_COMPANIES_V)
+ group by l.company_id, trunc(l.posting_date, 'MM')
+/
+-- Open receivables (CUSTOMER) and payables (SUPPLIER) by days past due today, Finance-active companies; the sum of all
+-- buckets equals FIN_RECEIVABLES / FIN_PAYABLES.
+create or replace view AFD_BI_AGEING_V as
+select o.company_id, o.party_type,
+       case when o.due_date is null or o.due_date >= trunc(sysdate) then 1
+            when trunc(sysdate) - o.due_date <= 30 then 2
+            when trunc(sysdate) - o.due_date <= 60 then 3
+            when trunc(sysdate) - o.due_date <= 90 then 4 else 5 end bucket,
+       sum(o.open_amount_base) open_base, count(*) item_count
+  from AFD_FIN_OPEN_ITEMS o
+ where o.item_status in ('OPEN','PARTIAL')
+   and o.company_id in (select company_id from AFD_FIN_MY_COMPANIES_V where finance_status = 'ACTIVE')
+ group by o.company_id, o.party_type,
+       case when o.due_date is null or o.due_date >= trunc(sysdate) then 1
+            when trunc(sysdate) - o.due_date <= 30 then 2
+            when trunc(sysdate) - o.due_date <= 60 then 3
+            when trunc(sysdate) - o.due_date <= 90 then 4 else 5 end
 /
 -- Revenue and expenses per month from posted journals (year-end closing journals excluded), Finance-active companies.
 create or replace view AFD_BI_FINANCE_MONTHLY_V as
@@ -291,27 +325,81 @@ create or replace package body AFD_BI as
   end;
 
 
+  function link(p_page in number, p_items in varchar2 default null, p_values in varchar2 default null) return varchar2 is
+  begin
+    if v('APP_SESSION') is null then return null; end if;
+    return apex_page.get_url(p_page => p_page, p_items => p_items, p_values => p_values);
+  exception when others then return null;
+  end;
+
+  function is_count(p_dataset in varchar2) return varchar2 is
+  begin
+    return case when upper(p_dataset) in ('SALES_FUNNEL', 'PURCHASE_FUNNEL') then 'Y' else 'N' end;
+  end;
+
   function dataset_sql(p_dataset in varchar2, p_item in varchar2) return varchar2 is
     b varchar2(140) := ':' || dbms_assert.simple_sql_name(p_item);
     m constant varchar2(300) := 'with m as (select add_months(trunc(sysdate, ''MM''), 1 - level) month_start from dual connect by level <= 12) ';
+    -- one month of a monthly dataset opens the Profit and loss of that month (Finance) or the module's list
+    fin_link constant varchar2(400) := 'AFD_BI.link(50803, ''P50803_COMPANY_ID,P50803_DATE_FROM,P50803_DATE_TO'', s.company_id || '','' '
+      || '|| to_char(m.month_start, ''YYYY-MM-DD'') || '','' || to_char(last_day(m.month_start), ''YYYY-MM-DD''))';
+    -- the twelve months that end with this month, for the funnels
+    since constant varchar2(60) := 'add_months(trunc(sysdate, ''MM''), -11)';
+    function stage(p_ord number, p_label varchar2, p_page number, p_from varchar2, p_date varchar2, p_where varchar2,
+                   p_my varchar2) return varchar2 is
+    begin
+      return 'select ' || p_ord || ' ord, ''' || p_label || ''' label, (select count(*) from ' || p_from || ' x where x.company_id = '
+        || 'p.co and x.company_id in (select company_id from ' || p_my || ') and x.' || p_date || ' >= ' || since
+        || ' and ' || p_where || ') value, AFD_BI.link(' || p_page || ') link from p';
+    end;
+    function ageing(p_party varchar2) return varchar2 is
+    begin
+      return 'with p as (select ' || b || ' co from dual), k as (select 1 bucket, ''Not yet due'' label from dual union all select 2, ''1-30 days'' from dual union all '
+        || 'select 3, ''31-60 days'' from dual union all select 4, ''61-90 days'' from dual union all select 5, ''Over 90 days'' from dual) '
+        || 'select k.label, nvl(a.open_base, 0) value, AFD_BI.link(' || case p_party when 'CUSTOMER' then '50806, ''P50806_COMPANY_ID''' else '50807, ''P50807_COMPANY_ID''' end
+        || ', to_char(p.co)) link from k cross join p left join AFD_BI_AGEING_V a on a.bucket = k.bucket and a.party_type = ''' || p_party
+        || ''' and a.company_id = p.co order by k.bucket';
+    end;
   begin
     return case upper(p_dataset)
-      when 'SALES_MONTHLY' then m || 'select to_char(m.month_start, ''Mon YYYY'') label, nvl(s.invoiced_base, 0) value from m '
+      when 'SALES_MONTHLY' then m || 'select to_char(m.month_start, ''Mon YYYY'') label, nvl(s.invoiced_base, 0) value, AFD_BI.link(20600) link from m '
         || 'left join AFD_BI_SALES_MONTHLY_V s on s.month_start = m.month_start and s.company_id = ' || b || ' order by m.month_start'
-      when 'PURCHASE_MONTHLY' then m || 'select to_char(m.month_start, ''Mon YYYY'') label, nvl(s.ordered_base, 0) value from m '
+      when 'PURCHASE_MONTHLY' then m || 'select to_char(m.month_start, ''Mon YYYY'') label, nvl(s.ordered_base, 0) value, AFD_BI.link(30050) link from m '
         || 'left join AFD_BI_PURCHASE_MONTHLY_V s on s.month_start = m.month_start and s.company_id = ' || b || ' order by m.month_start'
-      when 'FIN_INCOME' then m || 'select to_char(m.month_start, ''Mon YYYY'') label, nvl(s.income_base, 0) value from m '
+      when 'FIN_INCOME' then m || 'select to_char(m.month_start, ''Mon YYYY'') label, nvl(s.income_base, 0) value, ' || fin_link || ' link from m '
         || 'left join AFD_BI_FINANCE_MONTHLY_V s on s.month_start = m.month_start and s.company_id = ' || b || ' order by m.month_start'
-      when 'FIN_EXPENSE' then m || 'select to_char(m.month_start, ''Mon YYYY'') label, nvl(s.expense_base, 0) value from m '
+      when 'FIN_EXPENSE' then m || 'select to_char(m.month_start, ''Mon YYYY'') label, nvl(s.expense_base, 0) value, ' || fin_link || ' link from m '
         || 'left join AFD_BI_FINANCE_MONTHLY_V s on s.month_start = m.month_start and s.company_id = ' || b || ' order by m.month_start'
-      when 'TOP_CUSTOMERS' then 'select customer_name label, invoiced_base value from AFD_BI_TOP_CUSTOMERS_V where company_id = ' || b
+      when 'STOCK_IN' then m || 'select to_char(m.month_start, ''Mon YYYY'') label, nvl(s.in_base, 0) value, AFD_BI.link(40203) link from m '
+        || 'left join AFD_BI_STOCK_MONTHLY_V s on s.month_start = m.month_start and s.company_id = ' || b || ' order by m.month_start'
+      when 'STOCK_OUT' then m || 'select to_char(m.month_start, ''Mon YYYY'') label, nvl(s.out_base, 0) value, AFD_BI.link(40203) link from m '
+        || 'left join AFD_BI_STOCK_MONTHLY_V s on s.month_start = m.month_start and s.company_id = ' || b || ' order by m.month_start'
+      when 'TOP_CUSTOMERS' then 'select customer_name label, invoiced_base value, AFD_BI.link(20001, ''P20001_COMPANY_ID,P20001_CUSTOMER_ID'', '
+        || 'company_id || '','' || customer_id) link from AFD_BI_TOP_CUSTOMERS_V where company_id = ' || b
         || ' order by invoiced_base desc, customer_name fetch first 10 rows only'
-      when 'TOP_SUPPLIERS' then 'select supplier_name label, ordered_base value from AFD_BI_TOP_SUPPLIERS_V where company_id = ' || b
+      when 'TOP_SUPPLIERS' then 'select supplier_name label, ordered_base value, AFD_BI.link(30021, ''P30021_SUPPLIER_ID'', to_char(supplier_id)) link '
+        || 'from AFD_BI_TOP_SUPPLIERS_V where company_id = ' || b
         || ' order by ordered_base desc, supplier_name fetch first 10 rows only'
-      when 'STOCK_BY_WAREHOUSE' then 'select warehouse_code label, sum(stock_value) value from AFD_BI_STOCK_V where company_id = ' || b
-        || ' group by warehouse_code order by 2 desc, 1 fetch first 10 rows only'
-      when 'STOCK_BY_CATEGORY' then 'select category_name label, sum(stock_value) value from AFD_BI_STOCK_V where company_id = ' || b
+      when 'STOCK_BY_WAREHOUSE' then 'select warehouse_code label, sum(stock_value) value, AFD_BI.link(40210, ''P40210_WAREHOUSE_ID'', to_char(warehouse_id)) link '
+        || 'from AFD_BI_STOCK_V where company_id = ' || b
+        || ' group by warehouse_code, warehouse_id order by 2 desc, 1 fetch first 10 rows only'
+      when 'STOCK_BY_CATEGORY' then 'select category_name label, sum(stock_value) value, AFD_BI.link(40210) link from AFD_BI_STOCK_V where company_id = ' || b
         || ' group by category_name order by 2 desc, 1 fetch first 10 rows only'
+      when 'SALES_FUNNEL' then 'with p as (select ' || b || ' co from dual) select label, value, link from ('
+        || stage(1, 'Enquiries', 20300, 'AFD_SAL_ENQUIRIES', 'enquiry_date', 'x.doc_status not in (''CANCELLED'')', 'AFD_SAL_MY_COMPANIES_V') || ' union all '
+        || stage(2, 'Quotations sent', 20310, 'AFD_SAL_QUOTES', 'quote_date', 'x.doc_status not in (''DRAFT'',''SUBMITTED'',''CANCELLED'',''REJECTED'')', 'AFD_SAL_MY_COMPANIES_V') || ' union all '
+        || stage(3, 'Orders confirmed', 20400, 'AFD_SAL_ORDERS', 'order_date', 'x.doc_status not in (''DRAFT'',''SUBMITTED'',''CANCELLED'',''REJECTED'')', 'AFD_SAL_MY_COMPANIES_V') || ' union all '
+        || stage(4, 'Deliveries dispatched', 20510, 'AFD_SAL_DELIVERIES', 'delivery_date', 'x.doc_status in (''DISPATCHED'',''DELIVERED'')', 'AFD_SAL_MY_COMPANIES_V') || ' union all '
+        || stage(5, 'Invoices posted', 20600, 'AFD_SAL_INVOICES', 'invoice_date', 'x.doc_status = ''POSTED''', 'AFD_SAL_MY_COMPANIES_V')
+        || ') order by ord'
+      when 'PURCHASE_FUNNEL' then 'with p as (select ' || b || ' co from dual) select label, value, link from ('
+        || stage(1, 'Requisitions approved', 30030, 'AFD_PUR_REQUISITIONS', 'req_date', 'x.doc_status in (''APPROVED'',''ORDERED'',''PARTIALLY_ORDERED'',''CLOSED'')', 'AFD_PUR_MY_COMPANIES_V') || ' union all '
+        || stage(2, 'Orders committed', 30050, 'AFD_PUR_ORDERS', 'po_date', 'x.doc_status in (''APPROVED'',''ISSUED'',''AMENDMENT'',''AMEND_SUBMITTED'',''CLOSED'')', 'AFD_PUR_MY_COMPANIES_V') || ' union all '
+        || stage(3, 'Receipts posted', 30070, 'AFD_PUR_RECEIPTS', 'receipt_date', 'x.doc_status = ''POSTED''', 'AFD_PUR_MY_COMPANIES_V') || ' union all '
+        || stage(4, 'Invoices matched', 30080, 'AFD_PUR_INVOICES', 'invoice_date', 'x.doc_status not in (''DRAFT'',''CANCELLED'',''REJECTED'',''EXCEPTION'')', 'AFD_PUR_MY_COMPANIES_V')
+        || ') order by ord'
+      when 'FIN_AR_AGEING' then ageing('CUSTOMER')
+      when 'FIN_AP_AGEING' then ageing('SUPPLIER')
     end;
   end;
 
@@ -321,7 +409,8 @@ create or replace package body AFD_BI as
     type t_cols is table of t_num index by pls_integer;
     l_sets apex_t_varchar2 := apex_string.split(p_datasets, ',');
     l_heads apex_t_varchar2 := apex_string.split(p_headers, ',');
-    labels t_txt; cols t_cols; c sys_refcursor; lbl varchar2(400); val number; n pls_integer; l clob; l_cur varchar2(3);
+    labels t_txt; links t_txt; cols t_cols; c sys_refcursor; lbl varchar2(400); val number; lnk varchar2(4000); n pls_integer;
+    l clob; l_cur varchar2(3); l_count boolean := is_count(l_sets(1)) = 'Y';
   begin
     select max(base_currency) into l_cur from AFD_BI_COMPANIES_V where company_id = p_company_id;
     if l_cur is null then return null; end if;
@@ -329,22 +418,25 @@ create or replace package body AFD_BI as
       n := 0;
       open c for dataset_sql(l_sets(k), 'COMPANY') using p_company_id;
       loop
-        fetch c into lbl, val; exit when c%notfound;
+        fetch c into lbl, val, lnk; exit when c%notfound;
         n := n + 1; labels(n) := lbl; cols(k)(n) := val;
+        if k = 1 then links(n) := lnk; end if;
       end loop;
       close c;
     end loop;
     if labels.count = 0 then return '<p class="af-muted">No data yet.</p>'; end if;
     l := '<table class="af-fin-table af-bi-table"><thead><tr><th scope="col">' || apex_escape.html(p_label_header) || '</th>';
     for k in 1 .. l_heads.count loop
-      l := l || '<th scope="col" class="af-num">' || apex_escape.html(l_heads(k)) || ' (' || l_cur || ')</th>';
+      l := l || '<th scope="col" class="af-num">' || apex_escape.html(l_heads(k)) || case when not l_count then ' (' || l_cur || ')' end || '</th>';
     end loop;
     l := l || '</tr></thead><tbody>';
     for r in 1 .. labels.count loop
-      l := l || '<tr><th scope="row">' || apex_escape.html(labels(r)) || '</th>';
+      l := l || '<tr><th scope="row">' || case when links.exists(r) and links(r) is not null
+        then '<a href="' || apex_escape.html_attribute(links(r)) || '">' || apex_escape.html(labels(r)) || '</a>'
+        else apex_escape.html(labels(r)) end || '</th>';
       for k in 1 .. l_sets.count loop
         l := l || '<td class="af-num">' || case when cols.exists(k) and cols(k).exists(r)
-                                                 then to_char(cols(k)(r), 'FM999G999G999G990D00') end || '</td>';
+                                                 then to_char(cols(k)(r), case when l_count then 'FM999G999G990' else 'FM999G999G999G990D00' end) end || '</td>';
       end loop;
       l := l || '</tr>';
     end loop;

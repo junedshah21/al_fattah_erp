@@ -103,6 +103,17 @@ begin
   tab(9000,'More','fa-ellipsis-h',l_page=9000);
   return l_out||'</nav>';
 end;"""
+# Phase B: navigation progress bar and refresh skeletons on every page (presentation only; no data, no storage).
+global_page.add(A.region_static("ui-behaviour","Interface behaviour",95,"""<div class="af-ui-progress" aria-hidden="true"></div>
+<script>(function(){'use strict';if(window.AF_UI_READY)return;window.AF_UI_READY=true;var d=document,r=d.documentElement;
+function busy(){r.classList.add('af-busy');}function idle(){r.classList.remove('af-busy');}
+window.addEventListener('beforeunload',busy);window.addEventListener('pageshow',idle);
+d.addEventListener('submit',busy,true);
+function reg(e){var t=e.target;return t&&t.nodeType===1&&t.id?t:null;}
+function bind(){if(window.apex&&apex.jQuery){apex.jQuery(d).on('apexbeforerefresh',function(e){var x=reg(e);if(x){x.classList.add('af-refreshing');x.setAttribute('aria-busy','true');}})
+.on('apexafterrefresh',function(e){var x=reg(e);if(x){x.classList.remove('af-refreshing');x.removeAttribute('aria-busy');}});}}
+if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',bind);else bind();})();</script>""",
+    template="@/blank-with-attributes-no-grid"))
 global_page.add(A.region_plsql("mobile-nav","Mobile navigation",90,mobile_nav,
     css="af-mobile-nav-region"))
 A.write_page(global_page)
@@ -307,6 +318,11 @@ for k,letter,title,icon,desc in C.SECTIONS:
     dashboard_rows.append('<section class="af-config-section"><h2>'+esc(title)+'</h2>'+links(rows)+'</section>')
 page(1000,"Configuration","Persistent masters and clearly marked future operations.",
      [A.region_static("sections","Sections",10,"".join(dashboard_rows))],mode="DEVELOPMENT")
+# Phase B navigation: functional groups, breadcrumbs for full pages without one, current entry on detail pages.
+import ui_nav
+ui_nav.regroup(nav)
+ui_nav.add_crumbs(nav,A.APP,esc)
+ui_nav.mark_current(nav,A.APP)
 A.write("shared-components/lists/navigation-menu.apx",A.render(nav))
 bar=c("list","navigation-bar",name="Navigation Bar")
 bar.add(A.entry("eval","Development only",10,page=1,icon="fa-flask"),

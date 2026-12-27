@@ -37,7 +37,7 @@ Nothing in `AFD_BI` writes data.
 
 ## Chart datasets
 
-Each chart's series and the table view under it run the same SQL (`AFD_BI.dataset_sql`), so they always agree.
+Each chart's series and the table view beside it run the same SQL (`AFD_BI.dataset_sql`), so they always agree.
 Monthly datasets always return the last 12 calendar months, including months with no activity (shown as 0).
 
 | Dataset | Content |
@@ -47,6 +47,15 @@ Monthly datasets always return the last 12 calendar months, including months wit
 | FIN_INCOME, FIN_EXPENSE | Per month of the journal date: account types REVENUE and OTHER_INCOME (credit − debit), and COGS, EXPENSE and OTHER_EXPENSE (debit − credit); closing journals excluded (`AFD_BI_FINANCE_MONTHLY_V`). |
 | TOP_CUSTOMERS, TOP_SUPPLIERS | The 10 largest customers by posted invoices, and suppliers by committed orders, over the last 12 months. |
 | STOCK_BY_WAREHOUSE, STOCK_BY_CATEGORY | Stock value by warehouse and by item category (top 10). |
+| STOCK_IN, STOCK_OUT | Stock received and issued per month: the value of stock ledger movements in and out (`AFD_BI_STOCK_MONTHLY_V`). Opening stock and movements inside the company (bin moves, transfers, transit and status changes) are excluded. |
+| SALES_FUNNEL | Sales documents dated in the last 12 months at each stage: enquiries (not cancelled); quotations sent (not draft, submitted, cancelled or rejected); orders confirmed (the same rule); deliveries dispatched or delivered; posted invoices. The stages count documents, not conversions: an order made without a quotation is counted under orders only. |
+| PURCHASE_FUNNEL | Purchase documents dated in the last 12 months: requisitions approved (approved, ordered, partially ordered, closed); orders committed (approved, issued, amendment, closed); posted receipts; supplier invoices matched (not draft, cancelled, rejected or in exception). |
+| FIN_AR_AGEING, FIN_AP_AGEING | Open receivables and payables (open and partly settled items, `AFD_BI_AGEING_V`) in five buckets of days past the due date: not yet due, 1–30, 31–60, 61–90 and over 90. Credit items reduce their bucket. |
+
+Every dataset also returns a drill-down link (column LINK, built with `apex_page.get_url` so it carries the session
+checksum): a month opens the documents or report of that month, a customer opens Customer 360, a supplier its
+record, a warehouse the stock valuation, a funnel stage its document list and an ageing bucket the ageing report.
+Outside an APEX session the link is empty.
 
 ## Reconciliation
 
@@ -56,7 +65,12 @@ for every company the test user can see. It also checks that:
 - the 12-month totals equal the source documents;
 - the stock charts add up to the stock value;
 - the Finance table view equals its datasets;
+- each funnel stage equals a count of documents recomputed from the module tables;
+- stock received and issued per month equal the stock ledger without internal movements;
+- the ageing buckets add up to the receivables and payables figures, starting with "Not yet due";
+- the drill-down link is empty outside an APEX session;
 - a user without access sees nothing.
 
 `tests/e2e/t_bi.js` checks in the browser that each table total equals the database, that months are in calendar
-order, and that bar lengths are in the same ratio as the values. Results are in `docs/finance/FINANCIAL_TEST_RESULTS.md`.
+order, that lines, funnel slices and bars are drawn (bar lengths in the same ratio as the values), and that
+a table label, a chart bar and a month open the right record or period. Results are in `docs/finance/FINANCIAL_TEST_RESULTS.md`.

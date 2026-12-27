@@ -66,6 +66,8 @@ def _fix_exec_ids(comp, page_id):
 
 def write_page(comp):
     _fix_exec_ids(comp, comp.ident)
+    import ui_layout
+    ui_layout.size(comp)
     old = list(APP.glob(f"pages/p{comp.ident:05d}-*.apx"))
     for f in old:
         f.unlink()

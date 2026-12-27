@@ -170,6 +170,37 @@ Companies with data used: AFSDEMO (posted sales 772,431.00; stock 475,840.00), A
 bars no longer lined up with the table. Gap filling, which caused the re-sort, is now switched off, and the test asserts
 the month order.
 
+## Business Intelligence tests after the dashboard upgrade (local, 2026-12-27)
+
+The dashboards gained trend lines, a sales funnel, a procure-to-pay funnel, stock received and issued per month,
+receivables and payables ageing, and drill-down from every chart point and table label.
+
+| Test | Result |
+|---|---|
+| `src/database/analytics/tests/B80_BI_METRIC_TESTS.sql` (read-only) | `B80 SUMMARY: 600 passed, 0 failed` |
+| `tests/e2e/t_bi.js` with `tests/e2e/bi_expect.sql` | `SUMMARY: 13 passed, 0 failed` |
+
+New B80 checks (per company):
+- each funnel stage equals a document count recomputed from the module tables (5 Sales stages, 4 Purchase stages);
+- stock received and issued: 12 months, totals equal to the stock ledger without internal movements;
+- ageing: 5 buckets starting with "Not yet due", adding up to the receivables and payables figures;
+- the drill-down link is empty outside an APEX session.
+
+t_bi.js, actual figures from the run:
+
+| Page | Company | Checked |
+|---|---|---|
+| 60100 | AFSDEMO | line 12 months, total 772,431.00 = database; funnel 5 stages, 59 documents = database, 5 slices drawn; top customers 8 rows = database, bar ratio 2.012 = value ratio |
+| 60200 | AFPDEMO | line total 321,300.00 = database; funnel 4 stages, 180 documents = database; top suppliers bar ratio 14.924 = value ratio |
+| 60300 | AFPDEMO | stock movement line total 10,234.42 = database; warehouses and categories 31,508.58 = database |
+| 60400 | Finance QA company | income/expense line total 1,700.00 = database; receivables buckets −4,000.00 and payables buckets −2,000.00 = database (credit items in the QA data) |
+| 60000 | AFSDEMO, Finance QA | sales, purchase and stock lines drawn; income/expense line 12 months in calendar order (axis labels wrapped on two lines are read joined) |
+
+Drill-down, in the browser:
+- the top customer in the table opens Customer 360 for that customer;
+- the longest bar of the top customers chart opens Customer 360;
+- the last month of the income table opens Profit and loss for 1 to 31 December 2026.
+
 ## Help Centre and assistant tests (local, 2026-12-26)
 
 | Test | Result |

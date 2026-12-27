@@ -4,12 +4,12 @@
 set serveroutput on feedback off
 declare
   function total(p_sets varchar2, p_code varchar2) return number is
-    c sys_refcursor; lbl varchar2(400); val number; t number := 0; co number;
+    c sys_refcursor; lbl varchar2(400); val number; lnk varchar2(4000); t number := 0; co number;
   begin
     select company_id into co from AFD_SAAS_COMPANIES where company_code = p_code;
     for s in (select column_value ds from table(apex_string.split(p_sets, ','))) loop
       open c for AFD_BI.dataset_sql(s.ds, 'X') using co;
-      loop fetch c into lbl, val; exit when c%notfound; t := t + round(val, 2); end loop;
+      loop fetch c into lbl, val, lnk; exit when c%notfound; t := t + round(val, 2); end loop;
       close c;
     end loop;
     return t;
@@ -28,5 +28,10 @@ begin
   add('60300:__PURCHASE_CO__:categories', 'STOCK_BY_CATEGORY', '__PURCHASE_CO__');
   add('60400:__FINANCE_CO__:monthly', 'FIN_INCOME,FIN_EXPENSE', '__FINANCE_CO__');
   add('60000:__FINANCE_CO__:finance', 'FIN_INCOME,FIN_EXPENSE', '__FINANCE_CO__');
+  add('60100:__SALES_CO__:funnel', 'SALES_FUNNEL', '__SALES_CO__');
+  add('60200:__PURCHASE_CO__:funnel', 'PURCHASE_FUNNEL', '__PURCHASE_CO__');
+  add('60300:__PURCHASE_CO__:movement', 'STOCK_IN,STOCK_OUT', '__PURCHASE_CO__');
+  add('60400:__FINANCE_CO__:receivables', 'FIN_AR_AGEING', '__FINANCE_CO__');
+  add('60400:__FINANCE_CO__:payables', 'FIN_AP_AGEING', '__FINANCE_CO__');
 end;
 /

@@ -193,3 +193,63 @@ html.af-dark { --af-viz-1: #338ced; --af-viz-2: #e76624; }
 .af-assist-examples ul { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 4px 0 0; }
 .af-assist-examples a { display: inline-block; padding: 4px 10px; border: 1px solid var(--af-border); border-radius: 999px; text-decoration: none; }
 .af-assist-examples a:hover, .af-assist-examples a:focus-visible { border-color: var(--af-primary); }
+
+/* ---- Design system: motion, loading states, mobile (phase B) ----
+   Motion is short (120-220 ms), uses opacity and transform only, and is off when the user prefers reduced motion.
+   Nothing here delays content: the progress bar and skeletons only show while the browser is already waiting. */
+@keyframes af-ui-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes af-ui-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes af-ui-pop { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes af-ui-indeterminate { 0% { transform: translateX(-100%) scaleX(.4); } 60% { transform: translateX(60%) scaleX(.6); } 100% { transform: translateX(110%) scaleX(.3); } }
+@keyframes af-ui-hide { to { opacity: 0; visibility: hidden; } }
+@keyframes af-ui-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: no-preference) {
+  .t-Body-contentInner > .container > .row > .col > .t-Region,
+  .t-Body-contentInner > .container > .row > .col > .t-IRR-region,
+  .t-Body-contentInner > .container > .row > .col > .t-Form--region,
+  .t-Body-contentInner .af-page-head { animation: af-ui-rise .2s cubic-bezier(.2, .7, .2, 1) both; }
+  .t-Body-contentInner > .container > .row:nth-child(2) > .col > .t-Region { animation-delay: .03s; }
+  .t-Body-contentInner > .container > .row:nth-child(3) > .col > .t-Region { animation-delay: .06s; }
+  .t-Body-contentInner > .container > .row:nth-child(n+4) > .col > .t-Region { animation-delay: .08s; }
+  .ui-dialog.ui-dialog--apex { animation: af-ui-pop .18s cubic-bezier(.2, .7, .2, 1) both; }
+  .ui-widget-overlay { animation: af-ui-fade .18s ease-out both; }
+  .t-NavigationBar-item, .t-TreeNav .a-TreeView-content { transition: background-color .12s ease, color .12s ease; }
+  .t-Button, .af-cfg-card, .af-bi-group a { transition: background-color .12s ease, box-shadow .12s ease, transform .12s ease, border-color .12s ease; }
+  .af-cfg-card:hover { transform: translateY(-1px); }
+}
+/* Navigation progress: shown while the browser loads the next page or submits this one; hides itself after 12 s
+   (for example when the request was a file download). */
+.af-ui-progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 1100; overflow: hidden; pointer-events: none;
+  opacity: 0; visibility: hidden; }
+html.af-busy .af-ui-progress { opacity: 1; visibility: visible; animation: af-ui-hide 0s 12s forwards; }
+.af-ui-progress::before { content: ""; position: absolute; inset: 0; background: var(--af-primary, #167E70); transform-origin: left;
+  animation: af-ui-indeterminate 1.1s ease-in-out infinite; }
+/* Skeleton while a report or chart region refreshes (APEX apexbeforerefresh / apexafterrefresh). */
+.af-refreshing { position: relative; }
+.af-refreshing > .t-Region-bodyWrap, .af-refreshing .a-IRR-tableContainer, .af-refreshing .t-Region-body { opacity: .55; transition: opacity .12s ease; }
+.af-refreshing::after { content: ""; position: absolute; inset: 48px 12px 12px; border-radius: 8px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(127, 127, 127, .14), transparent); animation: af-ui-shimmer 1.1s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .af-ui-progress::before { animation: none; transform: none; opacity: .7; }
+  .af-refreshing::after { animation: none; background: rgba(127, 127, 127, .08); }
+}
+/* Mobile and small tablets */
+@media (max-width: 640px) {
+  .t-Region-body { padding: 12px; }
+  .af-page-head h1 { font-size: 1.35rem; }
+  .af-page-head p { font-size: .9rem; }
+  .t-Body-contentInner { padding-left: 8px; padding-right: 8px; }
+  .t-ButtonRegion-col--right .t-Button, .t-ButtonRegion-col--left .t-Button { min-height: 44px; }
+  .a-IRR-toolbar { flex-wrap: wrap; gap: 6px; }
+  .af-crumbs { font-size: .75rem; }
+  .af-bi-table-region .af-bi-table, .af-assist-table { display: block; overflow-x: auto; }
+}
+@media (hover: none) and (pointer: coarse) {
+  .t-Button, .t-TreeNav .a-TreeView-content { min-height: 40px; }
+}
+@media print {
+  .af-ui-progress { display: none !important; }
+  .t-Body-contentInner .t-Region { animation: none !important; }
+}
+/* Body-placed form actions (filter Show, search, ask) line up with the floating fields beside them. */
+.t-Region-body .col > .t-Button:only-child { margin-top: 7px; }
