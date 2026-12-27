@@ -103,6 +103,10 @@ async function fill(ctx, id, value) {
   const target = (await dp.count()) ? dp : ctx.locator('#' + id);
   await target.fill(String(value));
   await target.press('Tab').catch(() => {});
+  // Tab can focus a date field whose calendar opens on focus (standard APEX date picker). APEX draws the calendar in
+  // the top window, where it can cover a dialog's buttons; a user closes it with Escape before going on.
+  const top = typeof ctx.page === 'function' ? ctx.page() : ctx;
+  if (await top.locator('.a-DatePicker-calendar:visible').count()) await top.keyboard.press('Escape');
 }
 
 async function val(ctx, id) {
