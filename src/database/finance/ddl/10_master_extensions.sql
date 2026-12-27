@@ -48,13 +48,18 @@ begin
   add_col('ALLOW_MANUAL', q'[varchar2(1 char) default on null 'Y' not null]');
   add_col('INTERCOMPANY_FLAG', q'[varchar2(1 char) default on null 'N' not null]');
   add_col('DESCRIPTION', 'varchar2(1000 char)');
-  -- the account type of existing purchase accounts follows from their class (only where still empty)
-  execute immediate q'[update AFD_ACCOUNT_REFS set account_type = case account_class
-      when 'INVENTORY' then 'ASSET' when 'ADVANCE' then 'ASSET' when 'TAX_INPUT' then 'ASSET' when 'ASSET' then 'ASSET'
-      when 'GRNI' then 'LIABILITY' when 'AP' then 'LIABILITY' else 'EXPENSE' end
-    where account_type is null]';
-  execute immediate q'[update AFD_ACCOUNT_REFS set normal_balance = case when account_type in ('ASSET','EXPENSE','COGS','OTHER_EXPENSE') then 'D' else 'C' end
-    where normal_balance is null]';
+  -- The account type and normal balance of existing purchase accounts follow from their class (only where still
+  -- empty). One statement, so each existing account is updated once: its existing values stay as they are, the row
+  -- trigger stamps the change (updated by/at, row version + 1) and the audit trigger records it.
+  execute immediate q'[update AFD_ACCOUNT_REFS a set
+      a.account_type = nvl(a.account_type, case a.account_class
+        when 'INVENTORY' then 'ASSET' when 'ADVANCE' then 'ASSET' when 'TAX_INPUT' then 'ASSET' when 'ASSET' then 'ASSET'
+        when 'GRNI' then 'LIABILITY' when 'AP' then 'LIABILITY' else 'EXPENSE' end),
+      a.normal_balance = nvl(a.normal_balance, case when nvl(a.account_type, case a.account_class
+        when 'INVENTORY' then 'ASSET' when 'ADVANCE' then 'ASSET' when 'TAX_INPUT' then 'ASSET' when 'ASSET' then 'ASSET'
+        when 'GRNI' then 'LIABILITY' when 'AP' then 'LIABILITY' else 'EXPENSE' end) in ('ASSET','EXPENSE','COGS','OTHER_EXPENSE') then 'D' else 'C' end)
+    where a.account_type is null or a.normal_balance is null]';
+  dbms_output.put_line('existing accounts given an account type and normal balance from their class: ' || sql%rowcount);
   select count(*) into n from user_constraints where table_name = 'AFD_ACCOUNT_REFS' and constraint_name = 'AFD_ACREF_CLS_CK';
   if n = 1 then
     select count(*) into n from user_constraints where table_name = 'AFD_ACCOUNT_REFS' and constraint_name = 'AFD_ACREF_CLS_CK'

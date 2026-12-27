@@ -166,6 +166,13 @@ test('existing page outside the module range without detail is refused', () => {
   assert.ok(!r.ok); assert.ok(r.errors.some(e => /page 2 .* outside the module range/.test(e)));
 });
 
+test('detail page list printed over several DETAIL lines is joined', () => {
+  const t = a07(tgtBase).replace('DETAIL|:2:', 'DETAIL|:1:\nDETAIL|:2:');
+  const o = R.parseA07(t.replace(/END\|(\d+)/, (_, k) => 'END|' + (Number(k) + 1)), 'target');
+  assert.deepStrictEqual(o.detailPages, ['1', '2']);
+  assert.ok(R.retarget(EXPORT, SRC, t.replace(/END\|(\d+)/, (_, k) => 'END|' + (Number(k) + 1)), OPTS).ok);
+});
+
 test('theme template with another id is matched by name; unknown one is refused', () => {
   const src = SRC.replace('TEMPLATE|4075786578761660127|standard|Region', 'TEMPLATE|4075786578761660127|standard|Region');
   const r = R.retarget(EXPORT, src, a07({ ...tgtBase, tplRegion: '999' }), OPTS);

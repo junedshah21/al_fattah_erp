@@ -62,7 +62,7 @@
       else if (k === 'REGION' || k === 'ITEM' || k === 'BUTTON') {
         var d = out.detail[p[1]] || (out.detail[p[1]] = { REGION: [], ITEM: [], BUTTON: [] });
         d[k].push(p.slice(2).join('|'));
-      } else if (k === 'DETAIL') out.detailPages = p[1].split(':').filter(Boolean);
+      } else if (k === 'DETAIL') out.detailPages = out.detailPages.concat(p[1].split(':').filter(Boolean));   // one or more lines
     }
     if (!ended) throw new Error(label + ': the A07 output has no END line. Copy it again from AFTARGET to END.');
     ['WORKSPACE_ID', 'APPLICATION_ID', 'OWNER', 'APEX_VERSION'].forEach(function (key) {
