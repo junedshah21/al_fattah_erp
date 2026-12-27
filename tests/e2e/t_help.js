@@ -129,6 +129,108 @@ async function step(name, fn) {
     return 'answered';
   });
 
+  // Page guides, A-Z, workflows, glossary (phase H2)
+  await step('"Help for this page" opens the guide of the current page', async () => {
+    await L.go(page, 20400);
+    await page.locator('.t-NavigationBar a', { hasText: 'Help for this page' }).click();
+    await L.settle(page);
+    await L.assertNoError(page, 'guide');
+    const h = await page.locator('.af-guide h2').innerText();
+    const sel = await page.locator('#P70002_PAGE option:checked').innerText();
+    if (h !== 'Sales orders' || !/\(20400\)/.test(sel)) throw Error(`${h} / ${sel}`);
+    const secs = await page.locator('.af-guide h3').allInnerTexts();
+    for (const s of ['Lists and charts', 'Actions', 'Troubleshooting']) if (!secs.includes(s)) throw Error('missing section ' + s);
+    return secs.join(', ');
+  });
+
+  await step('a dialog guide: where it opens from, fields, prerequisites; its links open', async () => {
+    await L.sel(page, 'P70002_PAGE', /^Company \(1021\)$/);
+    await L.submit(page, page, 'Show');
+    await L.assertNoError(page, 'guide 1021');
+    const secs = await page.locator('.af-guide h3').allInnerTexts();
+    for (const s of ['Where it opens from', 'Before you start', 'Fields', 'Actions']) if (!secs.includes(s)) throw Error('missing section ' + s);
+    const fields = await page.locator('.af-guide__fields tbody tr').count();
+    const req = await page.locator('.af-guide__fields td', { hasText: /^Required$/ }).count();
+    if (await page.locator('.af-guide a', { hasText: /^Open the page$/ }).count()) throw Error('a dialog offered "Open the page"');
+    await page.locator('.af-guide section', { hasText: 'Where it opens from' }).locator('a').first().click();
+    await L.settle(page);
+    await L.assertNoError(page, 'parent guide');
+    const parent = await page.locator('.af-guide h2').innerText();
+    await page.locator('.af-guide a', { hasText: /^Open the page$/ }).click();
+    await L.settle(page);
+    await L.assertNoError(page, 'parent page');
+    return `${fields} fields (${req} required); opened from ${parent}, which opens`;
+  });
+
+  await step('a typed page value that is not a page shows a prompt, never an error or markup', async () => {
+    await L.go(page, 70000);
+    const [, app, session] = page.url().match(/f\?p=(\d+):\d+:(\d+)/);
+    const base = page.url().replace(/f\?p=.*$/, '');
+    for (const v of ['abc', '%3Cscript%3Ealert(1)%3C%2Fscript%3E', '99999999']) {
+      await page.goto(`${base}f?p=${app}:70002:${session}::NO::P70002_PAGE:${v}`);
+      await L.settle(page);
+      await L.assertNoError(page, 'guide ' + v);
+      if (!(await page.locator('.af-guide-region').innerText()).includes('Choose a page')) throw Error('no prompt for ' + v);
+      if (await page.locator('.af-guide-region script').count() || dialogs) throw Error('markup ran for ' + v);
+    }
+    return 'abc, <script>, 99999999: prompt shown';
+  });
+
+  await step('A to Z: every letter opens and the index lists every page once', async () => {
+    await L.go(page, 70003);
+    const expected = Number((await page.locator('.af-az-region').innerText()).match(/lists (\d+) page guides/)[1]);
+    let total = 0;
+    const counts = [];
+    for (let i = 0; i < 26; i++) {
+      const c = String.fromCharCode(65 + i);
+      await page.locator('.af-az a', { hasText: new RegExp('^' + c + '$') }).click();
+      await L.settle(page);
+      await L.assertNoError(page, 'letter ' + c);
+      const n = await page.locator('.af-help-group', { has: page.locator('h2', { hasText: /^Pages$/ }) }).locator('li').count();
+      total += n; if (n) counts.push(c + n);
+    }
+    if (total !== expected) throw Error(`${total} entries for ${expected} pages`);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'help-70003-z.png'), fullPage: true });
+    return `${total} pages = ${expected}; ${counts.join(' ')}`;
+  });
+
+  await step('workflows: six modules, every step links to its page and guide; the first step of each opens', async () => {
+    await L.go(page, 70004);
+    const groups = await page.locator('.af-workflows .af-help-group h2').allInnerTexts();
+    if (groups.length !== 6) throw Error(groups.join(' | '));
+    const steps = await page.locator('.af-workflows ol li').count();
+    const guides = await page.locator('.af-workflows ol li a', { hasText: 'page guide' }).count();
+    if (guides !== steps) throw Error(`${guides} guide links for ${steps} steps`);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'help-70004.png'), fullPage: true });
+    for (let i = 0; i < 6; i++) {
+      await L.go(page, 70004);
+      await page.locator('.af-workflows .af-help-group').nth(i).locator('ol li strong a').first().click();
+      await L.settle(page);
+      await L.assertNoError(page, 'workflow ' + groups[i]);
+    }
+    return `${steps} steps in ${groups.length} workflows`;
+  });
+
+  await step('assistant answers "what is" from the glossary', async () => {
+    const a = await ask('what is a three-way match');
+    if (!/Three-way match/.test(a) || !/Source: Help Centre glossary/.test(a)) throw Error(a.slice(0, 200));
+    return 'glossary';
+  });
+
+  await step('a page guide on a 390 px phone: no sideways scrolling', async () => {
+    const m = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
+    await L.signIn(m);
+    await L.go(m, 70002);
+    await L.sel(m, 'P70002_PAGE', /\(30051\)/);
+    await L.submit(m, m, 'Show');
+    await L.assertNoError(m, 'mobile guide');
+    const [sw, w] = await m.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+    if (SHOTS) await m.screenshot({ path: path.join(SHOTS, 'help-70002-390.png'), fullPage: true });
+    await m.close();
+    if (sw > w + 1) throw Error(`page is ${sw} px wide on a ${w} px screen`);
+    return `${sw} px`;
+  });
+
   await step('no JavaScript errors', async () => { if (jsErrors.length) throw Error(jsErrors.join(' | ')); });
   await browser.close();
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);

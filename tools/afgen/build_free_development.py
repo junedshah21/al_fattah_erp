@@ -329,6 +329,7 @@ bar.add(A.entry("eval","Development only",10,page=1,icon="fa-flask"),
         A.entry("theme-light","Light theme",20,url="javascript:AF.applyTheme('LIGHT');",icon="fa-sun-o"),
         A.entry("theme-dark","Dark theme",30,url="javascript:AF.applyTheme('DARK');",icon="fa-moon-o"),
         A.entry("theme-system","System theme",40,url="javascript:AF.applyTheme('SYSTEM');",icon="fa-desktop"),
+        A.entry("page-help","Help for this page",45,url="f?p=&APP_ID.:70002:&SESSION.::&DEBUG.::P70002_PAGE:&APP_PAGE_ID.",icon="fa-question-circle-o",cond=g("serverSideCondition",type="userIsAuthenticated")),
         A.entry("logout","Sign out",50,url="&LOGOUT_URL.",icon="fa-sign-out",cond=g("serverSideCondition",type="userIsAuthenticated")))
 A.write("shared-components/lists/navigation-bar.apx",A.render(bar))
 # Never permit original runtime packages or external execution in this edition.

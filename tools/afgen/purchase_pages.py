@@ -774,7 +774,7 @@ def suppliers():
     doc_page(30021, "Supplier", "AFD_PUR_SUPPLIERS", "supplier_id", sup_specs, "lifecycle_status",
              ["DRAFT", "ONBOARDING", "APPROVED", "BLOCKED", "INACTIVE"],
              actions=[("onboard", "Start onboarding", "AFD_PUR.supplier_start_onboarding(:P30021_SUPPLIER_ID);", ":P30021_LIFECYCLE_STATUS = 'DRAFT'", None, False),
-                      ("approve", "Approve supplier", "AFD_PUR.supplier_approve(:P30021_SUPPLIER_ID);", ":P30021_LIFECYCLE_STATUS in ('ONBOARDING','BLOCKED')", "Approve this supplier for purchasing?", False),
+                      ("approve", "Approve supplier", "AFD_PUR.supplier_approve(:P30021_SUPPLIER_ID);", ":P30021_LIFECYCLE_STATUS = 'ONBOARDING'", "Approve this supplier for purchasing?", False),
                       ("block", "Block", "AFD_PUR.supplier_block(:P30021_SUPPLIER_ID, :P30021_ACTION_NOTE);", ":P30021_LIFECYCLE_STATUS = 'APPROVED'", "Block this supplier?", True),
                       ("unblock", "Unblock", "AFD_PUR.supplier_unblock(:P30021_SUPPLIER_ID);", ":P30021_LIFECYCLE_STATUS = 'BLOCKED'", None, False),
                       ("risk", "Recalculate risk", "AFD_PUR.supplier_refresh_risk(:P30021_SUPPLIER_ID);", None, None, False)],

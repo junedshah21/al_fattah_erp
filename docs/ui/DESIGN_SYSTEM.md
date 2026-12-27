@@ -32,13 +32,20 @@ Hidden items and regions that place items in explicit columns are not touched.
 **Preservation.** `tools/ui/semantic_compare.py` compares every page with the baseline build:
 - Only these grid properties may differ: `columnSpan`, `startNewRow`, `slot`, and a button's sequence.
 - A breadcrumb trail added to a page header is also allowed.
-- Page 0 is a declared, intended change: it gains the interface-behaviour region.
-- Every existing menu entry must keep its label, icon and target.
+- Declared, intended changes (`--changed`) are listed rather than failed:
+  - page 0 gains the interface-behaviour region;
+  - the dashboards 60000-60500 gain their charts and drill-downs;
+  - the Help Centre 70000 gains its guide cards;
+  - Supplier 30021: the Approve button is shown only for a supplier in onboarding (a defect fix).
+- Every existing menu entry must keep its label, icon and target. A new menu entry must be a group of existing
+  entries, or open a page that is new in this build (70002-70004).
+- Every Navigation Bar entry must be unchanged; new entries are listed ("Help for this page").
 
-Result for this build:
+Result for this build (baseline: the build of commit f2b4358):
 ```
-navigation: 210 baseline entries kept; 17 group entries added
-identical 245; layout-only changes 257; other differences 0; navigation problems 0
+navigation menu: 210 baseline entries kept; 17 group entries and 3 new-page entries added
+navigation bar: 5 baseline entries kept unchanged; added: page-help
+identical 245; layout-only changes 249; other differences 0; navigation problems 0
 ```
 
 ## Navigation

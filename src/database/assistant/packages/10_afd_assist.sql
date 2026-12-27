@@ -15,6 +15,9 @@ create or replace package AFD_ASSIST authid definer as
   -- Help articles of a page (for "Help for this page" links): JSON array of article codes.
   function articles_for_page(p_page_id in number) return varchar2;
   function article_count return number;
+  -- links to the help articles of one page, and of the articles whose title starts with a letter (for page guides and A-Z)
+  function article_links_for_page(p_page_id in number) return varchar2;
+  function article_links_by_letter(p_letter in varchar2) return varchar2;
   -- Deterministic answer (HTML) to one question about one company.
   function answer_html(p_question in varchar2, p_company_id in number) return clob;
   -- How the answer was found: HELP, METRIC, TOOL, REFUSED_WRITE, NO_MATCH (used by the tests).
@@ -244,7 +247,7 @@ create or replace package body AFD_ASSIST as
 
   function help_search_html(p_query in varchar2) return clob is
     d t_arts := arts; q varchar2(400) := norm(p_query); l clob; type t_sc is table of number index by pls_integer; sc t_sc;
-    best pls_integer; shown pls_integer := 0;
+    best pls_integer; shown pls_integer := 0; g clob;
   begin
     if trim(q) is null then return help_index_html; end if;
     for i in 1 .. d.count loop sc(i) := score(d(i), q); end loop;
@@ -256,10 +259,12 @@ create or replace package body AFD_ASSIST as
       exit when best is null;
       l := l || card(d(best)); sc(best) := 0; shown := shown + 1;
     end loop;
-    if shown = 0 then
+    g := AFD_HELP.search_pages_html(p_query);
+    if shown = 0 and g is null then
       return '<p class="af-muted">No help article matches. Try other words, or browse the topics below.</p>' || help_index_html;
     end if;
-    return '<div class="af-cfg-grid">' || l || '</div>';
+    return case when shown > 0 then '<section class="af-help-group"><h2>Help articles</h2><div class="af-cfg-grid">' || l || '</div></section>' end
+        || case when g is not null then '<section class="af-help-group"><h2>Page guides</h2>' || g || '</section>' end;
   end;
 
   function help_article_html(p_code in varchar2) return clob is
@@ -273,6 +278,30 @@ create or replace package body AFD_ASSIST as
       end if;
     end loop;
     return '<p class="af-muted">This help article does not exist.</p>';
+  end;
+
+  function article_link(p_art in t_art) return varchar2 is
+  begin
+    return '<li><a href="' || apex_escape.html_attribute(apex_page.get_url(p_page => 70001, p_items => 'P70001_CODE', p_values => p_art.code))
+        || '">' || apex_escape.html(p_art.title) || '</a> <span class="af-muted">' || apex_escape.html(p_art.summary) || '</span></li>';
+  end;
+
+  function article_links_for_page(p_page_id in number) return varchar2 is
+    d t_arts := arts; l varchar2(4000);
+  begin
+    for i in 1 .. d.count loop
+      if d(i).page = p_page_id then l := l || article_link(d(i)); end if;
+    end loop;
+    return case when l is not null then '<ul>' || l || '</ul>' end;
+  end;
+
+  function article_links_by_letter(p_letter in varchar2) return varchar2 is
+    d t_arts := arts; l varchar2(32767);
+  begin
+    for i in 1 .. d.count loop
+      if upper(substr(d(i).title, 1, 1)) = upper(substr(p_letter, 1, 1)) then l := l || article_link(d(i)); end if;
+    end loop;
+    return case when l is not null then '<section class="af-help-group"><h2>Help articles</h2><ul class="af-az-list">' || l || '</ul></section>' end;
   end;
 
   function articles_for_page(p_page_id in number) return varchar2 is
@@ -355,6 +384,9 @@ create or replace package body AFD_ASSIST as
   begin
     if trim(q) is null then return 'NO_MATCH'; end if;
     if is_write_request(q) then return 'REFUSED_WRITE'; end if;
+    if regexp_like(q, ' (what is|what are|what does|meaning of|define|definition of) ') and AFD_HELP.term_html(p_question) is not null then
+      return 'GLOSSARY';
+    end if;
     if not is_how_question(q) and match(q, k, t) and k <> 'HELP' then return k; end if;
     for i in 1 .. d.count loop best := greatest(best, score(d(i), q)); end loop;
     return case when best >= 2 then 'HELP' else 'NO_MATCH' end;
@@ -427,6 +459,16 @@ create or replace package body AFD_ASSIST as
           || nvl(help_answer(q, null), '<p>' || help_index_html || '</p>')
           || source_line('The assistant is read-only by design.');
     end if;
+    -- "what is ..." / "what does ... mean": the glossary
+    if regexp_like(q, ' (what is|what are|what does|meaning of|define|definition of) ') then
+      l := AFD_HELP.term_html(p_question);
+      if l is not null then return l || source_line('Source: Help Centre glossary.'); end if;
+    end if;
+    -- "what is ..." / "what does ... mean": the glossary
+    if regexp_like(q, ' (what is|what are|what does|meaning of|define|definition of) ') then
+      l := AFD_HELP.term_html(p_question);
+      if l is not null then return l || source_line('Source: Help Centre glossary.'); end if;
+    end if;
     if not is_how_question(q) and match(q, k, t) and k <> 'HELP' then
       if k = 'METRIC' then
         select max(base_currency) into cur from AFD_BI_COMPANIES_V where company_id = p_company_id;
@@ -458,7 +500,19 @@ create or replace package body AFD_ASSIST as
       end if;
     end if;
     l := help_answer(q, null);
-    if l is not null then return l; end if;
+    if l is not null then
+      n := 0;
+      declare g clob := AFD_HELP.search_pages_html(p_question, null, 3); begin
+        if g is not null then return l || '<h3>Page guides</h3>' || g; end if;
+      end;
+      return l;
+    end if;
+    declare g clob := AFD_HELP.search_pages_html(p_question, null, 4); begin
+      if g is not null then
+        return '<p>No help article matches, but these page guides do:</p>' || g
+            || source_line('Source: page guides built from the application''s pages.');
+      end if;
+    end;
     return '<p>I could not match your question to a help article, a defined figure or a report. I answer only from these, '
         || 'so I do not guess.</p>' || examples_html;
   end;
@@ -467,6 +521,7 @@ create or replace package body AFD_ASSIST as
     l clob := '<div class="af-assist-examples"><p class="af-muted">Examples:</p><ul>';
     ex apex_t_varchar2 := apex_t_varchar2('cash balance', 'receivables', 'profit this year', 'stock value', 'top customers',
                                            'pending approvals', 'low stock', 'how do I post a journal', 'how do I close a period',
+                                           'what is a three-way match',
                                            'how do I receive goods against an order');
   begin
     for i in 1 .. ex.count loop

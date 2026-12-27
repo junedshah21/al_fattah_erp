@@ -15,7 +15,9 @@ items, sources, validations, processes, branches, authorization, conditions, SQL
 page differs in anything else or when a baseline page is missing.
 
 The Navigation Menu is compared entry by entry: every baseline entry must still exist with the same label, icon and
-target; new entries must be groups (isCurrent never) that open a page of one of their entries.
+target; a new entry must be a group (isCurrent never) that opens a page of one of its entries, or open a page that is
+new in this build (it has no file in the baseline). The Navigation Bar keeps every baseline entry unchanged; its new
+entries are listed.
 """
 import pathlib, re, sys
 
@@ -43,8 +45,8 @@ def strip(text, allow):
 ENTRY = re.compile(r"^    entry (\S+) \($(.*?)^    \)$", re.M | re.S)
 
 
-def nav_entries(app):
-    f = app / "shared-components" / "lists" / "navigation-menu.apx"
+def nav_entries(app, name="navigation-menu"):
+    f = app / "shared-components" / "lists" / (name + ".apx")
     out = {}
     for ident, body in ENTRY.findall(f.read_text()):
         get = lambda k: (re.search(rf"^\s+{k}: (.*)$", body, re.M) or [None, None])[1]
@@ -53,8 +55,13 @@ def nav_entries(app):
     return out
 
 
+def base_pages(base):
+    return {int(re.match(r"p0*(\d+)-", f.name).group(1)) for f in (base / "pages").glob("*.apx")}
+
+
 def compare_nav(base, new):
     a, b = nav_entries(base), nav_entries(new)
+    old_pages = base_pages(base)
     msgs = []
     for k, v in a.items():
         w = b.get(k)
@@ -62,12 +69,24 @@ def compare_nav(base, new):
             msgs.append(f"navigation entry {k} missing")
         elif any(v[x] != w[x] for x in ("label", "icon", "page", "url")):
             msgs.append(f"navigation entry {k} changed label, icon or target")
-    for k in b.keys() - a.keys():
+    groups = pages = 0
+    for k in sorted(b.keys() - a.keys()):
         w = b[k]
         kids = [x for x in b.values() if x["parent"] == "@" + k]
-        if w["current"] != "never" or not kids or w["page"] not in {x["page"] for x in kids}:
-            msgs.append(f"new navigation entry {k} is not a group of existing entries")
-    print(f"navigation: {len(a)} baseline entries kept; {len(b.keys() - a.keys())} group entries added")
+        if w["current"] == "never" and kids and w["page"] in {x["page"] for x in kids}:
+            groups += 1
+        elif w["page"] and w["page"].isdigit() and int(w["page"]) not in old_pages and not w["url"]:
+            pages += 1
+            print(f"  new entry {k} opens new page {w['page']}")
+        else:
+            msgs.append(f"new navigation entry {k} is neither a group of existing entries nor a new page")
+    print(f"navigation menu: {len(a)} baseline entries kept; {groups} group entries and {pages} new-page entries added")
+    a, b = nav_entries(base, "navigation-bar"), nav_entries(new, "navigation-bar")
+    for k, v in a.items():
+        w = b.get(k)
+        if w is None or v != w:
+            msgs.append(f"navigation bar entry {k} missing or changed")
+    print(f"navigation bar: {len(a)} baseline entries kept unchanged; added: {', '.join(sorted(b.keys() - a.keys())) or 'none'}")
     return msgs
 
 

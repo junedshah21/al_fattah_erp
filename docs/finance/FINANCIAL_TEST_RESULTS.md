@@ -235,6 +235,54 @@ Drill-down, in the browser:
 **Defect found during development:** "What are our receivables?" was answered as a how-to question. Only
 how/where/why questions now go to help.
 
+## Page guides, workflows, A to Z and glossary tests (local, 2026-12-27)
+
+| Test | Result |
+|---|---|
+| `src/database/assistant/tests/H82_PAGE_GUIDE_TESTS.sql` | `H82 SUMMARY: 101 passed, 0 failed`; `505 guides built; average 23-24 ms; slowest 120-140 ms (page 20401)` |
+| `src/database/assistant/tests/H80_ASSIST_TESTS.sql` (rerun) | `H80 SUMMARY: 59 passed, 0 failed` |
+| `tests/e2e/t_help.js` (7 steps added) | `SUMMARY: 18 passed, 0 failed` |
+| `tests/e2e/t_ui.js` (rerun) | `SUMMARY: 20 passed, 0 failed` |
+| `tests/e2e/t_purchase_crawl.js` (rerun) | `95 Purchase pages opened, 0 with problems` |
+| `tests/e2e/t_config_crawl.js` (rerun) | `87 Configuration pages opened, 0 with problems, 0 JavaScript errors` |
+| `tools/ui/semantic_compare.py` against f2b4358 | `other differences 0; navigation problems 0` (see docs/ui/DESIGN_SYSTEM.md) |
+| GATE F31 after compiling `AFD_HELP` | `invalid objects now: 0` |
+
+**H82** checks:
+- every one of the 505 guides builds, and for every page the guide agrees with the dictionary: one row per visible
+  field, the required fields marked, one entry per button, a purpose and a troubleshooting section;
+- the Supplier guide in detail: opened from Suppliers; prerequisites before fields; Legal name required; the status
+  values; Approve only for a supplier in onboarding; the confirmation text; the segregation-of-duties message quoted
+  from `AFD_PUR`; payment terms as a prerequisite;
+- no `<script` in any guide; an unknown page and page 0 give a prompt;
+- six workflows; every step's page exists; one guide link per step;
+- at least 50 glossary terms; the A to Z lists every page once; an invalid letter shows the summary;
+- search finds "Supplier invoice"; nonsense finds nothing; the Help Centre search shows articles and page guides;
+- the assistant answers "what is a three-way match" from the glossary, still answers "what is the cash balance" as a
+  figure, and adds page guides to a how-to answer;
+- `AFD_HELP` contains no write, dynamic SQL, network call, commit or rollback.
+
+**t_help.js** adds:
+- "Help for this page" on Sales orders opens the guide of 20400 with its sections;
+- the Company dialog guide (1021): 20 fields, 5 required; its "where it opens from" link opens the guide of Legal
+  Entities / Companies, whose "Open the page" opens the page;
+- page values typed into the URL (`abc`, a script tag, `99999999`) show a prompt, never an error or markup;
+- A to Z: all 26 letters open, and 504 page entries = 504 pages (all pages except page 0 and the login page);
+- workflows: 6, with 69 steps, one guide link per step; the first step of each opens its page;
+- the glossary answer in the assistant;
+- a guide on a 390 px phone has no sideways scrolling.
+
+**Defects found by these tests and fixed:**
+1. The guide of every page with a button that has no condition failed (ORA-06502): the condition gave a null loop
+   bound. Fixed.
+2. Fields with a shared list of values were explained only as "Choose from the list", and their prerequisites were
+   missing (for example Company needs the countries and currencies). Fixed: shared lists are resolved; 2 of 1,536
+   fields remain generic.
+3. **Application defect:** the Supplier page showed Approve for a blocked supplier, but `AFD_PUR.supplier_approve`
+   accepts only a supplier in onboarding, so the click always failed. Fixed: Approve is shown only in onboarding;
+   a blocked supplier keeps its Unblock button. Found by comparing the guide's "applies to" text with the package
+   message.
+
 ## Defects found and fixed during these tests
 1. Default bank account lookup raised no-data-found when a company had no bank account (`having count(*) = 1` returns
    no row): payment requests failed. Fixed.

@@ -1,38 +1,97 @@
-# User guidance coverage (ERP-DEV-2.0, phase H)
+# User guidance coverage (ERP-DEV-2.0, phases H and H2)
 
 Help is provided in the application by:
-- the Help Centre (page 70000): search, and topics by module;
-- help articles (page 70001): steps, plus a button that opens the page;
+- the Help Centre (page 70000): search, topics by module, and cards for the pages below;
+- help articles (page 70001): 35 task articles with steps and a button that opens the page;
+- page guides (page 70002): a guide for every page of the application, also opened from the navigation bar link
+  "Help for this page", which passes the current page;
+- the A to Z index (page 70003): glossary terms, articles and every page guide by letter;
+- workflows (page 70004): the order of work in each module, step by step, each step linking to its page and guide;
 - the deterministic Assistant (page 70100).
 
-The articles are reviewed source data in `AFD_ASSIST` (`src/database/assistant/packages/10_afd_assist.sql`).
-This document is generated from that source.
+Sources:
+- the articles are reviewed source data in `AFD_ASSIST` (`src/database/assistant/packages/10_afd_assist.sql`);
+- page guides, glossary, workflows and the A to Z index come from `AFD_HELP`
+  (`src/database/assistant/packages/20_afd_help.sql`).
 
 The existing Configuration pages Getting Started (1530), Tutorial Videos (1540), Knowledge Base (1550) and AI Assistant
 Settings (1560) are kept unchanged.
 
-## Coverage by module
+## How page guides are built
 
-| Module | Pages in the module | Help articles | Pages opened directly by an article |
-|---|---|---|---|
-| Configuration | 87 | 4 | 4 |
-| Sales | 118 | 6 | 6 |
-| Purchase | 101 | 5 | 5 |
-| Inventory | 94 | 5 | 5 |
-| Finance | 67 | 12 | 12 |
-| Analytics | 7 | 2 | 2 |
-| Help | 3 | 1 | 1 |
+A guide is built when it is opened, from the application's own definition in the APEX dictionary views:
+pages, regions, items, lists of values, buttons, processes and branches, plus the messages in the PL/SQL of the
+packages that the page calls. It is therefore never out of date with the page, and a new page has a guide at once.
+No guide text is stored and nothing is written: `AFD_HELP` is read-only, and the H82 test checks its source for
+writes, dynamic SQL and network calls.
 
-Articles describe tasks (for example "Enter a manual journal"), not single screens. A task's article opens its main
-page, and the related pages of the task are named in its steps.
+| Section | What it says | Built from |
+|---|---|---|
+| Header | module, menu path (or the page it opens from), page number, whether it opens as a dialog, purpose, "Open the page" | the page, its Header region, the Navigation Menu |
+| Where it opens from | the pages with a button, report link or card that opens this page | buttons, report and column links, region sources |
+| Before you start | module enabled and access granted; Finance activated; the master data each list needs, with a link to the page that maintains it | the module of the page; the source tables of the lists of values (about 80 mapped to a plain phrase and a page) |
+| Fields | per region: label, required or optional, and how to fill it (list values, length, date format, automatic numbers, read-only values) | items, lists of values (inline and shared), format masks, help text |
+| Lists and charts | the reports, grids and charts on the page | regions |
+| Actions | each button: what it does, when it is shown (new record, saved record, the statuses it applies to), confirmation text | buttons, their conditions, processes and branches |
+| Next steps | the pages the page leads to | buttons and branches |
+| Checks made when you save or act | the messages the business rules give, quoted from the packages | `AFD_CORE.fail` and `raise_application_error` calls in the packages the page's processes call |
+| Troubleshooting | the problems a user can meet on that page and what to do | the page's fields, module, buttons and type |
+| Related help | the task articles that concern the page | `AFD_ASSIST` |
 
-Not covered yet:
-- one article per screen;
-- field-level help text;
-- tutorial videos;
-- translated help.
+## Coverage by module (measured on Application 165858, 2026-12-27)
 
-The H80 test checks that every article opens a page that exists in Application 165858.
+All 505 pages have a guide (page 0, the global page, is not a screen). "Fields" counts the visible fields documented;
+"generic" counts fields whose explanation is only "Choose from the list".
+
+| Module | Pages | Dialogs | With purpose | With "where it opens from" | With "before you start" | Fields | Required | With lists and charts | Actions | With checks quoted | With next steps | Generic |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Configuration | 89 | 24 | 89 | 24 | 21 | 219 | 112 | 30 | 96 | 0 | 24 | 0 |
+| Sales | 118 | 42 | 118 | 98 | 118 | 480 | 143 | 52 | 272 | 35 | 56 | 0 |
+| Purchase | 101 | 39 | 101 | 79 | 101 | 444 | 165 | 52 | 261 | 36 | 49 | 0 |
+| Inventory | 94 | 18 | 94 | 53 | 94 | 200 | 60 | 67 | 125 | 16 | 54 | 2 |
+| Finance | 67 | 24 | 67 | 52 | 67 | 181 | 87 | 31 | 114 | 27 | 30 | 0 |
+| Analytics | 7 | 0 | 7 | 0 | 0 | 6 | 0 | 5 | 6 | 0 | 0 | 0 |
+| Help | 6 | 0 | 6 | 0 | 0 | 4 | 1 | 0 | 3 | 0 | 0 | 0 |
+| Platform administration (8000-8200) | 21 | 0 | 21 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Account (home, login) | 2 | 0 | 2 | 0 | 0 | 2 | 2 | 0 | 1 | 0 | 0 | 0 |
+| **Total** | **505** | **147** | **505** | **306** | **401** | **1,536** | **570** | **237** | **878** | **114** | **213** | **2** |
+
+Notes:
+- Configuration pages give the master-data prerequisites of their lists (for example Company needs the countries and
+  currencies), but not module access, because Configuration has no module switch. Its checks are made in
+  `AFD_CORE` and page validations, which the guide does not quote.
+- Platform administration pages are previews for the platform owner; their guides give the purpose, the menu path
+  and troubleshooting only.
+- 7 fields are explained as "Choose from the lines of the document", which is what they are.
+
+## Workflows
+
+| Module | Steps |
+|---|---|
+| Configuration | 14 |
+| Purchase | 14 |
+| Sales | 13 |
+| Inventory | 12 |
+| Finance | 12 |
+| Analytics | 4 |
+
+Each step names a page, says what to do there and links to the page and its guide. The H82 test checks that every
+step's page exists.
+
+## Glossary and A to Z
+
+55 glossary terms (for example three-way match, landed cost, open item, accounting period, putaway), each with a plain
+definition and the page where it is used. The A to Z page lists, for each letter, the glossary terms, the articles and
+the page guides; the t_help browser test opens all 26 letters and checks that the 504 pages listed (all pages except
+page 0 and the login page) each appear exactly once.
+
+## Not covered
+
+- Tutorial videos and translated help.
+- Field help written by hand for each field: guides explain fields from their definition, and a field's own help text
+  is shown where the page has one.
+- Checks made by page validations and by `AFD_CORE` (Configuration) are not quoted; the troubleshooting section covers
+  required fields and access.
 
 ## Articles
 
@@ -80,7 +139,8 @@ The H80 test checks that every article opens a page that exists in Application 1
 |---|---|---|
 | A figure | `AFD_BI.metric` (definitions on page 60900) | "cash balance", "stock value", "sales this year" |
 | A list or report | read-only tools of `AFD_AI_TOOLS`, run by `AFD_AI.invoke` on the PREVIEW channel, which checks the user's capability in the company and logs the call without its inputs | "top customers", "pending approvals", "low stock" |
-| How to do something | the best-matching help article | "how do I post a journal" |
+| How to do something | the best-matching help article, followed by up to three matching page guides; when no article matches, the matching page guides | "how do I post a journal" |
+| What a term means | the glossary of `AFD_HELP` | "what is a three-way match" |
 | A request to change data | declined; the matching help article shows where the user can do it themselves | "approve all purchase orders" |
 | Anything else | "I do not guess", with examples | — |
 
@@ -92,5 +152,6 @@ How the assistant behaves:
   ASSISTANT channel while nothing is connected.
 - It answers only for companies the user can see.
 
-Tests: `src/database/assistant/tests/H80_ASSIST_TESTS.sql` and `tests/e2e/t_help.js`. Results are in
+Tests: `src/database/assistant/tests/H80_ASSIST_TESTS.sql`, `src/database/assistant/tests/H82_PAGE_GUIDE_TESTS.sql`
+and `tests/e2e/t_help.js`. Results are in
 `docs/finance/FINANCIAL_TEST_RESULTS.md`.

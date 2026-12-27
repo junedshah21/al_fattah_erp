@@ -10,9 +10,9 @@ apex.oracle.com), **owner accepted**. Nothing below is hosted verified.
 | A | baseline, master plan, event catalogue | done |
 | C/D/E | Finance database layer and engine | implemented; tested locally and on the replica (F80, concurrency, P80/I80/S80) |
 | F | Finance pages and reports | implemented (67 pages 50000–50999); tested locally in the browser (flow, crawl) |
-| B | global UI | not started |
-| G | dashboards, BI | implemented (7 pages 60000–60999, package AFD_BI); tested locally (B80 reconciliation, browser) |
-| H | Help Centre, deterministic assistant | implemented (3 pages 70000–70999, package AFD_ASSIST, 35 help articles); tested locally (H80, browser) |
+| B | global UI | implemented (layout generator, menu groups, breadcrumbs, motion, loading, mobile rules; semantic check against f2b4358); tested locally (t_ui, crawls) |
+| G | dashboards, BI | implemented (7 pages 60000–60999, package AFD_BI; line, funnel, ranking and ageing charts with drill-down); tested locally (B80 reconciliation, t_bi) |
+| H | Help Centre, deterministic assistant | implemented (6 pages 70000–70999; packages AFD_ASSIST and AFD_HELP: 35 articles, a guide for each of 505 pages, 6 workflows, 55 glossary terms, A to Z); tested locally (H80, H82, t_help) |
 | I | Private Signature 99 | not started |
 | J | regression, rehearsal, release | not started |
 
@@ -83,4 +83,23 @@ apex.oracle.com), **owner accepted**. Nothing below is hosted verified.
 - The 426 existing pages are still byte-identical to the 70bd97b build.
 - Open: Phase B places action buttons with their fields in the shared form regions (today they sit in the region
   header area on filter and question forms).
+
+## Phase B and dashboard checkpoint (commit b2974e6)
+- Layout generator `tools/afgen/ui_layout.py`: field widths from the field's type and length, compact rows,
+  buttons with their fields; navigation groups and breadcrumbs `tools/afgen/ui_nav.py`.
+- Preservation: `tools/ui/semantic_compare.py` (every page against the f2b4358 build: only grid positions, button
+  order and breadcrumbs may differ). Reports: `docs/ui/GLOBAL_UI_AUDIT.md`, `docs/ui/NAVIGATION_MAPPING.md`,
+  `docs/ui/PERFORMANCE_RESULTS.md`.
+- Dashboards: module dashboards with trend lines, document funnels, rankings and ageing buckets; every chart drills
+  down to its report (`docs/analytics/DASHBOARD_COVERAGE.md`).
+
+## Phase H2 checkpoint (help expansion)
+- Package `AFD_HELP` (`src/database/assistant/packages/20_afd_help.sql`, read-only): page guides built from the
+  application's definition, workflows, glossary, A to Z, page search.
+- Pages: Page guide 70002 (also "Help for this page" in the navigation bar), A to Z 70003, Workflows 70004.
+- The assistant answers "what is ..." from the glossary and adds page guides to how-to answers.
+- Application defect fixed: Approve on the Supplier page (30021) is shown only for a supplier in onboarding.
+- Tests: H82 101/0, H80 59/0, t_help 18/0, t_ui 20/0, Purchase and Configuration crawls 0 problems, semantic check 0
+  differences (`docs/finance/FINANCIAL_TEST_RESULTS.md`). Coverage: `docs/help/USER_GUIDANCE_COVERAGE.md`.
+- Next: Phase I (Private Signature 99, private repository), then Phase J.
 

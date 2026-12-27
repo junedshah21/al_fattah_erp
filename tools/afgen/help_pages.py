@@ -28,9 +28,13 @@ def head(title, desc, crumb=True, icon="fa-question-circle"):
         css="af-head-region")
 
 
-def page(pid, title, members):
+def page(pid, title, members, protection=None):
     assert 70000 <= pid <= 70999, pid
     p = A.app_page(pid, title, f"HELP-{pid}", title, "AUTHENTICATED", group="workspace", members=[])
+    if protection:
+        for m in p.members:
+            if getattr(m, "name", None) == "security":
+                m.props["pageAccessProtection"] = protection
     p.add(*[m for m in members if m is not None])
     A.write_page(p)
     PAGES.append((pid, title))
@@ -50,8 +54,11 @@ def help_centre():
         text_item(f"{P}_Q", 10, "search", "What do you need help with?", 8),
         A.button("search_btn", "SEARCH", "Search", 10, "search", slot="next", hot=True, icon="fa-search"),
         A.branch_page("again", "Search", 10, 70000),
-        A.region_static("assistant", "Assistant", 15, SAL.cards([
-            (70100, "Ask the assistant", "Figures, reports and help for your companies, in plain questions. Read-only.", "fa-comments-o")])),
+        A.region_static("assistant", "Guides and assistant", 15, SAL.cards([
+            (70100, "Ask the assistant", "Figures, reports and help for your companies, in plain questions. Read-only.", "fa-comments-o"),
+            (70004, "Workflows", "Each module from start to finish, step by step, with the page for every step.", "fa-sitemap"),
+            (70002, "Page guides", "Every page explained: purpose, fields, actions, next steps and troubleshooting.", "fa-file-text-o"),
+            (70003, "A to Z index", "All pages, help articles and glossary terms by letter.", "fa-sort-alpha-asc")])),
         A.region_plsql("results", "Topics", 20,
                        f"return case when :{P}_Q is null then AFD_ASSIST.help_index_html else AFD_ASSIST.help_search_html(:{P}_Q) end;",
                        template="@/standard", css="af-help-results"),
@@ -63,6 +70,39 @@ def help_centre():
         A.region_plsql("article", "Article", 10, f"return AFD_ASSIST.help_article_html(:{P}_CODE);", template="@/standard"),
     ])
     NAV.append(("help-centre", "Help Centre", 10, 70000, "help", "fa-book"))
+
+
+def page_guides():
+    P = "P70002"
+    pages = ("select page_name || ' (' || page_id || ')' d, page_id r from apex_application_pages "
+             "where application_id = :APP_ID and page_id not in (0, 9999) order by upper(page_name), page_id")
+    page(70002, "Page guide", [
+        head("Page guide", "What a page is for, its fields, its actions, what to do next and what to check when something is refused. "
+             "Built from the page itself, so it always matches the application.", icon="fa-file-text-o"),
+        SAL.form_region("choose", "Page", 10),
+        FIN.item(f"{P}_PAGE", "selectList", 10, "choose", "Page", span=6,
+                 appearance={"template": "@/optional-floating", "templateOptions": "#DEFAULT#"}, **SAL.sel(pages)),
+        A.button("show_btn", "SHOW", "Show", 10, "choose", slot="next", hot=True, icon="fa-search"),
+        A.branch_page("again", "Show", 10, 70002),
+        A.region_plsql("guide", "Guide", 20,
+                       f"return AFD_HELP.page_guide_html(case when regexp_like(:{P}_PAGE, '^[0-9]{{1,6}}$') then to_number(:{P}_PAGE) end);",
+                       template="@/standard", css="af-guide-region"),
+    # The guide is reached from the navigation bar with the current page id in the URL, which carries no checksum.
+    # Help text only: no record is read or changed, and the PL/SQL accepts digits only.
+    ], protection="unrestricted")
+    P = "P70003"
+    page(70003, "A to Z index", [
+        head("A to Z index", "Every page, help article and glossary term, by letter.", icon="fa-sort-alpha-asc"),
+        c("pageItem", f"{P}_LETTER", type="hidden").add(g("layout", sequence=10, region="@head", slot="regionBody")),
+        A.region_plsql("index", "Index", 10, f"return AFD_HELP.az_html(:{P}_LETTER);", template="@/standard", css="af-az-region"),
+    ])
+    page(70004, "Workflows", [
+        head("Workflows", "Each module from start to finish. Follow the steps in order; each opens its page and its guide.", icon="fa-sitemap"),
+        A.region_plsql("flows", "Workflows", 10, "return AFD_HELP.workflows_html;", template="@/standard", css="af-workflows"),
+    ])
+    NAV.append(("help-workflows", "Workflows", 12, 70004, "help", "fa-sitemap"))
+    NAV.append(("help-guides", "Page guides", 14, 70002, "help", "fa-file-text-o"))
+    NAV.append(("help-az", "A to Z index", 16, 70003, "help", "fa-sort-alpha-asc"))
 
 
 def assistant():
@@ -94,5 +134,6 @@ def build(app_A, app_X):
     PAGES.clear()
     NAV.clear()
     help_centre()
+    page_guides()
     assistant()
     return list(PAGES), list(NAV)
