@@ -75,7 +75,8 @@ def help_centre():
 def page_guides():
     P = "P70002"
     pages = ("select page_name || ' (' || page_id || ')' d, page_id r from apex_application_pages "
-             "where application_id = :APP_ID and page_id not in (0, 9999) order by upper(page_name), page_id")
+             "where application_id = :APP_ID and page_id not in (0, 9999) and authorization_scheme is null "
+             "order by upper(page_name), page_id")
     page(70002, "Page guide", [
         head("Page guide", "What a page is for, its fields, its actions, what to do next and what to check when something is refused. "
              "Built from the page itself, so it always matches the application.", icon="fa-file-text-o"),

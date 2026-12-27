@@ -90,7 +90,8 @@ create or replace package body AFD_HELP as
   procedure load(p_app in number) is
   begin
     g_title.delete; g_mode.delete; g_app := p_app;
-    for r in (select page_id, page_name, page_mode from apex_application_pages where application_id = p_app) loop
+    -- A page protected by its own authorization scheme is restricted: help never lists, describes or links it.
+    for r in (select page_id, page_name, page_mode from apex_application_pages where application_id = p_app and authorization_scheme is null) loop
       g_title(r.page_id) := r.page_name; g_mode(r.page_id) := r.page_mode;
     end loop;
   end;
@@ -628,7 +629,7 @@ create or replace package body AFD_HELP as
                   from apex_application_pages p,
                        lateral (select listagg(label, ' ') within group (order by display_sequence) labels from apex_application_page_items i
                                  where i.application_id = p.application_id and i.page_id = p.page_id and i.label is not null) lbl
-                 where p.application_id = a and p.page_id not in (0, 9999))
+                 where p.application_id = a and p.page_id not in (0, 9999) and p.authorization_scheme is null)
                where sc > 0 order by sc desc, case when page_id < 60000 then 0 else 1 end, page_id) loop
       n := n + 1; exit when n > p_max;
       put(l, '<a class="af-cfg-card" href="' || apex_escape.html_attribute(guide_url(r.page_id)) || '"><span class="af-cfg-card__body"><strong>'
@@ -857,7 +858,7 @@ create or replace package body AFD_HELP as
     end loop;
     put(l, '</nav>');
     if c is null or not regexp_like(c, '^[A-Z]$') then
-      select count(*) into n from apex_application_pages where application_id = a and page_id not in (0, 9999);
+      select count(*) into n from apex_application_pages where application_id = a and page_id not in (0, 9999) and authorization_scheme is null;
       return l || '<p>Choose a letter. The index lists ' || n || ' page guides, ' || AFD_ASSIST.article_count || ' help articles and '
                || d.count || ' glossary terms.</p>';
     end if;
@@ -877,7 +878,7 @@ create or replace package body AFD_HELP as
     -- pages
     n := 0;
     for p in (select page_id, page_name, page_mode from apex_application_pages
-               where application_id = a and page_id not in (0, 9999) and upper(substr(page_name, 1, 1)) = c
+               where application_id = a and page_id not in (0, 9999) and authorization_scheme is null and upper(substr(page_name, 1, 1)) = c
                order by upper(page_name), page_id) loop
       if n = 0 then l := l || '<section class="af-help-group"><h2>Pages</h2><ul class="af-az-list">'; end if;
       n := n + 1;

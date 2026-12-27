@@ -20,6 +20,11 @@ const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
 const today = new Date().toISOString().slice(0, 10);
 const monthStart = today.slice(0, 8) + '01';
 const results = [];
+// Tab from a journal's description focuses the optional reversal date, whose calendar opens on focus and covers the
+// Create button (standard APEX date picker behaviour); a user closes it with Escape or by clicking elsewhere.
+async function closePicker(page) {
+  if (await page.locator('.a-DatePicker-calendar:visible').count()) await page.keyboard.press('Escape');
+}
 
 async function step(name, fn) {
   const t = Date.now();
@@ -100,6 +105,7 @@ async function showReport(page, pid, extra) {
       await L.go(page, 50102);
       await L.sel(page, 'P50102_COMPANY_ID', CO);
       await L.fill(page, 'P50102_DESCRIPTION', 'E2E rent ' + stamp);
+      await closePicker(page);
       await L.submit(page, page, 'Create');
       if (!/\/fin-50101|:50101:/.test(page.url())) throw Error('journal page not opened: ' + page.url());
       let f = await L.openDialog(page, L.button(page, 'Add line'));
@@ -293,6 +299,7 @@ async function showReport(page, pid, extra) {
       await L.go(page, 50102);
       await L.sel(page, 'P50102_COMPANY_ID', CO);
       await L.fill(page, 'P50102_DESCRIPTION', 'E2E draft ' + stamp);
+      await closePicker(page);
       await L.submit(page, page, 'Create');
       let f = await L.openDialog(page, L.button(page, 'Add line'));
       await L.sel(f, 'P50103_ACCOUNT_ID', /^6300 Rent/);
@@ -377,6 +384,7 @@ async function showReport(page, pid, extra) {
       await L.go(page, 50102);
       await L.sel(page, 'P50102_COMPANY_ID', CO);
       await L.fill(page, 'P50102_DESCRIPTION', 'E2E approval ' + stamp);
+      await closePicker(page);
       await L.submit(page, page, 'Create');
       for (const [acc, dr, cr] of [[/^6300 Rent/, '300', ''], [/^3100 Share capital/, '', '300']]) {
         f = await L.openDialog(page, L.button(page, 'Add line'));
@@ -409,7 +417,36 @@ async function showReport(page, pid, extra) {
       const r = page.locator('#checks table.a-IRR-table tr, table.a-IRR-table tr').filter({ hasText: 'TRIAL_BALANCE' }).first();
       const f = await L.openDialog(page, r.locator('a').first());
       if (await L.button(f, 'Waive').count()) throw Error('Waive offered for a passing check');
+      await page.keyboard.press('Escape');
       return 'Waive not offered';
+    });
+
+    await step('closing finding dialog: a warning is waived with a reason (page 50502)', async () => {
+      // Run the checklist again so that the findings reflect the documents created above, then waive one warning.
+      await L.go(page, 50500);
+      await L.searchReport(page, CODE + '-FY');
+      const ymd = today.slice(0, 7) + '-01';
+      const target = page.locator('table.a-IRR-table tr').filter({ hasText: ymd }).first();
+      await Promise.all([page.waitForEvent('load'), target.locator('a').first().click()]);
+      await L.settle(page);
+      await L.submit(page, page, 'Run checklist');
+      const rows = page.locator('table.a-IRR-table tr').filter({ hasText: 'WARNING' });
+      const n = await rows.count();
+      if (!n) throw Error('no WARNING finding to waive: ' + (await text(page, 'table.a-IRR-table')).slice(0, 300));
+      const row = rows.first();
+      const code = (await row.innerText()).match(/[A-Z_]{6,}/g).find(c => c !== 'WARNING');
+      const f = await L.openDialog(page, row.locator('a').first());
+      if (!(await L.button(f, 'Waive').count())) throw Error('Waive not offered for a warning');
+      // A reason is required: an empty reason is refused.
+      const refused = await L.dialogAction(page, f, 'Waive', { confirm: true, reload: false }).then(() => null, e => String(e.message || e));
+      await L.fill(f, 'P50502_REASON', 'Browser test: accepted for this synthetic period');
+      await L.dialogAction(page, f, 'Waive', { confirm: true });
+      await L.settle(page);
+      const after = page.locator('table.a-IRR-table tr').filter({ hasText: code }).first();
+      const t = await after.innerText();
+      if (!/WAIVED/.test(t)) throw Error(`${code} not waived: ${t.slice(0, 200)}`);
+      if (!/Waived: Browser test/.test(t)) throw Error('the reason is not recorded: ' + t.slice(0, 200));
+      return `${code} waived (of ${n} warning(s))${refused ? '; empty reason refused' : ''}`;
     });
 
     await step('suspend Finance with a reason, then activate again', async () => {

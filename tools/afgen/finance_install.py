@@ -40,6 +40,8 @@ SRC = ROOT / "src" / "database" / "finance"
 BI = ROOT / "src" / "database" / "analytics"
 # Help Centre and the deterministic assistant (AFD_ASSIST, phase H): read-only, installed after AFD_BI it reads.
 HELP = ROOT / "src" / "database" / "assistant"
+# Optional page-header extension slot of the global page (AFD_UI_EXT): a standard body that shows nothing.
+UI = ROOT / "src" / "database" / "ui"
 PUR = ROOT / "src" / "database" / "purchase"
 SCHEMA = PI.SCHEMA
 VERSION = "ERP-DEV-2.0"
@@ -332,12 +334,14 @@ end;
 
 
 def rollback(tables, pkgs, views, trigs):
+    pkgs = [x for x in pkgs if x != "AFD_UI_EXT"]  # page 0 depends on it on every page
     names = [t[0] for t in tables]
     pl = PI.plsql_list
     return HEADER + f"""-- Removes the Finance database objects ONLY while every Finance table is empty (other than the settings, role
 -- catalogue and close checklist). It never deletes journals, vouchers or any other record: if a Finance table holds
 -- rows it stops and changes nothing. The chart-of-accounts columns and capability superset (F10), the document types
--- and AFD_CORE / AFD_AI (F30) are kept: they are backward compatible and inert without Finance.
+-- and AFD_CORE / AFD_AI (F30) are kept: they are backward compatible and inert without Finance. AFD_UI_EXT is kept
+-- too: the global page (page 0) uses it on every page, and its standard body shows nothing.
 declare
   n number; used varchar2(4000);
 begin
@@ -453,7 +457,7 @@ end;
         body.append(II.guarded_any(s))
     files["F20_FINANCE_TABLES.sql"] = inline_baseline("".join(body), "F20") + RECOMPILE + gate("F20")
     files["F30_SHARED_INTEGRATION.sql"] = shared_integration() + gate("F30")
-    g = II.ordered([SRC / "packages", BI / "packages", HELP / "packages"])
+    g = II.ordered([SRC / "packages", BI / "packages", HELP / "packages", UI / "packages"])
     files["F31_PACKAGES_AND_VIEWS.sql"] = (HEADER + need_baseline("F31") + "".join(g["spec"] + g["view"] + g["trigger"] + g["body"])
                                            + RECOMPILE + gate("F31"))
     files["F35_AUDIT_TRIGGERS.sql"] = HEADER + need_baseline("F35") + fin_triggers(tables) + RECOMPILE + gate("F35")
@@ -464,7 +468,8 @@ end;
     for p in [*sorted((SRC / "tests").glob("*.sql")), *sorted((BI / "tests").glob("*.sql")), *sorted((HELP / "tests").glob("*.sql"))]:
         files[p.name.upper().replace(".SQL", ".sql")] = p.read_text()
     pkgs, views, trigs = [], [], []
-    for p in [*sorted((SRC / "packages").glob("*.sql")), *sorted((BI / "packages").glob("*.sql")), *sorted((HELP / "packages").glob("*.sql"))]:
+    for p in [*sorted((SRC / "packages").glob("*.sql")), *sorted((BI / "packages").glob("*.sql")), *sorted((HELP / "packages").glob("*.sql")),
+              *sorted((UI / "packages").glob("*.sql"))]:
         txt = p.read_text()
         pkgs += [n.upper() for n in re.findall(r"create or replace package body\s+(\w+)", txt, re.I)]
         views += [n.upper() for n in re.findall(r"create or replace (?:force )?view\s+(\w+)", txt, re.I)]

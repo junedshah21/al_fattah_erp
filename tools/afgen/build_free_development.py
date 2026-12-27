@@ -116,6 +116,11 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',bind);else bin
     template="@/blank-with-attributes-no-grid"))
 global_page.add(A.region_plsql("mobile-nav","Mobile navigation",90,mobile_nav,
     css="af-mobile-nav-region"))
+# Optional page-header extension slot (AFD_UI_EXT). The standard package body never enables it, so the region is not
+# rendered: no markup and no space. The condition and the content are both decided on the server for each request.
+_ext = A.region_plsql("page-header-ext", "Page header extension", 2, "return AFD_UI_EXT.header_html;")
+_ext.add(A.cond_expr("AFD_UI_EXT.header_enabled"))
+global_page.add(_ext)
 A.write_page(global_page)
 # Branded sign-in using native APEX authentication; no self-registration or OTP.
 form=c("region","login-form",name="Sign in",type="staticContent")

@@ -13,7 +13,7 @@ apex.oracle.com), **owner accepted**. Nothing below is hosted verified.
 | B | global UI | implemented (layout generator, menu groups, breadcrumbs, motion, loading, mobile rules; semantic check against f2b4358); tested locally (t_ui, crawls) |
 | G | dashboards, BI | implemented (7 pages 60000–60999, package AFD_BI; line, funnel, ranking and ageing charts with drill-down); tested locally (B80 reconciliation, t_bi) |
 | H | Help Centre, deterministic assistant | implemented (6 pages 70000–70999; packages AFD_ASSIST and AFD_HELP: 35 articles, a guide for each of 505 pages, 6 workflows, 55 glossary terms, A to Z); tested locally (H80, H82, t_help) |
-| I | Private Signature 99 | not started |
+| I | Private Signature 99 | implemented and tested locally in the separate private repository; disabled; every item pending the owner's review; nothing of it is in this repository |
 | J | regression, rehearsal, release | not started |
 
 ## Baseline facts recorded in Phase A
@@ -102,4 +102,18 @@ apex.oracle.com), **owner accepted**. Nothing below is hosted verified.
 - Tests: H82 101/0, H80 59/0, t_help 18/0, t_ui 20/0, Purchase and Configuration crawls 0 problems, semantic check 0
   differences (`docs/finance/FINANCIAL_TEST_RESULTS.md`). Coverage: `docs/help/USER_GUIDANCE_COVERAGE.md`.
 - Next: Phase I (Private Signature 99, private repository), then Phase J.
+
+## Phase I checkpoint (2026-12-27)
+- Phase I is kept entirely in the owner's separate private repository (verified private). This repository contains
+  no part of it: no data, no code, no documents.
+- This repository gains only neutral, general-purpose pieces:
+  - `AFD_UI_EXT` (`src/database/ui/packages/10_afd_ui_ext.sql`): an optional page-header extension slot. Its body
+    returns "nothing"; the global page renders the slot only when `AFD_UI_EXT.header_enabled` is true, so by default
+    no region, markup or space is added to any page. F31 installs it; F99 keeps it (page 0 depends on it).
+  - Help (guides, A to Z, page search, the page list of the Page guide) leaves out pages that are protected by their
+    own authorization scheme: help never describes or links a restricted page.
+- Tests after the change: F31 gate 0 invalid objects; H82 101/0; H80 59/0; t_help 18/0; t_ui 20/0; Configuration
+  crawl 87 pages 0 problems; semantic check against f2b4358: 0 differences, navigation unchanged.
+- Next: Phase J (open items: Finance page 50502 browser coverage, Inventory replica discrepancies; full regression;
+  integrated incremental release ZIP; installation rehearsal; handover).
 

@@ -33,7 +33,8 @@ Hidden items and regions that place items in explicit columns are not touched.
 - Only these grid properties may differ: `columnSpan`, `startNewRow`, `slot`, and a button's sequence.
 - A breadcrumb trail added to a page header is also allowed.
 - Declared, intended changes (`--changed`) are listed rather than failed:
-  - page 0 gains the interface-behaviour region;
+  - page 0 gains the interface-behaviour region and an optional page-header extension slot (rendered only when
+    `AFD_UI_EXT.header_enabled` is true; the standard body says no, so nothing is added to any page);
   - the dashboards 60000-60500 gain their charts and drill-downs;
   - the Help Centre 70000 gains its guide cards;
   - Supplier 30021: the Approve button is shown only for a supplier in onboarding (a defect fix).

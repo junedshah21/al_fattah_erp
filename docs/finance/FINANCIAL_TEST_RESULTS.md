@@ -136,7 +136,19 @@ created by `tests/e2e/finance_browser_fixture.sql`.
 
 **Crawl coverage**
 - Of the 5 pages the crawl does not reach, 4 are opened by the flow: 50012, 50103, 50603, 50604.
-- Page 50502 is reached by neither test yet: an open gap.
+- Page 50502 (Waive a closing finding) is covered by the flow since 2026-12-27 (see below).
+
+## Finance flow re-run after the global UI and help changes (local, 2026-12-27)
+
+`tests/e2e/t_finance_flow.js` with a fresh fixture company: `SUMMARY: 25 passed, 0 failed`.
+- New step: **closing finding dialog: a warning is waived with a reason (page 50502)**. The checklist is run again,
+  the BANK_RECONCILIATION warning is opened in page 50502, an empty reason is refused (the dialog stays open with
+  its message), then the warning is waived with a reason; the checklist row shows WAIVED and the reason. Result:
+  `BANK_RECONCILIATION waived (of 1 warning(s)); empty reason refused`. All 67 Finance pages are now reached by
+  the crawl or the flow.
+- Test fix, not an application change: after the compact layout, Tab from a journal's description focuses the
+  optional reversal date, and the standard APEX date picker opens on focus over the Create button. The flow now
+  closes the calendar with Escape before it clicks Create (what a keyboard user does).
 
 ## Business Intelligence tests (local, 2026-12-26)
 
