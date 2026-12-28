@@ -444,8 +444,8 @@ ent("SAAS_ROLES", TENANT, "role_id", group="Authorization", label="Role", resour
 ent("SAAS_ROLE_PERMISSIONS", TENANT, "role_permission_id", group="Authorization", label="Role Permission",
     resource="USR.ROLE", uniques=[("role_id", "permission_code")], status_values=None, tenant_nullable=True,
     comment="Permissions granted to a role. Grants are limited to permissions the granting user holds.",
-    cols=[C("role_id", "NUMBER", req=True, fk="SAAS_ROLES", on_delete="CASCADE"),
-          C("permission_code", "VARCHAR2(80 CHAR)", req=True, fk="SAAS_PERMISSIONS")],
+    cols=[C("role_id", "NUMBER", req=True, fk="SAAS_ROLES", on_delete="CASCADE", lov="ROLES", label="Role"),
+          C("permission_code", "VARCHAR2(80 CHAR)", req=True, fk="SAAS_PERMISSIONS", lov="TENANT_PERMISSIONS", label="Permission")],
     hook_before_row="if not saas_ctx.is_system then saas_authz.assert_role_perm_change(coalesce(:new.role_id, :old.role_id), coalesce(:new.permission_code, :old.permission_code)); end if;")
 
 ent("SAAS_USER_ROLES", TENANT, "user_role_id", group="Authorization", label="User Role", resource="USR.ROLE_ASSIGN",

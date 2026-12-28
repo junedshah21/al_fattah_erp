@@ -169,34 +169,61 @@ def readonly_screen(no, sec, title, table, resource, desc):
 
 
 # ------------------------------------------------------------------------------------------------ dashboard
+def section_catalog():
+    """One canonical catalogue for the dashboard and native navigation."""
+    result = []
+    for key, letter, title, icon, desc in SECTIONS:
+        entries = []
+        for no, sec, name, kind, src, resource, detail, opts in SCREENS:
+            if sec != key:
+                continue
+            pid = page_of(no)
+            entries.append({"p": pid, "t": name, "d": detail})
+            if opts.get("secondary"):
+                entity = E[opts["secondary"]]
+                entries.append({"p": pid + 5, "t": entity.plural,
+                                "d": f"{entity.plural} - part of {name}."})
+        result.append({"k": key, "l": letter, "t": title, "i": icon, "d": desc, "entries": entries})
+    return result
+
+
 def dashboard():
     body = """declare
   l_out clob;
+  l_catalog clob := :SECTIONS;
+  l_count number;
   procedure add(p in varchar2) is begin l_out := l_out || p; end;
-  function cnt(p_sql in varchar2) return number is l number;
-  begin execute immediate p_sql into l; return l; exception when others then return null; end;
 begin
-  add('<div class="af-cfg-grid">');
-  for s in (select * from json_table(:SECTIONS, '$[*]' columns (k varchar2(10) path '$.k', l varchar2(2) path '$.l',
-                   t varchar2(100) path '$.t', i varchar2(40) path '$.i', d varchar2(300) path '$.d',
-                   p number path '$.p', n number path '$.n'))) loop
-    if saas_authz.page_access_y(s.p) = 'Y' then
-      add('<a class="af-cfg-card" href="' || apex_page.get_url(p_page => s.p) || '">'
-       || '<span class="af-cfg-card__icon"><span class="fa ' || s.i || '" aria-hidden="true"></span></span>'
-       || '<span class="af-cfg-card__body"><span class="af-cfg-card__eyebrow">' || s.l || ' - ' || s.n || ' screens</span>'
-       || '<strong>' || apex_escape.html(s.t) || '</strong><span>' || apex_escape.html(s.d) || '</span></span>'
-       || '<span class="fa fa-angle-right af-cfg-card__go" aria-hidden="true"></span></a>');
+  add('<div class="af-config-directory">');
+  for s in (select * from json_table(l_catalog, '$[*]' columns (
+                 k varchar2(10) path '$.k', t varchar2(100) path '$.t',
+                 i varchar2(40) path '$.i', d varchar2(300) path '$.d',
+                 entries clob format json path '$.entries'))) loop
+    select count(*) into l_count
+      from json_table(s.entries, '$[*]' columns (p number path '$.p')) x
+     where saas_authz.page_access_y(x.p) = 'Y';
+    if l_count > 0 then
+      add('<section class="af-config-section" aria-labelledby="af-cfg-'||s.k||'"><h2 id="af-cfg-'||s.k||'">'
+         ||apex_escape.html(s.t)||'</h2><p>'||apex_escape.html(s.d)||'</p><div class="af-cfg-grid">');
+      for x in (select * from json_table(s.entries, '$[*]' columns (
+               p number path '$.p', t varchar2(100) path '$.t', d varchar2(300) path '$.d'))) loop
+        if saas_authz.page_access_y(x.p) = 'Y' then
+          add('<a class="af-cfg-card" data-config-page="'||x.p||'" href="'
+            ||apex_escape.html_attribute(apex_page.get_url(p_page=>x.p))||'">'
+            ||'<span class="af-cfg-card__icon"><span class="fa '||apex_escape.html_attribute(s.i)||'" aria-hidden="true"></span></span>'
+            ||'<span class="af-cfg-card__body"><strong>'||apex_escape.html(x.t)||'</strong><span>'||apex_escape.html(x.d)
+            ||'</span></span><span class="fa fa-angle-right af-cfg-card__go" aria-hidden="true"></span></a>');
+        end if;
+      end loop;
+      add('</div></section>');
     end if;
   end loop;
   add('</div>');
   return l_out;
 end;"""
     import json
-    secs = []
-    for key, letter, title, icon, desc in SECTIONS:
-        nos = [s[0] for s in SCREENS if s[1] == key]
-        secs.append({"k": key, "l": letter, "t": title, "i": icon, "d": desc, "p": page_of(min(nos)), "n": len(nos)})
-    js = json.dumps(secs).replace("'", "''")
+    js = json.dumps(section_catalog(), ensure_ascii=True, separators=(",", ":")).replace("'", "''")
+    assert len(js.encode("utf-8")) < 32767, "Configuration catalogue exceeds PL/SQL literal capacity"
     body = body.replace(":SECTIONS", "'" + js + "'")
     kpi = """declare
   l_t number := saas_ctx.tenant_id;
@@ -240,13 +267,17 @@ def build():
         elif kind == "report":
             report_screen(no, sec, title, src, res, desc)
     out = []
-    for key, letter, title, icon, desc in SECTIONS:
-        pages = []
-        for s in SCREENS:
-            if s[1] == key:
-                pages += [page_of(s[0]) + d for d in (0, 1, 5, 6)]
-        out.append({"key": key, "title": title, "icon": icon, "first_page": page_of(min(s[0] for s in SCREENS if s[1] == key)),
-                    "pages": pages})
+    registered = {r[0] for r in A.REGISTRY}
+    for section in section_catalog():
+        children = []
+        for x in section["entries"]:
+            pid = x["p"]
+            # Actual registered IDs only; secondary list/form pair belongs to its own entry.
+            limit = pid + 5
+            pages = sorted(p for p in registered if pid <= p < limit)
+            assert pid in registered, f"Missing configuration entry page {pid}"
+            children.append({"page": pid, "title": x["t"], "pages": pages})
+        out.append({"key": section["k"], "title": section["t"], "icon": section["i"], "children": children})
     return out
 
 

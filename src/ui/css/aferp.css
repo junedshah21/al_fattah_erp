@@ -609,3 +609,79 @@ button.af-ws-card { width: 100%; text-align: start; font: inherit; cursor: point
   .t-Header, .t-Body-nav, .af-env, .t-Footer { display: none !important; }
   .t-Body-main { margin: 0 !important; }
 }
+
+
+/* Configuration workflow polish: shared native forms and reports, including future modules. */
+.af-form,.af-form-card,.af-report{min-width:0}
+.af-form .t-Form-fieldContainer,.af-form-card .t-Form-fieldContainer{min-width:0;margin-block:0 12px}
+.af-form .t-Form-label,.af-form-card .t-Form-label{font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+.af-form .t-Form-inputContainer,.af-form-card .t-Form-inputContainer{min-width:0}
+.af-form .t-Form-inputContainer input:not([type=checkbox]):not([type=radio]),
+.af-form .t-Form-inputContainer select,.af-form .t-Form-inputContainer textarea,
+.af-form-card .t-Form-inputContainer input:not([type=checkbox]):not([type=radio]),
+.af-form-card .t-Form-inputContainer select,.af-form-card .t-Form-inputContainer textarea{max-width:100%;box-sizing:border-box}
+.af-form .t-Form-error,.af-form-card .t-Form-error{white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+.af-form .t-Form-itemText,.af-form-card .t-Form-itemText{overflow-wrap:anywhere;line-height:1.5}
+.af-report .a-IRR-tableContainer{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+.af-report .a-IRR-toolbar{flex-wrap:wrap}
+.af-report .a-IRR-search-field{max-width:100%}
+.af-report .a-IRR-table td,.af-report .a-IRR-table th{vertical-align:middle}
+.af-form .af-audit-line,.af-form-card .af-audit-line{overflow-wrap:anywhere}
+@media(max-width:767px){
+  .af-form .t-Form-inputContainer input:not([type=checkbox]):not([type=radio]),
+  .af-form .t-Form-inputContainer select,.af-form .t-Form-inputContainer textarea,
+  .af-form-card .t-Form-inputContainer input:not([type=checkbox]):not([type=radio]),
+  .af-form-card .t-Form-inputContainer select,.af-form-card .t-Form-inputContainer textarea{font-size:16px;min-height:44px}
+  .af-form .t-Button,.af-form-card .t-Button,.t-Dialog-footer .t-Button{min-height:44px;max-width:100%;white-space:normal}
+  .t-Dialog-footer .t-ButtonRegion-buttons{flex-wrap:wrap;gap:6px}
+  .af-report .a-IRR-search{max-width:100%}
+  .af-page-head h1{overflow-wrap:anywhere}
+}
+
+
+/* Modular workspace catalogue: inherits the shared theme and never mimics live data. */
+.af-module-directory{margin-block:20px 28px}
+.af-module-heading h2{font-size:1.35rem;line-height:1.35;margin:0 0 6px;color:var(--af-text)}
+.af-module-heading p{color:var(--af-text-2);margin:0 0 16px;max-width:75ch}
+.af-module-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px}
+.af-module-card{display:flex;flex-direction:column;gap:10px;min-width:0;padding:20px;border:1px solid var(--af-border);border-radius:var(--af-radius-md,12px);background:var(--af-surface);box-shadow:var(--af-shadow-1);overflow-wrap:anywhere}
+.af-module-card h3{color:var(--af-text);font-size:1.05rem;line-height:1.4;margin:0}
+.af-module-card p{color:var(--af-text-2);font-size:.875rem;line-height:1.6;margin:0 0 8px}
+.af-module-icon{font-size:24px;color:var(--af-primary)}
+.af-module-state{align-self:flex-start;border:1px solid var(--af-border);border-radius:6px;color:var(--af-text-2);padding:3px 8px;font-size:.75rem;font-weight:600}
+.af-module-card .af-btn{margin-top:auto;align-self:flex-start;min-height:44px;max-width:100%;white-space:normal}
+@media(max-width:767px){.af-module-grid{grid-template-columns:minmax(0,1fr);gap:12px}.af-module-card{padding:16px}}
+
+
+/* Visual QA, run 49806415098: preserve readable floating labels and consistent
+   dark surfaces in Universal Theme reports and footer. Scope to dark mode. */
+html.af-dark .t-Form-fieldContainer .t-Form-label,
+html.af-dark .t-Form-fieldContainer .t-Form-labelContainer,
+html.af-dark .t-Form-fieldContainer .a-Form-label {
+  color: var(--af-text-2);
+}
+html.af-dark .t-Form-fieldContainer:focus-within .t-Form-label {
+  color: var(--af-primary);
+}
+html.af-dark .t-Footer,
+html.af-dark .t-Footer-body {
+  background-color: var(--af-bg);
+  color: var(--af-text-2);
+  border-color: var(--af-border);
+}
+html.af-dark .a-IRR-table th,
+html.af-dark .a-IRR-header,
+html.af-dark .a-IRR-headerLink {
+  background-color: var(--af-surface-2);
+  color: var(--af-text);
+  border-color: var(--af-border);
+}
+html.af-dark .a-IRR-toolbar .a-Button:not(.a-Button--hot):not(.t-Button--hot) {
+  background-color: var(--af-surface-2);
+  color: var(--af-text);
+  border-color: var(--af-border-strong);
+}
+.af-config-section { margin-block: 24px 32px; }
+.af-config-section > h2 { margin: 0 0 6px; color: var(--af-text); font-size: 1.125rem; line-height: 1.4; }
+.af-config-section > p { margin: 0 0 14px; color: var(--af-text-2); line-height: 1.5; }
+.af-config-section .af-cfg-card:focus-visible { outline: 2px solid var(--af-primary); outline-offset: 3px; }
